@@ -5,11 +5,17 @@ import {
   CheckCircle2,
   Info,
   Loader2,
+  Pause,
+  Play,
   RotateCcw,
   Sparkles,
   Square,
 } from 'lucide-react';
-import type { AutoSolveController } from '../autoSolve.ts';
+import {
+  AUTO_SOLVE_SPEEDS,
+  type AutoSolveController,
+  type AutoSolveSpeed,
+} from '../autoSolve.ts';
 import { getNextLessonTarget, type NextLessonTarget } from '../catalog.ts';
 import {
   isLessonUnlocked,
@@ -34,7 +40,13 @@ export interface LessonActionHeaderProps {
   readonly autoSolve?: Pick<
     AutoSolveController,
     'status' | 'stepIndex' | 'totalSteps' | 'stepLabel' | 'progressPercent'
-  >;
+  > &
+    Partial<
+      Pick<
+        AutoSolveController,
+        'speed' | 'setSpeed' | 'isPaused' | 'togglePause' | 'pause' | 'resume'
+      >
+    >;
   readonly onAutoSolve?: () => void;
   readonly onStopAutoSolve?: () => void;
   readonly onReset: () => void;
@@ -94,6 +106,11 @@ export function LessonActionHeader({
   const isRunning = autoSolve?.status === 'running';
   const isReadyToSubmit = autoSolve?.status === 'ready_to_submit';
   const isCancelled = autoSolve?.status === 'cancelled';
+  const isPaused = Boolean(isRunning && autoSolve?.isPaused);
+  const currentSpeed: AutoSolveSpeed = autoSolve?.speed ?? 1;
+  const handleSelectSpeed = autoSolve?.setSpeed;
+  const handleTogglePause =
+    autoSolve?.togglePause ?? (isPaused ? autoSolve?.resume : autoSolve?.pause);
 
   const nextBtnLabel = resolvedNextTarget
     ? resolvedNextTarget.isCrossStage
@@ -121,25 +138,37 @@ export function LessonActionHeader({
     >
       <div className="cw-action-header-top">
         <div className="cw-action-header-info">
-          <div className="cw-action-header-meta">
+          <div className="cw-action-header-headline">
             <span
-              className={`cw-badge cw-mono ${
+              className={`cw-badge cw-badge-compact cw-mono ${
                 isNeural ? 'cw-badge-neural' : 'cw-badge-computing'
               }`}
               data-testid="lesson-id-pill"
             >
               {lesson.id}
             </span>
-            <span className="cw-action-course-ref">{lesson.courseRef}</span>
+            <h1 className="cw-action-header-title" title={lesson.title}>
+              {lesson.title}
+            </h1>
+            <span className="cw-action-course-sep" aria-hidden="true">
+              ·
+            </span>
+            <span className="cw-action-course-ref" title={lesson.courseRef}>
+              {lesson.courseRef}
+            </span>
             {completionBadge ? (
-              <span className={completionBadge.className} data-testid="lesson-origin-badge">
+              <span
+                className={`${completionBadge.className} cw-badge-compact`}
+                data-testid="lesson-origin-badge"
+              >
                 {completionBadge.label}
               </span>
             ) : null}
             {statusBadge ? <span className="cw-action-status-slot">{statusBadge}</span> : null}
           </div>
-          <h1 className="cw-action-header-title">{lesson.title}</h1>
-          <p className="cw-action-header-goal">{lesson.subtitle}</p>
+          <p className="cw-action-header-goal" title={lesson.subtitle}>
+            {lesson.subtitle}
+          </p>
         </div>
 
         <div className="cw-action-header-controls">
@@ -150,36 +179,41 @@ export function LessonActionHeader({
               <div className="cw-autosolve-control-pair">
                 <button
                   type="button"
-                  className="cw-btn cw-btn-autosolve"
+                  className="cw-btn cw-btn-sm cw-btn-autosolve"
                   data-testid="auto-solve-btn"
                   data-running="true"
+                  data-paused={isPaused ? 'true' : undefined}
                   disabled
-                  aria-busy="true"
+                  aria-busy={!isPaused}
                 >
-                  <Loader2 size={14} className="cw-spin-icon" aria-hidden="true" />
-                  <span>演示中...</span>
+                  {isPaused ? (
+                    <Pause size={13} aria-hidden="true" />
+                  ) : (
+                    <Loader2 size={13} className="cw-spin-icon" aria-hidden="true" />
+                  )}
+                  <span>{isPaused ? '已暂停' : '演示中...'}</span>
                 </button>
                 <button
                   type="button"
-                  className="cw-btn cw-btn-autosolve-stop"
+                  className="cw-btn cw-btn-sm cw-btn-autosolve-stop"
                   data-testid="auto-solve-stop-btn"
                   onClick={onStopAutoSolve}
                   title="停止自动演示并保留当前状态以继续手动编辑"
                 >
-                  <Square size={12} aria-hidden="true" />
+                  <Square size={11} aria-hidden="true" />
                   <span>停止</span>
                 </button>
               </div>
             ) : (
               <button
                 type="button"
-                className="cw-btn cw-btn-autosolve"
+                className="cw-btn cw-btn-sm cw-btn-autosolve"
                 data-testid="auto-solve-btn"
                 disabled={autoSolveDisabled}
                 onClick={onAutoSolve}
                 title="平滑分步演示本题解题过程，完成后点击「提交判题」验证通过"
               >
-                <Sparkles size={14} aria-hidden="true" />
+                <Sparkles size={13} aria-hidden="true" />
                 <span>自动通关</span>
               </button>
             )
@@ -187,28 +221,28 @@ export function LessonActionHeader({
 
           <button
             type="button"
-            className="cw-btn"
+            className="cw-btn cw-btn-sm"
             data-testid="lesson-reset-btn"
             onClick={onReset}
             title="恢复本关初始状态"
           >
-            <RotateCcw size={14} aria-hidden="true" />
+            <RotateCcw size={13} aria-hidden="true" />
             <span>重置</span>
           </button>
 
           {!isSandbox && onSubmit ? (
             <button
               type="button"
-              className={`cw-btn ${isNeural ? 'cw-btn-neural' : 'cw-btn-computing'} cw-submit-cta`}
+              className={`cw-btn cw-btn-sm ${isNeural ? 'cw-btn-neural' : 'cw-btn-computing'} cw-submit-cta`}
               data-testid="submit-grade-btn"
               data-ready-pulse={isReadyToSubmit ? 'true' : undefined}
               disabled={submitDisabled || submitBusy || isRunning}
               onClick={onSubmit}
             >
               {submitBusy ? (
-                <Loader2 size={14} className="cw-spin-icon" aria-hidden="true" />
+                <Loader2 size={13} className="cw-spin-icon" aria-hidden="true" />
               ) : (
-                <CheckCircle2 size={14} aria-hidden="true" />
+                <CheckCircle2 size={13} aria-hidden="true" />
               )}
               <span>{submitLabel}</span>
             </button>
@@ -217,7 +251,7 @@ export function LessonActionHeader({
           {resolvedNextTarget && onNextLesson ? (
             <button
               type="button"
-              className={`cw-btn cw-btn-next${
+              className={`cw-btn cw-btn-sm cw-btn-next${
                 currentCompleted && nextUnlocked ? ' cw-btn-next-ready' : ''
               }`}
               data-testid="next-lesson-btn"
@@ -231,7 +265,7 @@ export function LessonActionHeader({
               }
             >
               <span>{nextBtnLabel}</span>
-              <ArrowRight size={14} aria-hidden="true" />
+              <ArrowRight size={13} aria-hidden="true" />
             </button>
           ) : null}
         </div>
@@ -242,6 +276,7 @@ export function LessonActionHeader({
           className="cw-autosolve-bar"
           data-testid="auto-solve-bar"
           data-status={autoSolve.status}
+          data-paused={isRunning && isPaused ? 'true' : 'false'}
           role="status"
           aria-live="polite"
         >
@@ -251,18 +286,62 @@ export function LessonActionHeader({
                 <span className="cw-autosolve-step-chip cw-mono">
                   步骤 {displayStep}/{Math.max(1, autoSolve.totalSteps)}
                 </span>
-                <span className="cw-autosolve-narration">{autoSolve.stepLabel}</span>
-                {onStopAutoSolve ? (
+                <span className="cw-autosolve-narration" title={autoSolve.stepLabel}>
+                  {autoSolve.stepLabel}
+                </span>
+
+                <div className="cw-autosolve-bar-actions">
+                  <div className="cw-autosolve-speed-group" role="group" aria-label="演示倍速">
+                    {AUTO_SOLVE_SPEEDS.map((speedValue) => {
+                      const active = currentSpeed === speedValue;
+                      return (
+                        <button
+                          key={speedValue}
+                          type="button"
+                          className="cw-autosolve-speed-btn cw-mono"
+                          data-testid={`auto-solve-speed-${speedValue}`}
+                          data-active={active ? 'true' : 'false'}
+                          aria-pressed={active}
+                          disabled={!handleSelectSpeed}
+                          onClick={() => handleSelectSpeed?.(speedValue)}
+                          title={`将演示速度切换为 ${speedValue}x`}
+                        >
+                          {speedValue}x
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   <button
                     type="button"
-                    className="cw-btn cw-btn-autosolve-stop cw-btn-xs"
-                    data-testid="auto-solve-bar-stop-btn"
-                    onClick={onStopAutoSolve}
+                    className={`cw-btn cw-btn-xs cw-btn-autosolve-pause${isPaused ? ' is-paused' : ''}`}
+                    data-testid="auto-solve-pause-btn"
+                    data-paused={isPaused ? 'true' : 'false'}
+                    aria-pressed={isPaused}
+                    disabled={!handleTogglePause}
+                    onClick={() => handleTogglePause?.()}
+                    title={isPaused ? '继续播放自动演示' : '暂停自动演示以便观察当前步骤'}
                   >
-                    <Square size={11} aria-hidden="true" />
-                    <span>停止</span>
+                    {isPaused ? (
+                      <Play size={11} aria-hidden="true" />
+                    ) : (
+                      <Pause size={11} aria-hidden="true" />
+                    )}
+                    <span>{isPaused ? '继续' : '暂停'}</span>
                   </button>
-                ) : null}
+
+                  {onStopAutoSolve ? (
+                    <button
+                      type="button"
+                      className="cw-btn cw-btn-autosolve-stop cw-btn-xs"
+                      data-testid="auto-solve-bar-stop-btn"
+                      onClick={onStopAutoSolve}
+                    >
+                      <Square size={10} aria-hidden="true" />
+                      <span>停止</span>
+                    </button>
+                  ) : null}
+                </div>
               </div>
               <div
                 className="cw-autosolve-progress-track"
@@ -280,15 +359,21 @@ export function LessonActionHeader({
             </>
           ) : isReadyToSubmit ? (
             <div className="cw-autosolve-bar-row">
-              <Sparkles size={15} className="cw-autosolve-ready-icon" aria-hidden="true" />
-              <span className="cw-autosolve-ready-text">
+              <Sparkles size={14} className="cw-autosolve-ready-icon" aria-hidden="true" />
+              <span
+                className="cw-autosolve-ready-text"
+                title="自动解题演示完成 — 请点击「提交判题」运行真实引擎验证并进入下一关"
+              >
                 自动解题演示完成 — 请点击「提交判题」运行真实引擎验证并进入下一关
               </span>
             </div>
           ) : (
             <div className="cw-autosolve-bar-row">
-              <Info size={15} aria-hidden="true" />
-              <span className="cw-autosolve-cancelled-text">
+              <Info size={14} aria-hidden="true" />
+              <span
+                className="cw-autosolve-cancelled-text"
+                title="已停止自动演示 — 可直接在当前进度上继续手动编辑，或重新点击「自动通关」"
+              >
                 已停止自动演示 — 可直接在当前进度上继续手动编辑，或重新点击「自动通关」
               </span>
             </div>
@@ -307,17 +392,19 @@ export function LessonActionHeader({
           <div className="cw-submission-banner-main">
             <span className="cw-submission-banner-icon" aria-hidden="true">
               {submission.kind === 'pass' ? (
-                <CheckCircle2 size={16} />
+                <CheckCircle2 size={15} />
               ) : submission.kind === 'fail' ? (
-                <AlertCircle size={16} />
+                <AlertCircle size={15} />
               ) : (
-                <Info size={16} />
+                <Info size={15} />
               )}
             </span>
             <div className="cw-submission-banner-copy">
               <strong className="cw-submission-banner-title">{submission.title}</strong>
               {submission.detail ? (
-                <span className="cw-submission-banner-detail">{submission.detail}</span>
+                <span className="cw-submission-banner-detail" title={submission.detail}>
+                  {submission.detail}
+                </span>
               ) : null}
             </div>
             {submission.metrics && submission.metrics.length > 0 ? (
@@ -334,12 +421,12 @@ export function LessonActionHeader({
           {submission.kind === 'pass' && resolvedNextTarget && onNextLesson && nextUnlocked ? (
             <button
               type="button"
-              className={`cw-btn ${isNeural ? 'cw-btn-neural' : 'cw-btn-computing'} cw-btn-sm`}
+              className={`cw-btn ${isNeural ? 'cw-btn-neural' : 'cw-btn-computing'} cw-btn-xs cw-submission-next-btn`}
               data-testid="banner-next-lesson-btn"
               onClick={() => onNextLesson(resolvedNextTarget)}
             >
               <span>{bannerNextLabel}</span>
-              <ArrowRight size={14} aria-hidden="true" />
+              <ArrowRight size={13} aria-hidden="true" />
             </button>
           ) : null}
         </div>

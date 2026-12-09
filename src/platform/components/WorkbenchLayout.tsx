@@ -11,9 +11,9 @@ export interface WorkbenchLayoutProps {
 }
 
 /**
- * Standardized 3-column precision workbench shell (DESIGN.md v2):
- * Desktop >= 1200px: 268px left rail | minmax(0, 1fr) center hero | 352px right inspector.
- * Collapses cleanly below 1200px with zero horizontal overflow.
+ * Standardized 3-column Zero-Scroll Desktop Cockpit shell (DESIGN.md v2):
+ * Desktop >= 1200px: locked 100dvh cockpit with 232px left rail | minmax(0, 1fr) center hero | 320px right inspector.
+ * Collapses cleanly below 1200px to single-column auto-height flow with zero horizontal overflow.
  */
 export function WorkbenchLayout({
   dataWorkbench,

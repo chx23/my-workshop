@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AUTO_SOLVE_SPEEDS,
   easeInOutCubic,
   runAutoSolveSequence,
   sleepAbortable,
   streamLines,
   tweenValues,
+  type AutoSolveRuntimeOptions,
+  type AutoSolveSpeed,
   type AutoSolveStep,
 } from '../../src/platform/autoSolve.ts';
 import {
@@ -712,5 +715,380 @@ describe('generic cancellable Auto-Solve core', () => {
 
     expect(abortedUpdates).toHaveLength(2);
     expect(abortedUpdates[1].activeLine).toBe(2);
+  });
+
+  it('scales sleepAbortable, tweenValues, streamLines, and AutoSolveStepRuntime with 0.5x vs 2x and supports live mid-step speed changes', async () => {
+    expect(AUTO_SOLVE_SPEEDS).toEqual([0.5, 1, 2]);
+
+    const ac = new AbortController();
+
+    // 1. Direct sleepAbortable scaling: 0.5x (~160ms) vs 2x (~40ms)
+    const tSlowStart = Date.now();
+    await sleepAbortable(80, ac.signal, { getSpeed: () => 0.5 });
+    const slowSleepMs = Date.now() - tSlowStart;
+
+    const tFastStart = Date.now();
+    await sleepAbortable(80, ac.signal, { getSpeed: () => 2 });
+    const fastSleepMs = Date.now() - tFastStart;
+
+    expect(slowSleepMs).toBeGreaterThan(fastSleepMs * 1.8);
+
+    // 2. Live mid-step speed switch: starting 400ms wait at 0.5x (would take 800ms),
+    // switching to 2x after 40ms should finish well below 550ms
+    let liveSpeed: AutoSolveSpeed = 0.5;
+    const tSwitchStart = Date.now();
+    const switchTimer = setTimeout(() => {
+      liveSpeed = 2;
+    }, 45);
+    await sleepAbortable(400, ac.signal, { getSpeed: () => liveSpeed });
+    clearTimeout(switchTimer);
+    const switchedMs = Date.now() - tSwitchStart;
+    expect(switchedMs).toBeLessThan(550);
+
+    // 3. runAutoSolveSequence passes pre-bound AutoSolveStepRuntime helpers that scale with speed
+    const observedSpeeds: AutoSolveSpeed[] = [];
+    const tweenOut: number[][] = [];
+    const streamedLines: number[] = [];
+
+    const makeRuntimeSteps = (): AutoSolveStep[] => [
+      {
+        label: '缓动步骤',
+        durationMs: 60,
+        run: async (_sig, runtime) => {
+          expect(runtime).toBeDefined();
+          observedSpeeds.push(runtime!.getSpeed());
+          await runtime!.tween([0], [10], 60, (vals) => tweenOut.push(vals));
+        },
+      },
+      {
+        label: '流式步骤',
+        durationMs: 60,
+        run: async (_sig, runtime) => {
+          observedSpeeds.push(runtime!.getSpeed());
+          await runtime!.streamLines(['line1', 'line2', 'line3'], 60, (_text, line) => {
+            streamedLines.push(line);
+          });
+        },
+      },
+    ];
+
+    const tSeqSlowStart = Date.now();
+    const slowOk = await runAutoSolveSequence(
+      makeRuntimeSteps(),
+      {},
+      ac.signal,
+      { getSpeed: () => 0.5 }
+    );
+    const seqSlowMs = Date.now() - tSeqSlowStart;
+
+    const tSeqFastStart = Date.now();
+    const fastOk = await runAutoSolveSequence(
+      makeRuntimeSteps(),
+      {},
+      ac.signal,
+      { getSpeed: () => 2 }
+    );
+    const seqFastMs = Date.now() - tSeqFastStart;
+
+    expect(slowOk).toBe(true);
+    expect(fastOk).toBe(true);
+    expect(observedSpeeds).toEqual([0.5, 0.5, 2, 2]);
+    expect(tweenOut[tweenOut.length - 1]).toEqual([10]);
+    expect(streamedLines.slice(-3)).toEqual([1, 2, 3]);
+    expect(seqSlowMs).toBeGreaterThan(seqFastMs * 1.6);
+  });
+
+  it('freezes execution across steps, tweens, and streams while paused and resumes cleanly', async () => {
+    let paused = false;
+    let speed: AutoSolveSpeed = 1;
+    const waiters = new Set<() => void>();
+
+    const pause = () => {
+      paused = true;
+    };
+    const resume = () => {
+      paused = false;
+      for (const wake of Array.from(waiters)) {
+        waiters.delete(wake);
+        wake();
+      }
+    };
+
+    const runtime: AutoSolveRuntimeOptions = {
+      getSpeed: () => speed,
+      isPaused: () => paused,
+      waitWhilePaused: (signal: AbortSignal) => {
+        if (signal.aborted || !paused) {
+          return Promise.resolve();
+        }
+        return new Promise<void>((resolve) => {
+          const finish = () => {
+            waiters.delete(finish);
+            signal.removeEventListener('abort', finish);
+            resolve();
+          };
+          waiters.add(finish);
+          signal.addEventListener('abort', finish, { once: true });
+        });
+      },
+    };
+
+    const executed: string[] = [];
+    const frames: number[][] = [];
+    const linesSeen: number[] = [];
+    let completed = 0;
+    let cancelled = 0;
+    const ac = new AbortController();
+
+    const steps: AutoSolveStep[] = [
+      {
+        label: '步骤一（触发暂停）',
+        durationMs: 20,
+        run: () => {
+          executed.push('s1');
+          pause();
+        },
+      },
+      {
+        label: '步骤二（缓动）',
+        durationMs: 40,
+        run: async (_sig, rt) => {
+          executed.push('s2');
+          await rt!.tween([0], [100], 40, (v) => frames.push(v));
+        },
+      },
+      {
+        label: '步骤三（流式）',
+        durationMs: 30,
+        run: async (_sig, rt) => {
+          executed.push('s3');
+          await rt!.streamLines(['a', 'b'], 30, (_txt, idx) => linesSeen.push(idx));
+        },
+      },
+    ];
+
+    const runPromise = runAutoSolveSequence(
+      steps,
+      {
+        onComplete: () => {
+          completed += 1;
+        },
+        onCancel: () => {
+          cancelled += 1;
+        },
+      },
+      ac.signal,
+      runtime
+    );
+
+    // Wait while paused: step 2 must NOT run
+    await new Promise((r) => setTimeout(r, 90));
+    expect(executed).toEqual(['s1']);
+    expect(frames).toHaveLength(0);
+    expect(completed).toBe(0);
+
+    // Resume at 2x speed and verify clean completion
+    speed = 2;
+    resume();
+    const finished = await runPromise;
+
+    expect(finished).toBe(true);
+    expect(executed).toEqual(['s1', 's2', 's3']);
+    expect(frames[frames.length - 1]).toEqual([100]);
+    expect(linesSeen).toEqual([1, 2]);
+    expect(completed).toBe(1);
+    expect(cancelled).toBe(0);
+
+    // Also verify mid-stream pause freezes line emissions until resumed (without custom waitWhilePaused)
+    let pollPaused = false;
+    const pollLines: number[] = [];
+    const streamPromise = streamLines(
+      ['L1', 'L2', 'L3', 'L4'],
+      80,
+      (_text, activeLine) => {
+        pollLines.push(activeLine);
+        if (activeLine === 1) {
+          pollPaused = true;
+        }
+      },
+      ac.signal,
+      { isPaused: () => pollPaused }
+    );
+
+    await new Promise((r) => setTimeout(r, 90));
+    expect(pollLines).toEqual([1]);
+
+    pollPaused = false;
+    await streamPromise;
+    expect(pollLines).toEqual([1, 2, 3, 4]);
+  });
+
+  it('resolves cleanly with false when aborted while paused without executing remaining steps', async () => {
+    let paused = false;
+    const waiters = new Set<() => void>();
+
+    const runtime: AutoSolveRuntimeOptions = {
+      isPaused: () => paused,
+      waitWhilePaused: (signal: AbortSignal) => {
+        if (signal.aborted || !paused) {
+          return Promise.resolve();
+        }
+        return new Promise<void>((resolve) => {
+          const finish = () => {
+            waiters.delete(finish);
+            signal.removeEventListener('abort', finish);
+            resolve();
+          };
+          waiters.add(finish);
+          signal.addEventListener('abort', finish, { once: true });
+        });
+      },
+    };
+
+    const executed: string[] = [];
+    let completed = 0;
+    let cancelled = 0;
+    const controller = new AbortController();
+
+    const steps: AutoSolveStep[] = [
+      {
+        label: '步骤一（执行后暂停）',
+        durationMs: 30,
+        run: () => {
+          executed.push('s1');
+          paused = true;
+        },
+      },
+      {
+        label: '步骤二（暂停中止后不可执行）',
+        durationMs: 30,
+        run: () => {
+          executed.push('s2');
+        },
+      },
+      {
+        label: '步骤三（暂停中止后不可执行）',
+        durationMs: 30,
+        run: () => {
+          executed.push('s3');
+        },
+      },
+    ];
+
+    const runPromise = runAutoSolveSequence(
+      steps,
+      {
+        onComplete: () => {
+          completed += 1;
+        },
+        onCancel: () => {
+          cancelled += 1;
+        },
+      },
+      controller.signal,
+      runtime
+    );
+
+    await new Promise((r) => setTimeout(r, 70));
+    expect(executed).toEqual(['s1']);
+
+    const abortStart = Date.now();
+    controller.abort();
+    const finished = await runPromise;
+
+    expect(Date.now() - abortStart).toBeLessThan(250);
+    expect(finished).toBe(false);
+    expect(executed).toEqual(['s1']);
+    expect(completed).toBe(0);
+    expect(cancelled).toBe(1);
+    expect(waiters.size).toBe(0);
+  });
+
+  it('accumulates virtual progress dt * speed and freezes dt = 0 while paused under requestAnimationFrame', async () => {
+    const origRaf = globalThis.requestAnimationFrame;
+    const origCancelRaf = globalThis.cancelAnimationFrame;
+
+    const queue = new Map<number, FrameRequestCallback>();
+    let nextId = 1;
+    let now = 1000;
+
+    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      const id = nextId++;
+      queue.set(id, cb);
+      return id;
+    }) as typeof requestAnimationFrame;
+
+    globalThis.cancelAnimationFrame = ((id: number) => {
+      queue.delete(id);
+    }) as typeof cancelAnimationFrame;
+
+    const flushFrame = (dtMs: number) => {
+      now += dtMs;
+      const callbacks = Array.from(queue.entries());
+      queue.clear();
+      for (const [, cb] of callbacks) {
+        cb(now);
+      }
+    };
+
+    try {
+      let speed: AutoSolveSpeed = 1;
+      let paused = false;
+      const waiters = new Set<() => void>();
+      const frames: number[][] = [];
+      const ac = new AbortController();
+
+      const runtime: AutoSolveRuntimeOptions = {
+        getSpeed: () => speed,
+        isPaused: () => paused,
+        waitWhilePaused: (signal: AbortSignal) => {
+          if (signal.aborted || !paused) return Promise.resolve();
+          return new Promise<void>((resolve) => {
+            const finish = () => {
+              waiters.delete(finish);
+              signal.removeEventListener('abort', finish);
+              resolve();
+            };
+            waiters.add(finish);
+            signal.addEventListener('abort', finish, { once: true });
+          });
+        },
+      };
+
+      const tweenPromise = tweenValues([0], [100], 100, (v) => frames.push(v), ac.signal, runtime);
+
+      // Frame 1 establishes baseline timestamp or advances 0ms from performance.now;
+      // advance a couple of frames at 1x speed
+      flushFrame(0);
+      flushFrame(25);
+      const countBeforePause = frames.length;
+      expect(countBeforePause).toBeGreaterThanOrEqual(1);
+      const valueBeforePause = frames[frames.length - 1][0];
+      expect(valueBeforePause).toBeLessThan(100);
+
+      // Pause and let wall clock advance by 5000ms: virtual progress MUST stay frozen
+      paused = true;
+      flushFrame(5000);
+      expect(frames.length).toBe(countBeforePause);
+
+      // Resume at 2x speed: first post-resume frame resets anchor (dt=0),
+      // then a 40ms real frame advances 80ms virtual -> finishes cleanly at [100]
+      paused = false;
+      speed = 2;
+      for (const wake of Array.from(waiters)) {
+        waiters.delete(wake);
+        wake();
+      }
+      await Promise.resolve();
+      await Promise.resolve();
+      flushFrame(0);
+      flushFrame(50);
+
+      await tweenPromise;
+      expect(frames[frames.length - 1]).toEqual([100]);
+    } finally {
+      globalThis.requestAnimationFrame = origRaf;
+      globalThis.cancelAnimationFrame = origCancelRaf;
+    }
   });
 });

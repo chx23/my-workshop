@@ -108,7 +108,7 @@ export function TopBar({
             aria-current={activeView === 'home' ? 'page' : undefined}
             onClick={() => onSelectView('home')}
           >
-            <Home size={14} aria-hidden="true" />
+            <Home size={13} aria-hidden="true" />
             <span>总览</span>
           </button>
           <button
@@ -119,7 +119,7 @@ export function TopBar({
             aria-current={activeView === 'logic' ? 'page' : undefined}
             onClick={() => onSelectView('logic')}
           >
-            <CircuitBoard size={14} aria-hidden="true" />
+            <CircuitBoard size={13} aria-hidden="true" />
             <span>门级电路</span>
           </button>
           <button
@@ -130,7 +130,7 @@ export function TopBar({
             aria-current={activeView === 'risc' ? 'page' : undefined}
             onClick={() => onSelectView('risc')}
           >
-            <Cpu size={14} aria-hidden="true" />
+            <Cpu size={13} aria-hidden="true" />
             <span>CS-RISC-16</span>
           </button>
           <button
@@ -141,7 +141,7 @@ export function TopBar({
             aria-current={activeView === 'compiler' ? 'page' : undefined}
             onClick={() => onSelectView('compiler')}
           >
-            <FileCode2 size={14} aria-hidden="true" />
+            <FileCode2 size={13} aria-hidden="true" />
             <span>Mini-C 编译</span>
           </button>
           <button
@@ -152,7 +152,7 @@ export function TopBar({
             aria-current={activeView === 'neural' ? 'page' : undefined}
             onClick={() => onSelectView('neural')}
           >
-            <Brain size={14} aria-hidden="true" />
+            <Brain size={13} aria-hidden="true" />
             <span>智能计算</span>
           </button>
         </nav>
@@ -172,9 +172,9 @@ export function TopBar({
             }
           >
             {unlockMode === 'demo' ? (
-              <Unlock size={14} aria-hidden="true" />
+              <Unlock size={13} aria-hidden="true" />
             ) : (
-              <Lock size={14} aria-hidden="true" />
+              <Lock size={13} aria-hidden="true" />
             )}
             <span>{unlockMode === 'demo' ? '演示全解锁' : '闯关模式'}</span>
           </button>
@@ -188,7 +188,7 @@ export function TopBar({
               title="导出当前统一存档 JSON"
               aria-label="导出存档"
             >
-              <Download size={14} aria-hidden="true" />
+              <Download size={13} aria-hidden="true" />
             </button>
 
             <button
@@ -199,7 +199,7 @@ export function TopBar({
               title="导入统一存档 JSON（导入前执行严格校验）"
               aria-label="导入存档"
             >
-              <Upload size={14} aria-hidden="true" />
+              <Upload size={13} aria-hidden="true" />
             </button>
             <input
               ref={fileInputRef}
@@ -219,7 +219,7 @@ export function TopBar({
               title="重置所有关卡完成记录与草稿（保留主题偏好）"
               aria-label="重置进度"
             >
-              <RotateCcw size={14} aria-hidden="true" />
+              <RotateCcw size={13} aria-hidden="true" />
             </button>
           </div>
 
@@ -233,9 +233,9 @@ export function TopBar({
             title={theme === 'light' ? '切换到示波器暗室主题' : '切换到白昼蓝图纸墨主题'}
           >
             {theme === 'light' ? (
-              <Moon size={14} aria-hidden="true" />
+              <Moon size={13} aria-hidden="true" />
             ) : (
-              <Sun size={14} aria-hidden="true" />
+              <Sun size={13} aria-hidden="true" />
             )}
             <span className="cw-action-label">{theme === 'light' ? '暗室' : '白昼'}</span>
           </button>

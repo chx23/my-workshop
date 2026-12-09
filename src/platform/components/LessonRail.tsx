@@ -48,7 +48,7 @@ function renderStatusGlyph(state: RailItemState): ReactNode {
     case 'locked':
       return (
         <span className="cw-rail-glyph" data-state="locked" aria-hidden="true">
-          <Lock size={12} />
+          <Lock size={11} />
         </span>
       );
     case 'pending':
@@ -200,7 +200,7 @@ export function LessonRail({
           >
             <span className="cw-rail-item-main">
               <span className="cw-rail-sandbox-icon" aria-hidden="true">
-                <FlaskConical size={14} />
+                <FlaskConical size={13} />
               </span>
               <span className="cw-rail-sandbox-copy">
                 <span className="cw-rail-item-title">{sandboxItem.title}</span>

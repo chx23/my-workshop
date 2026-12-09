@@ -2,10 +2,37 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type AutoSolveStatus = 'idle' | 'running' | 'ready_to_submit' | 'cancelled';
 
+export type AutoSolveSpeed = 0.5 | 1 | 2;
+
+export const AUTO_SOLVE_SPEEDS: readonly AutoSolveSpeed[] = [0.5, 1, 2];
+
+export interface AutoSolveRuntimeOptions {
+  readonly getSpeed?: () => AutoSolveSpeed;
+  readonly isPaused?: () => boolean;
+  readonly waitWhilePaused?: (signal: AbortSignal) => Promise<void>;
+}
+
+export interface AutoSolveStepRuntime {
+  readonly sleep: (ms: number) => Promise<void>;
+  readonly tween: (
+    from: readonly number[],
+    to: readonly number[],
+    durationMs: number,
+    onFrame: (values: number[]) => void
+  ) => Promise<void>;
+  readonly streamLines: (
+    targetLines: readonly string[],
+    totalDurationMs: number,
+    onUpdate: (text: string, activeLine: number) => void
+  ) => Promise<void>;
+  readonly getSpeed: () => AutoSolveSpeed;
+  readonly waitWhilePaused: () => Promise<void>;
+}
+
 export interface AutoSolveStep {
   readonly label: string;
   readonly durationMs: number;
-  readonly run: (signal: AbortSignal) => void | Promise<void>;
+  readonly run: (signal: AbortSignal, runtime?: AutoSolveStepRuntime) => void | Promise<void>;
 }
 
 export interface AutoSolveCallbacks {
@@ -20,6 +47,12 @@ export interface AutoSolveController {
   readonly totalSteps: number;
   readonly stepLabel: string;
   readonly progressPercent: number;
+  readonly speed: AutoSolveSpeed;
+  readonly setSpeed: (speed: AutoSolveSpeed) => void;
+  readonly isPaused: boolean;
+  readonly togglePause: () => void;
+  readonly pause: () => void;
+  readonly resume: () => void;
   readonly start: (steps: readonly AutoSolveStep[]) => void;
   readonly cancel: () => void;
   readonly reset: () => void;
@@ -27,6 +60,8 @@ export interface AutoSolveController {
 }
 
 const REDUCED_MOTION_MAX_STEP_MS = 30;
+const SLEEP_TICK_MS = 40;
+const PAUSE_POLL_MS = 25;
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -39,9 +74,29 @@ export function prefersReducedMotion(): boolean {
   }
 }
 
-function resolveDurationMs(ms: number): number {
+function resolveDurationMs(ms: number, reduced = prefersReducedMotion()): number {
   const safeMs = Number.isFinite(ms) ? Math.max(0, ms) : 0;
-  return prefersReducedMotion() ? Math.min(safeMs, REDUCED_MOTION_MAX_STEP_MS) : safeMs;
+  return reduced ? Math.min(safeMs, REDUCED_MOTION_MAX_STEP_MS) : safeMs;
+}
+
+function normalizeSpeed(raw: unknown): AutoSolveSpeed {
+  if (raw === 0.5 || raw === 1 || raw === 2) {
+    return raw;
+  }
+  return 1;
+}
+
+function readSpeed(runtime?: AutoSolveRuntimeOptions): AutoSolveSpeed {
+  return normalizeSpeed(runtime?.getSpeed?.());
+}
+
+function readEffectiveSpeed(runtime: AutoSolveRuntimeOptions | undefined, reduced: boolean): number {
+  const speed = readSpeed(runtime);
+  return reduced ? Math.max(1, speed) : speed;
+}
+
+function readPaused(runtime?: AutoSolveRuntimeOptions): boolean {
+  return Boolean(runtime?.isPaused?.());
 }
 
 function nowMs(): number {
@@ -51,16 +106,8 @@ function nowMs(): number {
   return Date.now();
 }
 
-/**
- * Sleeps for up to `ms` milliseconds (auto-compressed to <= 30ms under prefers-reduced-motion).
- * Resolves immediately and releases timers/listeners when `signal` aborts.
- */
-export function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) {
-    return Promise.resolve();
-  }
-  const effectiveMs = resolveDurationMs(ms);
-  if (effectiveMs <= 0) {
+function sleepRaw(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted || ms <= 0) {
     return Promise.resolve();
   }
 
@@ -84,8 +131,80 @@ export function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
     };
 
     signal.addEventListener('abort', onAbort, { once: true });
-    timerId = setTimeout(finish, effectiveMs);
+    timerId = setTimeout(finish, ms);
   });
+}
+
+async function waitUntilUnpaused(
+  signal: AbortSignal,
+  runtime?: AutoSolveRuntimeOptions
+): Promise<void> {
+  while (!signal.aborted && readPaused(runtime)) {
+    if (runtime?.waitWhilePaused) {
+      await runtime.waitWhilePaused(signal);
+      if (signal.aborted || !readPaused(runtime)) {
+        return;
+      }
+      // Guard against a custom waiter resolving synchronously while still paused
+      await sleepRaw(PAUSE_POLL_MS, signal);
+    } else {
+      await sleepRaw(PAUSE_POLL_MS, signal);
+    }
+  }
+}
+
+/**
+ * Sleeps for up to `ms` virtual milliseconds (auto-compressed to <= 30ms under
+ * prefers-reduced-motion). Slices waits into ~40ms responsive ticks when `runtime`
+ * is provided so live speed changes (0.5x / 1x / 2x) and Pause/Resume take effect
+ * mid-step. Resolves immediately and releases timers/listeners when `signal` aborts.
+ */
+export async function sleepAbortable(
+  ms: number,
+  signal: AbortSignal,
+  runtime?: AutoSolveRuntimeOptions
+): Promise<void> {
+  if (signal.aborted) {
+    return;
+  }
+  const reduced = prefersReducedMotion();
+  const effectiveMs = resolveDurationMs(ms, reduced);
+  if (effectiveMs <= 0) {
+    if (readPaused(runtime)) {
+      await waitUntilUnpaused(signal, runtime);
+    }
+    return;
+  }
+
+  if (!runtime) {
+    await sleepRaw(effectiveMs, signal);
+    return;
+  }
+
+  let virtualElapsed = 0;
+  while (!signal.aborted && virtualElapsed < effectiveMs) {
+    if (readPaused(runtime)) {
+      await waitUntilUnpaused(signal, runtime);
+      if (signal.aborted) {
+        return;
+      }
+    }
+
+    const speed = readEffectiveSpeed(runtime, reduced);
+    const remainingVirtual = effectiveMs - virtualElapsed;
+    const remainingRealMs = remainingVirtual / speed;
+    const chunkRealMs = Math.min(SLEEP_TICK_MS, remainingRealMs);
+
+    const tickStart = nowMs();
+    await sleepRaw(chunkRealMs, signal);
+    if (signal.aborted) {
+      return;
+    }
+
+    const actualRealDt = Math.max(0, nowMs() - tickStart);
+    const effectiveRealDt = Math.max(actualRealDt, chunkRealMs);
+    virtualElapsed += effectiveRealDt * speed;
+  }
 }
 
 export function easeInOutCubic(t: number): number {
@@ -95,7 +214,8 @@ export function easeInOutCubic(t: number): number {
 
 /**
  * Smoothly interpolates numeric arrays using requestAnimationFrame + easeInOutCubic
- * in browsers, or abortable stepped timers in non-DOM test environments.
+ * in browsers (accumulating virtual progress `dt * speed` and freezing `dt = 0` while paused),
+ * or abortable speed/pause-aware stepped timers in non-DOM test environments.
  * Immediately stops emitting frames on AbortSignal cancellation.
  */
 export async function tweenValues(
@@ -103,14 +223,22 @@ export async function tweenValues(
   to: readonly number[],
   durationMs: number,
   onFrame: (values: number[]) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  runtime?: AutoSolveRuntimeOptions
 ): Promise<void> {
   if (signal.aborted) {
     return;
   }
+  if (readPaused(runtime)) {
+    await waitUntilUnpaused(signal, runtime);
+    if (signal.aborted) {
+      return;
+    }
+  }
 
   const len = Math.min(from.length, to.length);
-  const effectiveMs = resolveDurationMs(durationMs);
+  const reduced = prefersReducedMotion();
+  const effectiveMs = resolveDurationMs(durationMs, reduced);
 
   if (effectiveMs <= 0) {
     onFrame(to.slice(0, len));
@@ -124,7 +252,8 @@ export async function tweenValues(
     await new Promise<void>((resolve) => {
       let settled = false;
       let rafId = 0;
-      const startTime = nowMs();
+      let virtualElapsed = 0;
+      let lastFrameTime: number | null = nowMs();
 
       const cleanup = () => {
         if (settled) return;
@@ -141,12 +270,46 @@ export async function tweenValues(
         cleanup();
       };
 
-      const tick = (frameTime: number) => {
+      const scheduleOrWaitPause = () => {
         if (settled || signal.aborted) {
           cleanup();
           return;
         }
-        const rawT = Math.min(1, Math.max(0, (frameTime - startTime) / effectiveMs));
+        if (readPaused(runtime)) {
+          lastFrameTime = null;
+          void waitUntilUnpaused(signal, runtime).then(() => {
+            if (settled || signal.aborted) {
+              cleanup();
+              return;
+            }
+            lastFrameTime = null;
+            rafId = requestAnimationFrame(tick);
+          });
+          return;
+        }
+        rafId = requestAnimationFrame(tick);
+      };
+
+      const tick = (frameTime: number) => {
+        rafId = 0;
+        if (settled || signal.aborted) {
+          cleanup();
+          return;
+        }
+        if (readPaused(runtime)) {
+          scheduleOrWaitPause();
+          return;
+        }
+        if (lastFrameTime === null) {
+          lastFrameTime = frameTime;
+          scheduleOrWaitPause();
+          return;
+        }
+        const dt = Math.max(0, frameTime - lastFrameTime);
+        lastFrameTime = frameTime;
+        const speed = readEffectiveSpeed(runtime, reduced);
+        virtualElapsed += dt * speed;
+        const rawT = Math.min(1, Math.max(0, virtualElapsed / effectiveMs));
         if (rawT >= 1) {
           onFrame(to.slice(0, len));
           cleanup();
@@ -158,15 +321,11 @@ export async function tweenValues(
           interpolated[i] = from[i] + (to[i] - from[i]) * eased;
         }
         onFrame(interpolated);
-        if (signal.aborted) {
-          cleanup();
-          return;
-        }
-        rafId = requestAnimationFrame(tick);
+        scheduleOrWaitPause();
       };
 
       signal.addEventListener('abort', onAbort, { once: true });
-      rafId = requestAnimationFrame(tick);
+      scheduleOrWaitPause();
     });
     return;
   }
@@ -176,9 +335,15 @@ export async function tweenValues(
   const frameDelay = effectiveMs / frameCount;
 
   for (let frame = 1; frame <= frameCount; frame += 1) {
-    await sleepAbortable(frameDelay, signal);
+    await sleepAbortable(frameDelay, signal, runtime);
     if (signal.aborted) {
       return;
+    }
+    if (readPaused(runtime)) {
+      await waitUntilUnpaused(signal, runtime);
+      if (signal.aborted) {
+        return;
+      }
     }
     if (frame === frameCount) {
       onFrame(to.slice(0, len));
@@ -194,7 +359,7 @@ export async function tweenValues(
 }
 
 /**
- * Streams code lines smoothly over `totalDurationMs`.
+ * Streams code lines smoothly over `totalDurationMs` (respecting live speed and pause).
  * `activeLine` is 1-based (0 only when `targetLines` is empty).
  * Stops emitting immediately when `signal` aborts.
  */
@@ -202,10 +367,17 @@ export async function streamLines(
   targetLines: readonly string[],
   totalDurationMs: number,
   onUpdate: (text: string, activeLine: number) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  runtime?: AutoSolveRuntimeOptions
 ): Promise<void> {
   if (signal.aborted) {
     return;
+  }
+  if (readPaused(runtime)) {
+    await waitUntilUnpaused(signal, runtime);
+    if (signal.aborted) {
+      return;
+    }
   }
   if (targetLines.length === 0) {
     onUpdate('', 0);
@@ -218,6 +390,9 @@ export async function streamLines(
   const delayPerChunk = chunks > 0 ? effectiveMs / chunks : 0;
 
   for (let chunk = 0; chunk < chunks; chunk += 1) {
+    if (readPaused(runtime)) {
+      await waitUntilUnpaused(signal, runtime);
+    }
     if (signal.aborted) {
       return;
     }
@@ -228,7 +403,7 @@ export async function streamLines(
       return;
     }
     if (delayPerChunk > 0) {
-      await sleepAbortable(delayPerChunk, signal);
+      await sleepAbortable(delayPerChunk, signal, runtime);
       if (signal.aborted) {
         return;
       }
@@ -239,12 +414,14 @@ export async function streamLines(
 /**
  * Pure async step sequence runner for Auto-Solve demonstrations.
  * Returns `true` if all steps completed normally, or `false` if cancelled via `signal`.
- * Guarantees remaining steps NEVER execute after `signal` aborts.
+ * Guarantees remaining steps NEVER execute after `signal` aborts, and cleanly pauses
+ * between or inside steps when `runtime` reports paused state.
  */
 export async function runAutoSolveSequence(
   steps: readonly AutoSolveStep[],
   callbacks: AutoSolveCallbacks,
-  signal: AbortSignal
+  signal: AbortSignal,
+  runtime?: AutoSolveRuntimeOptions
 ): Promise<boolean> {
   if (signal.aborted) {
     callbacks.onCancel?.();
@@ -252,6 +429,9 @@ export async function runAutoSolveSequence(
   }
 
   for (let i = 0; i < steps.length; i += 1) {
+    if (readPaused(runtime)) {
+      await waitUntilUnpaused(signal, runtime);
+    }
     if (signal.aborted) {
       callbacks.onCancel?.();
       return false;
@@ -260,9 +440,41 @@ export async function runAutoSolveSequence(
     const step = steps[i];
     callbacks.onStepStart?.(i, step, steps.length);
 
+    let usedRuntimeHelpers = false;
+    let virtualConsumed = 0;
+
+    const stepRuntime: AutoSolveStepRuntime = {
+      sleep: async (ms: number) => {
+        usedRuntimeHelpers = true;
+        const planned = resolveDurationMs(ms);
+        await sleepAbortable(ms, signal, runtime);
+        if (!signal.aborted) {
+          virtualConsumed += planned;
+        }
+      },
+      tween: async (from, to, durationMs, onFrame) => {
+        usedRuntimeHelpers = true;
+        const planned = resolveDurationMs(durationMs);
+        await tweenValues(from, to, durationMs, onFrame, signal, runtime);
+        if (!signal.aborted) {
+          virtualConsumed += planned;
+        }
+      },
+      streamLines: async (targetLines, totalDurationMs, onUpdate) => {
+        usedRuntimeHelpers = true;
+        const planned = resolveDurationMs(totalDurationMs);
+        await streamLines(targetLines, totalDurationMs, onUpdate, signal, runtime);
+        if (!signal.aborted) {
+          virtualConsumed += planned;
+        }
+      },
+      getSpeed: () => readSpeed(runtime),
+      waitWhilePaused: () => waitUntilUnpaused(signal, runtime),
+    };
+
     const stepStart = nowMs();
     try {
-      await step.run(signal);
+      await step.run(signal, stepRuntime);
     } catch (error) {
       if (signal.aborted) {
         callbacks.onCancel?.();
@@ -277,16 +489,25 @@ export async function runAutoSolveSequence(
     }
 
     const targetDuration = resolveDurationMs(step.durationMs);
-    const elapsed = nowMs() - stepStart;
-    const remaining = targetDuration - elapsed;
+    const remaining = usedRuntimeHelpers
+      ? targetDuration - virtualConsumed
+      : targetDuration - (nowMs() - stepStart);
     if (remaining > 0) {
-      await sleepAbortable(remaining, signal);
+      await sleepAbortable(remaining, signal, runtime);
     }
 
     if (signal.aborted) {
       callbacks.onCancel?.();
       return false;
     }
+  }
+
+  if (readPaused(runtime)) {
+    await waitUntilUnpaused(signal, runtime);
+  }
+  if (signal.aborted) {
+    callbacks.onCancel?.();
+    return false;
   }
 
   callbacks.onComplete?.();
@@ -308,21 +529,95 @@ const IDLE_STATE: RunnerState = {
 };
 
 /**
- * React hook orchestrating cancellable Auto-Solve playback.
- * Automatically aborts on unmount or whenever any dependency in `resetDeps` changes.
+ * React hook orchestrating cancellable Auto-Solve playback with live speed
+ * (`0.5x | 1x | 2x`) and Pause/Resume support.
+ * Automatically aborts on unmount or whenever any dependency in `resetDeps` changes
+ * (clearing `isPaused` while preserving the user's chosen `speed`).
  */
 export function useAutoSolveRunner(resetDeps?: readonly unknown[]): AutoSolveController {
   const [state, setState] = useState<RunnerState>(IDLE_STATE);
+  const [speed, setSpeedState] = useState<AutoSolveSpeed>(1);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
+
   const abortRef = useRef<AbortController | null>(null);
   const runIdRef = useRef<number>(0);
+  const speedRef = useRef<AutoSolveSpeed>(1);
+  const pausedRef = useRef<boolean>(false);
+  const pauseWaitersRef = useRef<Set<() => void>>(new Set());
+
+  const flushPauseWaiters = useCallback(() => {
+    if (pauseWaitersRef.current.size === 0) return;
+    const waiters = Array.from(pauseWaitersRef.current);
+    pauseWaitersRef.current.clear();
+    for (const wake of waiters) {
+      wake();
+    }
+  }, []);
+
+  const clearPauseState = useCallback(() => {
+    if (pausedRef.current) {
+      pausedRef.current = false;
+    }
+    flushPauseWaiters();
+    setIsPaused((prev) => (prev ? false : prev));
+  }, [flushPauseWaiters]);
+
+  const setSpeed = useCallback((nextSpeed: AutoSolveSpeed) => {
+    const normalized = normalizeSpeed(nextSpeed);
+    speedRef.current = normalized;
+    setSpeedState(normalized);
+  }, []);
+
+  const pause = useCallback(() => {
+    if (!abortRef.current || pausedRef.current) return;
+    pausedRef.current = true;
+    setIsPaused(true);
+  }, []);
+
+  const resume = useCallback(() => {
+    if (!pausedRef.current) return;
+    pausedRef.current = false;
+    flushPauseWaiters();
+    setIsPaused(false);
+  }, [flushPauseWaiters]);
+
+  const togglePause = useCallback(() => {
+    if (pausedRef.current) {
+      resume();
+    } else {
+      pause();
+    }
+  }, [pause, resume]);
+
+  const waitWhilePaused = useCallback((signal: AbortSignal): Promise<void> => {
+    if (signal.aborted || !pausedRef.current) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        pauseWaitersRef.current.delete(finish);
+        signal.removeEventListener('abort', finish);
+        resolve();
+      };
+      pauseWaitersRef.current.add(finish);
+      signal.addEventListener('abort', finish, { once: true });
+      if (signal.aborted || !pausedRef.current) {
+        finish();
+      }
+    });
+  }, []);
 
   const abortInFlight = useCallback(() => {
     runIdRef.current += 1;
+    clearPauseState();
     if (abortRef.current) {
       abortRef.current.abort();
       abortRef.current = null;
     }
-  }, []);
+  }, [clearPauseState]);
 
   const reset = useCallback(() => {
     abortInFlight();
@@ -372,6 +667,12 @@ export function useAutoSolveRunner(resetDeps?: readonly unknown[]): AutoSolveCon
         stepLabel: steps[0].label,
       });
 
+      const runtime: AutoSolveRuntimeOptions = {
+        getSpeed: () => speedRef.current,
+        isPaused: () => pausedRef.current,
+        waitWhilePaused,
+      };
+
       void runAutoSolveSequence(
         steps,
         {
@@ -387,6 +688,7 @@ export function useAutoSolveRunner(resetDeps?: readonly unknown[]): AutoSolveCon
           onComplete: () => {
             if (runIdRef.current !== currentRunId) return;
             abortRef.current = null;
+            clearPauseState();
             setState({
               status: 'ready_to_submit',
               stepIndex: steps.length,
@@ -397,20 +699,23 @@ export function useAutoSolveRunner(resetDeps?: readonly unknown[]): AutoSolveCon
           onCancel: () => {
             if (runIdRef.current !== currentRunId) return;
             abortRef.current = null;
+            clearPauseState();
             setState((prev) => ({
               ...prev,
               status: 'cancelled',
             }));
           },
         },
-        controller.signal
+        controller.signal,
+        runtime
       ).catch(() => {
         if (runIdRef.current !== currentRunId) return;
         abortRef.current = null;
+        clearPauseState();
         setState(IDLE_STATE);
       });
     },
-    [abortInFlight]
+    [abortInFlight, clearPauseState, waitWhilePaused]
   );
 
   // Abort and reset whenever any value in resetDeps (e.g. activeLessonId) changes
@@ -451,11 +756,30 @@ export function useAutoSolveRunner(resetDeps?: readonly unknown[]): AutoSolveCon
       totalSteps: state.totalSteps,
       stepLabel: state.stepLabel,
       progressPercent,
+      speed,
+      setSpeed,
+      isPaused,
+      togglePause,
+      pause,
+      resume,
       start,
       cancel,
       reset,
       markManualEdit,
     }),
-    [state, progressPercent, start, cancel, reset, markManualEdit]
+    [
+      state,
+      progressPercent,
+      speed,
+      setSpeed,
+      isPaused,
+      togglePause,
+      pause,
+      resume,
+      start,
+      cancel,
+      reset,
+      markManualEdit,
+    ]
   );
 }

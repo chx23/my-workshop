@@ -229,7 +229,7 @@ export function AstTreeView({
 
   if (!ast) {
     return (
-      <div className="mc-ast-scroll">
+      <div className="mc-ast-scroll cw-pane-scroll">
         <p className="mc-empty-hint">
           {isStreaming
             ? '正在流式输入 Mini-C 源码，函数闭合后将立即构建完整解析树 AST...'
@@ -242,7 +242,7 @@ export function AstTreeView({
   return (
     <div
       ref={scrollRef}
-      className="mc-ast-scroll"
+      className="mc-ast-scroll cw-pane-scroll"
       role="tree"
       aria-label="Mini-C 抽象语法树 AST"
     >

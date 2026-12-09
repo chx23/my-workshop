@@ -516,7 +516,7 @@ export function NeuralWorkbench({
                 >
                   提交判题
                 </button>
-                {nextLesson && (liveGrade?.passed || unlockMode === 'demo') ? (
+                {nextLesson && isLessonUnlocked(nextLesson, completions, unlockMode) ? (
                   <button
                     type="button"
                     className="cw-btn"

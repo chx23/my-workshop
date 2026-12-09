@@ -114,7 +114,7 @@ export function App() {
     document.documentElement.dataset.theme = workspace.theme;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', workspace.theme === 'dark' ? '#0F1419' : '#F7F8FA');
+      metaTheme.setAttribute('content', workspace.theme === 'dark' ? '#0A0F16' : '#F3F6FA');
     }
     saveWorkspace(workspace);
   }, [workspace]);
@@ -200,7 +200,7 @@ export function App() {
       }));
       setToast({
         kind: 'success',
-        text: '已切换至「演示模式全解锁」：全部 34 关与官方参考解已开放。',
+        text: '已切换至「演示模式全解锁」：全部 34 关与自由沙盒已开放直达。',
       });
       return;
     }

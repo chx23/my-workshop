@@ -16,7 +16,7 @@ const VALID_UNLOCK_MODES = new Set<UnlockMode>(['guided', 'demo']);
 const VALID_VIEWS = new Set<ActiveView>(['home', 'logic', 'risc', 'compiler', 'neural']);
 const VALID_STAGES: readonly WorkbenchKind[] = ['logic', 'risc', 'compiler', 'neural'];
 const VALID_STAGE_SET = new Set<string>(VALID_STAGES);
-const VALID_ORIGINS = new Set<CompletionOrigin>(['user', 'demo']);
+const VALID_ORIGINS = new Set<CompletionOrigin>(['user', 'auto', 'demo']);
 const FORBIDDEN_KEYS = new Set<string>(['__proto__', 'constructor', 'prototype']);
 const MAX_JSON_DEPTH = 32;
 
@@ -245,7 +245,7 @@ export function validateWorkspace(input: unknown): ValidationResult<UnifiedWorks
       return { ok: false, error: `completions["${key}"].completedAt 必须为合法非空时间字符串。` };
     }
     if (typeof rawRecord.origin !== 'string' || !VALID_ORIGINS.has(rawRecord.origin as CompletionOrigin)) {
-      return { ok: false, error: `completions["${key}"].origin 必须为 "user" 或 "demo"。` };
+      return { ok: false, error: `completions["${key}"].origin 必须为 "user"、"auto" 或 "demo"。` };
     }
     if (
       typeof rawRecord.hintsUsed !== 'number' ||

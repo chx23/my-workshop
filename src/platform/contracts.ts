@@ -12,7 +12,7 @@ export type UnlockMode = 'guided' | 'demo';
 
 export type LessonKind = 'lesson' | 'sandbox';
 
-export type CompletionOrigin = 'user' | 'demo';
+export type CompletionOrigin = 'user' | 'auto' | 'demo';
 
 export interface LessonMeta {
   readonly id: string;
@@ -65,6 +65,7 @@ export interface ProgressSummary {
   readonly total: number;
   readonly completed: number;
   readonly userCompleted: number;
+  readonly autoCompleted: number;
   readonly demoCompleted: number;
   readonly percent: number;
 }
@@ -82,14 +83,15 @@ export function isLessonUnlocked(
 
 /**
  * Merges a completion record into the workspace map.
- * A demo reference completion never overwrites an existing user-earned completion proof.
+ * Neither an auto-solve nor a demo reference completion ever overwrites an existing
+ * user-earned completion proof; earning a user completion always upgrades auto/demo.
  */
 export function mergeCompletion(
   existing: Readonly<Record<string, CompletionRecord>>,
   next: CompletionRecord
 ): Record<string, CompletionRecord> {
   const prev = existing[next.lessonId];
-  if (prev && prev.origin === 'user' && next.origin === 'demo') {
+  if (prev && prev.origin === 'user' && next.origin !== 'user') {
     return { ...existing };
   }
   return {
@@ -105,6 +107,7 @@ export function computeTrackProgress(
   const lessons = items.filter((item) => item.kind === 'lesson');
   const total = lessons.length;
   let userCompleted = 0;
+  let autoCompleted = 0;
   let demoCompleted = 0;
 
   for (const lesson of lessons) {
@@ -112,12 +115,14 @@ export function computeTrackProgress(
     if (!rec) continue;
     if (rec.origin === 'user') {
       userCompleted += 1;
+    } else if (rec.origin === 'auto') {
+      autoCompleted += 1;
     } else {
       demoCompleted += 1;
     }
   }
 
-  const completed = userCompleted + demoCompleted;
+  const completed = userCompleted + autoCompleted + demoCompleted;
   const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
-  return { total, completed, userCompleted, demoCompleted, percent };
+  return { total, completed, userCompleted, autoCompleted, demoCompleted, percent };
 }

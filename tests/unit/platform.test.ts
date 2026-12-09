@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  easeInOutCubic,
+  runAutoSolveSequence,
+  sleepAbortable,
+  streamLines,
+  tweenValues,
+  type AutoSolveStep,
+} from '../../src/platform/autoSolve.ts';
+import {
   ALL_LESSONS,
   ALL_SANDBOXES,
   CATALOG,
@@ -10,6 +18,7 @@ import {
   NEURAL_LESSONS,
   RISC_LESSONS,
   getMissingPrerequisites,
+  getNextLessonTarget,
   getStageItems,
   getStageLessons,
   getStageSandbox,
@@ -190,9 +199,122 @@ describe('unlock mode, prerequisite guards, and completion helpers', () => {
       total: 6,
       completed: 2,
       userCompleted: 1,
+      autoCompleted: 0,
       demoCompleted: 1,
       percent: 33,
     });
+  });
+
+  it('handles auto completion origin: unlocks next lesson, tracks autoCompleted, and never overwrites user proofs', () => {
+    const userProof: CompletionRecord = {
+      lessonId: 'L01',
+      completedAt: '2026-12-09T10:00:00.000Z',
+      origin: 'user',
+      hintsUsed: 0,
+      proofHash: 'sha256:l01-user',
+    };
+    const autoAttempt: CompletionRecord = {
+      lessonId: 'L01',
+      completedAt: '2026-12-09T10:15:00.000Z',
+      origin: 'auto',
+      hintsUsed: 0,
+      summary: 'auto-solve verified',
+    };
+
+    // auto must NOT overwrite existing user completion
+    const withUser = mergeCompletion({}, userProof);
+    const afterAuto = mergeCompletion(withUser, autoAttempt);
+    expect(afterAuto.L01.origin).toBe('user');
+    expect(afterAuto.L01.proofHash).toBe('sha256:l01-user');
+
+    // user ALWAYS upgrades an existing auto completion
+    const withAuto = mergeCompletion({}, autoAttempt);
+    expect(withAuto.L01.origin).toBe('auto');
+    expect(isLessonUnlocked(LESSON_BY_ID.L02, withAuto, 'guided')).toBe(true);
+    expect(isLessonUnlocked(LESSON_BY_ID.L03, withAuto, 'guided')).toBe(false);
+
+    const upgraded = mergeCompletion(withAuto, userProof);
+    expect(upgraded.L01.origin).toBe('user');
+    expect(upgraded.L01.proofHash).toBe('sha256:l01-user');
+
+    // computeTrackProgress tracks user, auto, and demo separately and sums into completed
+    const mixed: Record<string, CompletionRecord> = {
+      C01: { lessonId: 'C01', completedAt: '2026-12-09T10:00:00.000Z', origin: 'user', hintsUsed: 0 },
+      C02: { lessonId: 'C02', completedAt: '2026-12-09T10:05:00.000Z', origin: 'auto', hintsUsed: 0 },
+      C03: { lessonId: 'C03', completedAt: '2026-12-09T10:10:00.000Z', origin: 'demo', hintsUsed: 0 },
+      'S-COMPILER': { lessonId: 'S-COMPILER', completedAt: '2026-12-09T10:15:00.000Z', origin: 'auto', hintsUsed: 0 },
+    };
+    expect(computeTrackProgress(getStageItems('compiler'), mixed)).toEqual({
+      total: 6,
+      completed: 3,
+      userCompleted: 1,
+      autoCompleted: 1,
+      demoCompleted: 1,
+      percent: 50,
+    });
+  });
+
+  it('resolves getNextLessonTarget across intra-stage, cross-stage, and final sandbox transitions', () => {
+    // Intra-stage
+    expect(getNextLessonTarget('L01')).toEqual({
+      stage: 'logic',
+      lesson: LESSON_BY_ID.L02,
+      isCrossStage: false,
+    });
+    expect(getNextLessonTarget('R01')).toEqual({
+      stage: 'risc',
+      lesson: LESSON_BY_ID.R02,
+      isCrossStage: false,
+    });
+    expect(getNextLessonTarget('C01')).toEqual({
+      stage: 'compiler',
+      lesson: LESSON_BY_ID.C02,
+      isCrossStage: false,
+    });
+    expect(getNextLessonTarget('N01')).toEqual({
+      stage: 'neural',
+      lesson: LESSON_BY_ID.N02,
+      isCrossStage: false,
+    });
+
+    // Cross-stage bridges
+    expect(getNextLessonTarget('L14')).toEqual({
+      stage: 'risc',
+      lesson: LESSON_BY_ID.R01,
+      isCrossStage: true,
+    });
+    expect(getNextLessonTarget('R06')).toEqual({
+      stage: 'compiler',
+      lesson: LESSON_BY_ID.C01,
+      isCrossStage: true,
+    });
+    expect(getNextLessonTarget('C06')).toEqual({
+      stage: 'neural',
+      lesson: LESSON_BY_ID.N01,
+      isCrossStage: true,
+    });
+
+    // End of curriculum -> S-NEURAL -> null
+    expect(getNextLessonTarget('N08')).toEqual({
+      stage: 'neural',
+      lesson: LESSON_BY_ID['S-NEURAL'],
+      isCrossStage: false,
+    });
+    expect(getNextLessonTarget('S-NEURAL')).toBeNull();
+    expect(getNextLessonTarget('S-LOGIC')).toBeNull();
+    expect(getNextLessonTarget('S-RISC')).toBeNull();
+    expect(getNextLessonTarget('S-COMPILER')).toBeNull();
+    expect(getNextLessonTarget('UNKNOWN')).toBeNull();
+    expect(getNextLessonTarget('toString')).toBeNull();
+
+    // Exhaustive walk from L01 visits all 34 lessons in order plus S-NEURAL
+    const visited: string[] = ['L01'];
+    let cursor = getNextLessonTarget('L01');
+    while (cursor) {
+      visited.push(cursor.lesson.id);
+      cursor = getNextLessonTarget(cursor.lesson.id);
+    }
+    expect(visited).toEqual([...ALL_LESSONS.map((l) => l.id), 'S-NEURAL']);
   });
 });
 
@@ -224,6 +346,13 @@ describe('platform storage, strict JSON validation, and progress reset', () => {
           origin: 'demo',
           hintsUsed: 1,
           summary: 'Mini-GPT demo verified',
+        },
+        R01: {
+          lessonId: 'R01',
+          completedAt: '2026-12-09T10:04:00.000Z',
+          origin: 'auto',
+          hintsUsed: 0,
+          summary: 'Auto-solve assembly verified',
         },
       },
       drafts: {
@@ -422,5 +551,166 @@ describe('platform storage, strict JSON validation, and progress reset', () => {
     const lightReset = resetWorkspaceProgress({ ...filled, theme: 'light', unlockMode: 'guided' });
     expect(lightReset.theme).toBe('light');
     expect(lightReset.unlockMode).toBe('guided');
+  });
+});
+
+describe('generic cancellable Auto-Solve core', () => {
+  it('computes easeInOutCubic smoothly and clamps out-of-range inputs', () => {
+    expect(easeInOutCubic(-0.5)).toBe(0);
+    expect(easeInOutCubic(0)).toBe(0);
+    expect(easeInOutCubic(0.5)).toBe(0.5);
+    expect(easeInOutCubic(1)).toBe(1);
+    expect(easeInOutCubic(1.5)).toBe(1);
+    expect(easeInOutCubic(0.25)).toBeLessThan(0.25);
+    expect(easeInOutCubic(0.75)).toBeGreaterThan(0.75);
+  });
+
+  it('wakes sleepAbortable immediately upon abort without throwing', async () => {
+    const controller = new AbortController();
+    const start = Date.now();
+    const waitPromise = sleepAbortable(5000, controller.signal);
+    setTimeout(() => controller.abort(), 15);
+    await waitPromise;
+    expect(Date.now() - start).toBeLessThan(1000);
+  });
+
+  it('executes runAutoSolveSequence in order on normal completion', async () => {
+    const executed: string[] = [];
+    const startedIndices: number[] = [];
+    let completedCount = 0;
+    let cancelledCount = 0;
+
+    const steps: AutoSolveStep[] = [
+      { label: '步骤一', durationMs: 5, run: () => { executed.push('s1'); } },
+      { label: '步骤二', durationMs: 5, run: async (sig) => { await sleepAbortable(5, sig); executed.push('s2'); } },
+      { label: '步骤三', durationMs: 5, run: () => { executed.push('s3'); } },
+    ];
+
+    const controller = new AbortController();
+    const finished = await runAutoSolveSequence(
+      steps,
+      {
+        onStepStart: (idx) => startedIndices.push(idx),
+        onComplete: () => { completedCount += 1; },
+        onCancel: () => { cancelledCount += 1; },
+      },
+      controller.signal
+    );
+
+    expect(finished).toBe(true);
+    expect(executed).toEqual(['s1', 's2', 's3']);
+    expect(startedIndices).toEqual([0, 1, 2]);
+    expect(completedCount).toBe(1);
+    expect(cancelledCount).toBe(0);
+  });
+
+  it('aborts runAutoSolveSequence mid-way and guarantees remaining steps never execute', async () => {
+    const executed: string[] = [];
+    let completedCount = 0;
+    let cancelledCount = 0;
+    const controller = new AbortController();
+
+    const steps: AutoSolveStep[] = [
+      { label: '步骤一', durationMs: 5, run: () => { executed.push('s1'); } },
+      {
+        label: '步骤二（中断点）',
+        durationMs: 500,
+        run: async (sig) => {
+          executed.push('s2');
+          controller.abort();
+          await sleepAbortable(500, sig);
+        },
+      },
+      { label: '步骤三（不可执行）', durationMs: 5, run: () => { executed.push('s3'); } },
+      { label: '步骤四（不可执行）', durationMs: 5, run: () => { executed.push('s4'); } },
+    ];
+
+    const finished = await runAutoSolveSequence(
+      steps,
+      {
+        onComplete: () => { completedCount += 1; },
+        onCancel: () => { cancelledCount += 1; },
+      },
+      controller.signal
+    );
+
+    expect(finished).toBe(false);
+    expect(executed).toEqual(['s1', 's2']);
+    expect(completedCount).toBe(0);
+    expect(cancelledCount).toBe(1);
+
+    // Pre-aborted signal executes zero steps
+    const preAbortedExecuted: string[] = [];
+    let preCancel = 0;
+    const preFinished = await runAutoSolveSequence(
+      [{ label: '不可执行', durationMs: 0, run: () => { preAbortedExecuted.push('never'); } }],
+      { onCancel: () => { preCancel += 1; } },
+      controller.signal
+    );
+    expect(preFinished).toBe(false);
+    expect(preAbortedExecuted).toEqual([]);
+    expect(preCancel).toBe(1);
+  });
+
+  it('interpolates tweenValues cleanly and stops emitting frames after abort', async () => {
+    const normalFrames: number[][] = [];
+    const acNormal = new AbortController();
+    await tweenValues([0, 10], [10, 20], 30, (vals) => normalFrames.push(vals), acNormal.signal);
+
+    expect(normalFrames.length).toBeGreaterThanOrEqual(2);
+    expect(normalFrames[normalFrames.length - 1]).toEqual([10, 20]);
+    for (let i = 1; i < normalFrames.length; i += 1) {
+      expect(normalFrames[i][0]).toBeGreaterThanOrEqual(normalFrames[i - 1][0]);
+      expect(normalFrames[i][1]).toBeGreaterThanOrEqual(normalFrames[i - 1][1]);
+    }
+
+    // Abort mid-way after the very first frame
+    const abortedFrames: number[][] = [];
+    const acAbort = new AbortController();
+    await tweenValues(
+      [0, 0],
+      [100, 200],
+      200,
+      (vals) => {
+        abortedFrames.push(vals);
+        acAbort.abort();
+      },
+      acAbort.signal
+    );
+
+    expect(abortedFrames).toHaveLength(1);
+    expect(abortedFrames[0][0]).toBeLessThan(100);
+  });
+
+  it('streams lines progressively and halts remaining lines upon mid-way abort', async () => {
+    const lines = ['int main() {', '  int a = 1;', '  int b = 2;', '  out(a + b);', '  return 0;', '}'];
+    const updates: Array<{ text: string; activeLine: number }> = [];
+    const acNormal = new AbortController();
+
+    await streamLines(lines, 30, (text, activeLine) => updates.push({ text, activeLine }), acNormal.signal);
+    expect(updates).toHaveLength(lines.length);
+    expect(updates[0]).toEqual({ text: lines[0], activeLine: 1 });
+    expect(updates[updates.length - 1]).toEqual({
+      text: lines.join('\n'),
+      activeLine: lines.length,
+    });
+
+    // Mid-way abort at line 2 guarantees lines 3..6 never emit
+    const abortedUpdates: Array<{ text: string; activeLine: number }> = [];
+    const acAbort = new AbortController();
+    await streamLines(
+      lines,
+      200,
+      (text, activeLine) => {
+        abortedUpdates.push({ text, activeLine });
+        if (activeLine === 2) {
+          acAbort.abort();
+        }
+      },
+      acAbort.signal
+    );
+
+    expect(abortedUpdates).toHaveLength(2);
+    expect(abortedUpdates[1].activeLine).toBe(2);
   });
 });

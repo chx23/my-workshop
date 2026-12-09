@@ -28,22 +28,24 @@ export function CourseContrastCard({
       data-accent={accent}
       aria-label={`课程对照：${title}`}
     >
-      <div className="cw-card-header">
-        <h3 className="cw-card-title" style={{ fontSize: 'var(--text-base)' }}>
-          {title}
-        </h3>
-        <span className={`cw-badge ${accent === 'neural' ? 'cw-badge-neural' : 'cw-badge-computing'}`}>
+      <div className="cw-card-header cw-contrast-header">
+        <h3 className="cw-contrast-title">{title}</h3>
+        <span
+          className={`cw-badge cw-mono ${
+            accent === 'neural' ? 'cw-badge-neural' : 'cw-badge-computing'
+          }`}
+        >
           {courseRef}
         </span>
       </div>
       <div className="cw-contrast-grid">
         <div className="cw-contrast-col">
           <h4>{leftTitle}</h4>
-          <div>{leftBody}</div>
+          <div className="cw-contrast-body">{leftBody}</div>
         </div>
         <div className="cw-contrast-col">
           <h4>{rightTitle}</h4>
-          <div>{rightBody}</div>
+          <div className="cw-contrast-body">{rightBody}</div>
         </div>
       </div>
       {takeaway ? <div className="cw-contrast-takeaway">{takeaway}</div> : null}

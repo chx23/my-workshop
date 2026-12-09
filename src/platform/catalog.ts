@@ -540,6 +540,45 @@ export function getMissingPrerequisites(
   return missing;
 }
 
+export interface NextLessonTarget {
+  readonly stage: WorkbenchKind;
+  readonly lesson: LessonMeta;
+  readonly isCrossStage: boolean;
+}
+
+/**
+ * Resolves the next seamless learning target across all 34 lessons and cross-stage bridges:
+ * L01..L14 -> R01..R06 -> C01..C06 -> N01..N08 -> S-NEURAL -> null.
+ * Sandboxes and unknown IDs return null.
+ */
+export function getNextLessonTarget(currentLessonId: string): NextLessonTarget | null {
+  if (!Object.prototype.hasOwnProperty.call(LESSON_BY_ID, currentLessonId)) {
+    return null;
+  }
+  const current = LESSON_BY_ID[currentLessonId];
+  if (!current || current.kind === 'sandbox') {
+    return null;
+  }
+  const index = ALL_LESSONS.findIndex((item) => item.id === currentLessonId);
+  if (index === -1) {
+    return null;
+  }
+  if (index < ALL_LESSONS.length - 1) {
+    const nextLesson = ALL_LESSONS[index + 1];
+    return {
+      stage: nextLesson.stage,
+      lesson: nextLesson,
+      isCrossStage: nextLesson.stage !== current.stage,
+    };
+  }
+  const finalSandbox = getStageSandbox('neural');
+  return {
+    stage: finalSandbox.stage,
+    lesson: finalSandbox,
+    isCrossStage: finalSandbox.stage !== current.stage,
+  };
+}
+
 export function resolveUnlockedLessonId(
   stage: WorkbenchKind,
   preferredLessonId: string,

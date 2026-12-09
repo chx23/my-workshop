@@ -4,6 +4,32 @@
 
 ---
 
+## 归档：Wave C（源码基线 `06bd7ba`，文档提交 `eff11ec`）
+
+- **阶段**：Wave C（UI v2 全站统一、34 关平滑自动通关与端到端收口）✅ 已完成（待 `verifier-ui` 终验签收）
+- **分支 / 源码基线 SHA**：`main` / `06bd7ba`（`06bd7baaa66a46d579792b066de3bdf546cf00fb`）
+- **交付摘要**：
+  - **DESIGN v2 精密仪器视觉升级**：全面落地「白昼蓝图纸墨 `#F3F6FA` / 示波器暗室 `#0A0F16`」双主题三层表面纵深、分段式顶栏导航、不对称双主线首屏，以及 4 大工作台统一的 `WorkbenchLayout` + `LessonRail` + `LessonActionHeader` 三栏操作骨架。
+  - **34 关真实引擎驱动平滑「自动通关」**：在默认闯关与演示双模式下均支持可随时「停止」的 2.2s–4.5s 分步可视化演示（门级拓扑搭门连线、CS-RISC 逐行流式汇编与微拍/显存演进、Mini-C 三阶段四段联动、Neural 张量缓动与 Mini-GPT 采样）；严守防假通过红线——演示结束仅停留在 `ready_to_submit` 引导点击「提交判题」，由真实引擎判题并独立记录 `'auto'` 来源（不覆盖 `'user'` 独立通关证明），随后通过「下一关」平滑衔接全站 34 关及跨阶段跳转。
+  - **集成 E2E 验收升级**：`tests/e2e/workshop.spec.ts` 与 `tests/e2e/compiler.spec.ts` 现全面覆盖双主题切换与持久化、`'auto'` 存档导出/重置/导入往返，以及四大工作台默认闯关模式下的「自动通关 → 确认未自动完成 → 提交判题 → 下一关」真实闭环。
+- **直接验证证据（于源码 SHA `06bd7ba` 与发布文档收口实跑，零跳过）**：
+  - `npm run check:hygiene` → EXIT 0（`AGENTS.md=63/150L, HANDOFF.md=23/35L, mdFiles=15, links=52, srcFiles=67, imports=221`）
+  - `npm test` → EXIT 0（`5 passed (5), 161 passed (161)`, `4.13s`：`platform=17, compiler=30, risc=22, neural=27, logic=65`）
+  - `npm run build` → EXIT 0（`tsc -b && vite build`, `1671 modules`, `7.67s`，主入口 `275.97 kB / 86.35 kB gzip` + 4 懒加载工作台 + `WorkbenchLayout 15.70 kB` + `machine 33.16 kB`）
+  - `npm run test:e2e` → EXIT 0（`10 passed (51.2s)`：`compiler.spec.ts=5/5`, `workshop.spec.ts=5/5`，零 console/page error）
+- **分支与工作区状态**：
+  - 活动 worktree：0（仅主仓库 `my-workshop`）；只读参考仓库 `../logic-workshop` 零修改。
+  - 保留观察期的 Wave B 分支：`swarm/ui-logic`（`f8eccfc`）、`swarm/ui-risc`（`e9645f9`）、`swarm/ui-compiler`（`4e92ce1`）、`swarm/ui-neural`（`cf806e4`）；Wave 1/2 历史分支亦仍保留。
+- **未验证项**：
+  - 未在公网静态托管平台（GitHub Pages / Vercel）执行真实部署冒烟；未在真机移动端触控屏幕（iOS Safari / Android Chrome）进行小屏交互实测。
+- **既有基线失败**：无。
+- **需要用户决定**：无。
+- **后续建议**：
+  - 由 `verifier-ui` 在最终发布 `HEAD` 上复跑全部 4 项硬门禁并完成 8 视角 `vite preview`（1440×900）视觉签收。
+  - 观察期满且无回退需求后可按需清理 `swarm/*` 历史分支，并视发布计划补充静态站点部署流水线与移动端触控验收。
+
+---
+
 ## 归档：Stage B（源码基线 `186e01e`，文档提交 `1c6a7ef`）
 
 - **阶段**：Stage B（发布精修、文档收口与最终交接）✅ 已完成（待 `verifier-e2e` 终验签收）

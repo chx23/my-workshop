@@ -1,8 +1,8 @@
 /**
  * Neural Track Workbench (N01..N08 + S-NEURAL).
- * Implements TrackWorkbenchProps using DESIGN.md v2 unified shell
- * (WorkbenchLayout, LessonRail, LessonActionHeader) and real-engine-driven
- * smooth Auto-Solve playback. Never bypasses real grading or auto-completes.
+ * Zero-scroll side-by-side desktop cockpit (`1440x900` & `1280x800`) using
+ * DESIGN.md v2 unified shell (WorkbenchLayout, LessonRail, LessonActionHeader)
+ * with live speed/pause Auto-Solve playback. Never bypasses real grading.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -44,6 +44,8 @@ import { N05Lab, N06Lab, N07Lab, N08Lab, NeuralSandboxLab } from './LabsTransfor
 import './neural.css';
 
 export type NeuralDraftProvenance = CompletionOrigin;
+
+type InspectorTabId = 'guide' | 'contrast';
 
 interface PersistedNeuralDraft<T> {
   readonly state: T;
@@ -225,6 +227,7 @@ export function NeuralWorkbench({
   >(() => initialBundle.provenance);
   const [hintsUsedMap, setHintsUsedMap] = useState<Record<string, number>>({});
   const [hintOpen, setHintOpen] = useState(false);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTabId>('guide');
   const [submission, setSubmission] = useState<SubmissionBannerState | null>(null);
   const [sandboxResetKey, setSandboxResetKey] = useState(0);
 
@@ -237,6 +240,7 @@ export function NeuralWorkbench({
 
   useEffect(() => {
     setHintOpen(false);
+    setInspectorTab('guide');
     setSubmission(null);
   }, [levelId]);
 
@@ -424,7 +428,7 @@ export function NeuralWorkbench({
 
   const statusBadge = liveGrade ? (
     <span
-      className={`cw-badge cw-mono ${
+      className={`cw-badge cw-badge-compact cw-mono ${
         liveGrade.passed ? 'cw-badge-success' : 'cw-badge-neural-secondary'
       }`}
       data-testid="neural-live-score"
@@ -432,8 +436,24 @@ export function NeuralWorkbench({
       实时验算 {liveGrade.score}%
     </span>
   ) : (
-    <span className="cw-badge cw-badge-neural-secondary">自由实验模式</span>
+    <span className="cw-badge cw-badge-compact cw-badge-neural-secondary">自由实验模式</span>
   );
+
+  const headerAutoSolve = isGraded
+    ? {
+        status: autoSolve.status,
+        stepIndex: autoSolve.stepIndex,
+        totalSteps: autoSolve.totalSteps,
+        stepLabel: autoSolve.stepLabel,
+        progressPercent: autoSolve.progressPercent,
+        speed: autoSolve.speed,
+        setSpeed: autoSolve.setSpeed,
+        isPaused: autoSolve.isPaused,
+        togglePause: autoSolve.togglePause,
+        pause: autoSolve.pause,
+        resume: autoSolve.resume,
+      }
+    : undefined;
 
   return (
     <WorkbenchLayout
@@ -452,7 +472,7 @@ export function NeuralWorkbench({
           extraContent={
             <button
               type="button"
-              className="cw-btn cw-btn-sm nw-cross-track-btn"
+              className="cw-btn cw-btn-xs nw-cross-track-btn"
               onClick={() => {
                 autoSolve.reset();
                 onNavigateStage('logic', 'L01');
@@ -469,7 +489,7 @@ export function NeuralWorkbench({
             lesson={activeLesson}
             completions={completions}
             unlockMode={unlockMode}
-            autoSolve={isGraded ? autoSolve : undefined}
+            autoSolve={headerAutoSolve}
             onAutoSolve={isGraded ? handleStartAutoSolve : undefined}
             onStopAutoSolve={isGraded ? handleStopAutoSolve : undefined}
             onReset={handleResetLevel}
@@ -480,90 +500,95 @@ export function NeuralWorkbench({
           />
 
           <div
-            className="nw-center-body cw-dot-grid"
+            className="cw-cockpit-body nw-cockpit-body cw-dot-grid"
             aria-label={`智能计算实验台 ${levelId}`}
           >
             {showDraftProvenanceHint ? (
               <div
-                className="nw-banner"
+                className="nw-banner nw-provenance-strip"
                 data-kind={activeProvenance === 'auto' ? 'auto' : 'warning'}
                 data-testid="neural-provenance-banner"
               >
                 {activeProvenance === 'auto'
-                  ? '当前草稿源自「自动通关」演示，提交判题将记录为「自动通关」（不覆盖个人独立通关证明）；如需独立手解请点击「重置」。'
-                  : '当前草稿源自历史演示参考方案，提交判题将记录为「演示参考」（不覆盖个人独立通关证明）；如需独立手解请点击「重置」。'}
+                  ? '草稿源自「自动通关」演示，提交判题记为「自动通关」（保留个人独立通关证明）；独立手解请点「重置」。'
+                  : '草稿源自历史演示方案，提交判题记为「演示参考」（保留个人独立通关证明）；独立手解请点「重置」。'}
               </div>
             ) : null}
 
-            {/* Mount Active Interactive Lab */}
-            {levelId === 'N01' ? (
-              <N01Lab
-                state={states.N01}
-                onChange={(s) => handleManualLevelChange('N01', s)}
-              />
-            ) : null}
-            {levelId === 'N02' ? (
-              <N02Lab
-                state={states.N02}
-                onChange={(s) => handleManualLevelChange('N02', s)}
-              />
-            ) : null}
-            {levelId === 'N03' ? (
-              <N03Lab
-                state={states.N03}
-                onChange={(s) => handleManualLevelChange('N03', s)}
-              />
-            ) : null}
-            {levelId === 'N04' ? (
-              <N04Lab
-                state={states.N04}
-                autoSolveRunning={autoSolve.status === 'running'}
-                onChange={(s) => handleManualLevelChange('N04', s)}
-              />
-            ) : null}
-            {levelId === 'N05' ? (
-              <N05Lab
-                state={states.N05}
-                onChange={(s) => handleManualLevelChange('N05', s)}
-              />
-            ) : null}
-            {levelId === 'N06' ? (
-              <N06Lab
-                state={states.N06}
-                onChange={(s) => handleManualLevelChange('N06', s)}
-              />
-            ) : null}
-            {levelId === 'N07' ? (
-              <N07Lab
-                state={states.N07}
-                onChange={(s) => handleManualLevelChange('N07', s)}
-              />
-            ) : null}
-            {levelId === 'N08' ? (
-              <N08Lab
-                state={states.N08}
-                onChange={(s) => handleManualLevelChange('N08', s)}
-              />
-            ) : null}
-            {levelId === 'S-NEURAL' ? <NeuralSandboxLab key={sandboxResetKey} /> : null}
+            <div className="nw-lab-stage" data-lab={levelId}>
+              {levelId === 'N01' ? (
+                <N01Lab
+                  state={states.N01}
+                  onChange={(s) => handleManualLevelChange('N01', s)}
+                />
+              ) : null}
+              {levelId === 'N02' ? (
+                <N02Lab
+                  state={states.N02}
+                  onChange={(s) => handleManualLevelChange('N02', s)}
+                />
+              ) : null}
+              {levelId === 'N03' ? (
+                <N03Lab
+                  state={states.N03}
+                  onChange={(s) => handleManualLevelChange('N03', s)}
+                />
+              ) : null}
+              {levelId === 'N04' ? (
+                <N04Lab
+                  state={states.N04}
+                  autoSolveRunning={autoSolve.status === 'running'}
+                  onChange={(s) => handleManualLevelChange('N04', s)}
+                />
+              ) : null}
+              {levelId === 'N05' ? (
+                <N05Lab
+                  state={states.N05}
+                  onChange={(s) => handleManualLevelChange('N05', s)}
+                />
+              ) : null}
+              {levelId === 'N06' ? (
+                <N06Lab
+                  state={states.N06}
+                  onChange={(s) => handleManualLevelChange('N06', s)}
+                />
+              ) : null}
+              {levelId === 'N07' ? (
+                <N07Lab
+                  state={states.N07}
+                  onChange={(s) => handleManualLevelChange('N07', s)}
+                />
+              ) : null}
+              {levelId === 'N08' ? (
+                <N08Lab
+                  state={states.N08}
+                  onChange={(s) => handleManualLevelChange('N08', s)}
+                />
+              ) : null}
+              {levelId === 'S-NEURAL' ? <NeuralSandboxLab key={sandboxResetKey} /> : null}
+            </div>
           </div>
         </>
       }
       right={
-        <>
+        <div className="nw-inspector-shell">
           {liveGrade ? (
-            <section className="nw-subcard nw-inspector-card" aria-label="实时数学判题检查清单">
+            <section
+              className="nw-subcard nw-checklist-card"
+              aria-label="实时数学判题检查清单"
+            >
               <div className="nw-section-title">
                 <span>实时判题进度</span>
                 <span
-                  className={`cw-badge cw-mono ${
+                  className={`cw-badge cw-badge-compact cw-mono ${
                     liveGrade.passed ? 'cw-badge-success' : 'cw-badge-warning'
                   }`}
                 >
+                  {liveGrade.checks.filter((c) => c.passed).length}/{liveGrade.checks.length} ·{' '}
                   {liveGrade.score}%
                 </span>
               </div>
-              <div className="nw-checklist">
+              <div className="nw-checklist cw-pane-scroll">
                 {liveGrade.checks.map((c) => (
                   <div key={c.id} className="nw-check-item" data-passed={c.passed}>
                     <span className="nw-check-icon">{c.passed ? '✓' : '○'}</span>
@@ -577,37 +602,77 @@ export function NeuralWorkbench({
             </section>
           ) : null}
 
-          <section className="nw-subcard nw-inspector-card" aria-label="实验指引与提示">
-            <div className="nw-section-title">
-              <span>实验目标与指引</span>
-              <button type="button" className="cw-btn cw-btn-sm" onClick={handleToggleHint}>
-                {hintOpen ? '隐藏提示' : '查看提示'}
+          <section
+            className="nw-subcard nw-inspector-tabs-card"
+            aria-label="实验指引与课程对照"
+          >
+            <div className="nw-inspector-tabbar" role="tablist" aria-label="右侧辅助信息切换">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'guide'}
+                className="nw-inspector-tab"
+                data-active={inspectorTab === 'guide'}
+                data-testid="neural-inspector-tab-guide"
+                onClick={() => setInspectorTab('guide')}
+              >
+                实验指引与提示
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === 'contrast'}
+                className="nw-inspector-tab"
+                data-active={inspectorTab === 'contrast'}
+                data-testid="neural-inspector-tab-contrast"
+                onClick={() => setInspectorTab('contrast')}
+              >
+                课程对照
               </button>
             </div>
-            <p className="nw-goal-copy">{guide.goal}</p>
-            <ol className="nw-guide-list">
-              {guide.steps.map((stepText, idx) => (
-                <li key={idx}>{stepText}</li>
-              ))}
-            </ol>
-            {hintOpen ? (
-              <div className="nw-banner" data-kind="warning">
-                <strong>教学提示：</strong> {guide.hint}
-              </div>
-            ) : null}
-          </section>
 
-          <CourseContrastCard
-            title={guide.contrast.title}
-            courseRef={guide.contrast.courseRef}
-            accent="neural"
-            leftTitle={guide.contrast.leftTitle}
-            leftBody={<p>{guide.contrast.leftBody}</p>}
-            rightTitle={guide.contrast.rightTitle}
-            rightBody={<p>{guide.contrast.rightBody}</p>}
-            takeaway={guide.contrast.takeaway}
-          />
-        </>
+            <div className="nw-inspector-tab-body cw-pane-scroll">
+              {inspectorTab === 'guide' ? (
+                <div className="nw-guide-pane" aria-label="实验指引与提示">
+                  <div className="nw-section-title">
+                    <span>实验目标与步骤</span>
+                    <button
+                      type="button"
+                      className="cw-btn cw-btn-xs"
+                      onClick={handleToggleHint}
+                    >
+                      {hintOpen ? '隐藏提示' : '查看提示'}
+                    </button>
+                  </div>
+                  <p className="nw-goal-copy">{guide.goal}</p>
+                  <ol className="nw-guide-list">
+                    {guide.steps.map((stepText, idx) => (
+                      <li key={idx}>{stepText}</li>
+                    ))}
+                  </ol>
+                  {hintOpen ? (
+                    <div className="nw-banner" data-kind="warning">
+                      <strong>教学提示：</strong> {guide.hint}
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="nw-contrast-pane">
+                  <CourseContrastCard
+                    title={guide.contrast.title}
+                    courseRef={guide.contrast.courseRef}
+                    accent="neural"
+                    leftTitle={guide.contrast.leftTitle}
+                    leftBody={<p>{guide.contrast.leftBody}</p>}
+                    rightTitle={guide.contrast.rightTitle}
+                    rightBody={<p>{guide.contrast.rightBody}</p>}
+                    takeaway={guide.contrast.takeaway}
+                  />
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
       }
     />
   );

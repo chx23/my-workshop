@@ -607,7 +607,7 @@ describe('all 8 Neural Track level graders & anti-fake-pass checks (levels.ts)',
 
 describe('Neural Track smooth Auto-Solve plans (autoSolvePlan.ts)', () => {
   it('executes runAutoSolveSequence across ALL 8 graded lessons (N01..N08) and passes real gradeNeuralLevel()', async () => {
-    const verification = await verifyNeuralAutoSolveFinalStates({ durationScale: 0.08 });
+    const verification = await verifyNeuralAutoSolveFinalStates({ durationScale: 0.02 });
     expect(verification.allPassed).toBe(true);
 
     for (const id of GRADED_NEURAL_LEVEL_IDS) {
@@ -620,11 +620,11 @@ describe('Neural Track smooth Auto-Solve plans (autoSolvePlan.ts)', () => {
       // Independently re-verify via unified gradeNeuralLevel dispatcher
       expect(gradeNeuralLevel(id, report.finalState).passed).toBe(true);
 
-      // Verify DESIGN.md v2 default animation duration budget (2.2s - 4.5s)
+      // Verify human-readable 1x teaching pacing budget (6.0s - 10.5s)
       const defaultSteps = buildNeuralAutoSolveSteps(id, { applyState: () => {} });
       const totalDurationMs = defaultSteps.reduce((acc, step) => acc + step.durationMs, 0);
-      expect(totalDurationMs).toBeGreaterThanOrEqual(2200);
-      expect(totalDurationMs).toBeLessThanOrEqual(4500);
+      expect(totalDurationMs).toBeGreaterThanOrEqual(6000);
+      expect(totalDurationMs).toBeLessThanOrEqual(10500);
     }
 
     // Verify genuine real-engine trajectories & final math properties on each lesson
@@ -679,7 +679,7 @@ describe('Neural Track smooth Auto-Solve plans (autoSolvePlan.ts)', () => {
     const n06Steps = buildNeuralAutoSolveSteps(
       'N06',
       { applyState: (s) => n06Snapshots.push(s) },
-      { durationScale: 0.05 }
+      { durationScale: 0.015 }
     );
     const n06Done = await runAutoSolveSequence(n06Steps, {}, new AbortController().signal);
     expect(n06Done).toBe(true);
@@ -693,7 +693,7 @@ describe('Neural Track smooth Auto-Solve plans (autoSolvePlan.ts)', () => {
     const n07Steps = buildNeuralAutoSolveSteps(
       'N07',
       { applyState: (s) => n07EdgeCounts.push(s.edges.length) },
-      { durationScale: 0.05 }
+      { durationScale: 0.015 }
     );
     const n07Done = await runAutoSolveSequence(n07Steps, {}, new AbortController().signal);
     expect(n07Done).toBe(true);
@@ -715,7 +715,7 @@ describe('Neural Track smooth Auto-Solve plans (autoSolvePlan.ts)', () => {
           appliedStates.push(next);
         },
       },
-      { durationScale: 0.25 }
+      { durationScale: 0.04 }
     );
 
     const finished = await runAutoSolveSequence(
@@ -762,7 +762,7 @@ describe('Neural Track smooth Auto-Solve plans (autoSolvePlan.ts)', () => {
           }
         },
       },
-      { durationScale: 0.5 }
+      { durationScale: 0.1 }
     );
     const n01Finished = await runAutoSolveSequence(n01Steps, {}, n01Abort.signal);
     expect(n01Finished).toBe(false);
@@ -773,10 +773,90 @@ describe('Neural Track smooth Auto-Solve plans (autoSolvePlan.ts)', () => {
     preAborted.abort();
     const headlessAborted = await runNeuralAutoSolveHeadless('N08', {
       signal: preAborted.signal,
-      durationScale: 0.1,
+      durationScale: 0.05,
     });
     expect(headlessAborted.completed).toBe(false);
     expect(headlessAborted.frameCount).toBe(0);
     expect(headlessAborted.grade.passed).toBe(false);
+  });
+
+  it('responds immediately to live Pause/Resume and 0.5x/2x runtime speed switching', async () => {
+    let paused = false;
+    const resumeWaiters: Array<() => void> = [];
+    const waitWhilePaused = (signal: AbortSignal) =>
+      new Promise<void>((resolve) => {
+        if (!paused || signal.aborted) {
+          resolve();
+          return;
+        }
+        const finish = () => {
+          signal.removeEventListener('abort', finish);
+          resolve();
+        };
+        resumeWaiters.push(finish);
+        signal.addEventListener('abort', finish, { once: true });
+      });
+
+    let frames = 0;
+    let latestState: N02State = createN02InitialState();
+    const steps = buildNeuralAutoSolveSteps(
+      'N02',
+      {
+        applyState: (next) => {
+          latestState = next;
+          frames += 1;
+          if (frames === 3) {
+            paused = true;
+          }
+        },
+      },
+      { durationScale: 0.02 }
+    );
+
+    const runPromise = runAutoSolveSequence(
+      steps,
+      {},
+      new AbortController().signal,
+      {
+        getSpeed: () => 2,
+        isPaused: () => paused,
+        waitWhilePaused,
+      }
+    );
+
+    // Wait briefly and confirm execution stays frozen while paused
+    await new Promise((r) => setTimeout(r, 80));
+    expect(paused).toBe(true);
+    const frozenFrames = frames;
+    await new Promise((r) => setTimeout(r, 60));
+    expect(frames).toBe(frozenFrames);
+
+    // Resume and verify N02 completes cleanly and passes real grader
+    paused = false;
+    while (resumeWaiters.length > 0) {
+      resumeWaiters.pop()?.();
+    }
+    const completed = await runPromise;
+    expect(completed).toBe(true);
+    expect(gradeNeuralLevel('N02', latestState).passed).toBe(true);
+
+    // Verify 2x speed completes meaningfully faster than 0.5x on the same neural plan
+    const startFast = performance.now();
+    const fastReport = await runNeuralAutoSolveHeadless('N05', {
+      durationScale: 0.025,
+      runtime: { getSpeed: () => 2 },
+    });
+    const fastElapsed = performance.now() - startFast;
+
+    const startSlow = performance.now();
+    const slowReport = await runNeuralAutoSolveHeadless('N05', {
+      durationScale: 0.025,
+      runtime: { getSpeed: () => 0.5 },
+    });
+    const slowElapsed = performance.now() - startSlow;
+
+    expect(fastReport.completed && fastReport.grade.passed).toBe(true);
+    expect(slowReport.completed && slowReport.grade.passed).toBe(true);
+    expect(slowElapsed).toBeGreaterThan(fastElapsed * 1.8);
   });
 });

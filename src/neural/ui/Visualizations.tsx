@@ -1,6 +1,8 @@
 /**
  * Shared SVG / visual data components for the Neural Track.
  * All colors strictly derive from DESIGN.md v2 CSS custom properties (theme.css).
+ * Responsive `preserveAspectRatio="xMidYMid meet"` ensures zero clipping in
+ * `1440x900` and `1280x800` zero-scroll desktop cockpit layouts.
  */
 
 import { useId } from 'react';
@@ -16,6 +18,7 @@ export interface DecisionBoundarySvgProps {
   readonly linearLine?: { readonly w1: number; readonly w2: number; readonly b: number };
   readonly resolution?: number;
   readonly title?: string;
+  readonly className?: string;
 }
 
 export function DecisionBoundarySvg({
@@ -24,8 +27,9 @@ export function DecisionBoundarySvg({
   linearLine,
   resolution = 22,
   title = '二维决策边界',
+  className,
 }: DecisionBoundarySvgProps) {
-  const pad = 32;
+  const pad = 28;
   const size = 248;
   const plotSize = size - pad * 2;
   const minCoord = -0.25;
@@ -89,8 +93,9 @@ export function DecisionBoundarySvg({
 
   return (
     <svg
-      className="nw-svg-panel"
+      className={className ? `nw-svg-panel ${className}` : 'nw-svg-panel'}
       viewBox={`0 0 ${size} ${size}`}
+      preserveAspectRatio="xMidYMid meet"
       role="img"
       aria-label={title}
     >
@@ -158,22 +163,22 @@ export function DecisionBoundarySvg({
       />
 
       {/* Axis labels */}
-      <text className="cw-mono" x={toSvgX(0)} y={size - 10} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
+      <text className="cw-mono" x={toSvgX(0)} y={size - 8} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
         0
       </text>
-      <text className="cw-mono" x={toSvgX(1)} y={size - 10} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
+      <text className="cw-mono" x={toSvgX(1)} y={size - 8} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
         1
       </text>
-      <text x={size - 12} y={size - 10} textAnchor="end" fontSize={10} fontWeight={600} fill="var(--ink-secondary)">
+      <text x={size - 10} y={size - 8} textAnchor="end" fontSize={10} fontWeight={600} fill="var(--ink-secondary)">
         x₁
       </text>
-      <text className="cw-mono" x={15} y={toSvgY(0) + 3} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
+      <text className="cw-mono" x={14} y={toSvgY(0) + 3} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
         0
       </text>
-      <text className="cw-mono" x={15} y={toSvgY(1) + 3} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
+      <text className="cw-mono" x={14} y={toSvgY(1) + 3} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
         1
       </text>
-      <text x={15} y={pad - 8} textAnchor="middle" fontSize={10} fontWeight={600} fill="var(--ink-secondary)">
+      <text x={14} y={pad - 7} textAnchor="middle" fontSize={10} fontWeight={600} fill="var(--ink-secondary)">
         x₂
       </text>
 
@@ -249,16 +254,17 @@ export function DecisionBoundarySvg({
 export interface LossCurveSvgProps {
   readonly history: readonly LossHistoryPoint[];
   readonly targetLoss: number;
+  readonly className?: string;
 }
 
-export function LossCurveSvg({ history, targetLoss }: LossCurveSvgProps) {
+export function LossCurveSvg({ history, targetLoss, className }: LossCurveSvgProps) {
   const gradId = useId();
   const width = 348;
-  const height = 168;
-  const padL = 44;
+  const height = 164;
+  const padL = 42;
   const padR = 14;
-  const padT = 16;
-  const padB = 26;
+  const padT = 14;
+  const padB = 24;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
@@ -280,8 +286,9 @@ export function LossCurveSvg({ history, targetLoss }: LossCurveSvgProps) {
 
   return (
     <svg
-      className="nw-svg-panel"
+      className={className ? `nw-svg-panel ${className}` : 'nw-svg-panel'}
       viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="xMidYMid meet"
       role="img"
       aria-label="训练损失函数下降曲线"
     >
@@ -399,10 +406,10 @@ export function LossCurveSvg({ history, targetLoss }: LossCurveSvgProps) {
       <text className="cw-mono" x={padL - 6} y={padT + plotH} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
         0.00
       </text>
-      <text className="cw-mono" x={padL} y={height - 8} textAnchor="start" fontSize={9} fill="var(--ink-muted)">
+      <text className="cw-mono" x={padL} y={height - 7} textAnchor="start" fontSize={9} fill="var(--ink-muted)">
         Step 0
       </text>
-      <text className="cw-mono" x={padL + plotW} y={height - 8} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
+      <text className="cw-mono" x={padL + plotW} y={height - 7} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
         Step {maxStep}
       </text>
     </svg>
@@ -416,6 +423,8 @@ export interface AttentionArcsSvgProps {
   readonly selectedQueryIdx: number;
   readonly onSelectQuery?: (idx: number) => void;
   readonly accent?: 'indigo' | 'amber';
+  readonly compact?: boolean;
+  readonly className?: string;
 }
 
 export function AttentionArcsSvg({
@@ -424,20 +433,21 @@ export function AttentionArcsSvg({
   selectedQueryIdx,
   onSelectQuery,
   accent = 'indigo',
+  compact = false,
+  className,
 }: AttentionArcsSvgProps) {
   const n = Math.max(1, tokens.length);
-  const width = Math.max(430, n * 78);
-  const height = 172;
-  const marginX = 40;
+  const width = Math.max(400, n * (compact ? 68 : 74));
+  const height = compact ? 132 : 164;
+  const marginX = 36;
   const spacing = n > 1 ? (width - marginX * 2) / (n - 1) : 0;
-  const baseY = 128;
+  const baseY = compact ? 95 : 122;
 
   const clampedQuery = Math.max(0, Math.min(n - 1, selectedQueryIdx));
   const row = weights[clampedQuery] ?? [];
   const strokeVar = accent === 'amber' ? 'var(--neural-primary)' : 'var(--neural-secondary)';
   const onActiveInk = accent === 'amber' ? 'var(--on-accent-neural)' : 'var(--bg-surface)';
 
-  // Identify peak attended key for visual focus ring
   let peakIdx = -1;
   let peakWeight = 0;
   for (let j = 0; j < row.length; j += 1) {
@@ -449,8 +459,9 @@ export function AttentionArcsSvg({
 
   return (
     <svg
-      className="nw-svg-panel"
+      className={className ? `nw-svg-panel ${className}` : 'nw-svg-panel'}
       viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="xMidYMid meet"
       role="img"
       aria-label="词元间自注意力连线弧"
     >
@@ -470,15 +481,16 @@ export function AttentionArcsSvg({
         const x1 = marginX + clampedQuery * spacing;
         const x2 = marginX + j * spacing;
         const dist = Math.abs(clampedQuery - j);
-        const arcH = dist === 0 ? 36 : Math.min(96, 28 + dist * 16);
+        const maxArc = compact ? 68 : 90;
+        const arcH = dist === 0 ? (compact ? 28 : 34) : Math.min(maxArc, (compact ? 22 : 26) + dist * (compact ? 12 : 15));
         const cx = (x1 + x2) / 2;
         const cy = baseY - arcH;
         const d =
           dist === 0
-            ? `M ${x1 - 8} ${baseY - 14} C ${x1 - 24} ${baseY - 60}, ${x1 + 24} ${baseY - 60}, ${x1 + 8} ${baseY - 14}`
-            : `M ${x1} ${baseY - 14} Q ${cx} ${cy - 18} ${x2} ${baseY - 14}`;
+            ? `M ${x1 - 7} ${baseY - 12} C ${x1 - 22} ${baseY - (compact ? 48 : 56)}, ${x1 + 22} ${baseY - (compact ? 48 : 56)}, ${x1 + 7} ${baseY - 12}`
+            : `M ${x1} ${baseY - 12} Q ${cx} ${cy - 14} ${x2} ${baseY - 12}`;
         const labelX = dist === 0 ? x1 : cx;
-        const labelY = dist === 0 ? baseY - 58 : (baseY - 14 + cy - 18) / 2 - 4;
+        const labelY = dist === 0 ? baseY - (compact ? 46 : 54) : (baseY - 12 + cy - 14) / 2 - 3;
 
         return (
           <g key={j}>
@@ -487,17 +499,17 @@ export function AttentionArcsSvg({
               d={d}
               fill="none"
               stroke={strokeVar}
-              strokeWidth={1.1 + w * 5.4}
+              strokeWidth={1.1 + w * 5.2}
               strokeOpacity={Math.max(0.18, Math.min(0.95, w + 0.16))}
               strokeLinecap="round"
             />
             {w >= 0.12 ? (
               <g>
                 <rect
-                  x={labelX - 18}
-                  y={labelY - 11}
-                  width={36}
-                  height={15}
+                  x={labelX - 17}
+                  y={labelY - 10}
+                  width={34}
+                  height={14}
                   rx={4}
                   fill="var(--bg-surface)"
                   stroke={strokeVar}
@@ -509,7 +521,7 @@ export function AttentionArcsSvg({
                   x={labelX}
                   y={labelY}
                   textAnchor="middle"
-                  fontSize={9.5}
+                  fontSize={9}
                   fontWeight={700}
                   fill={strokeVar}
                 >
@@ -527,6 +539,8 @@ export function AttentionArcsSvg({
         const isQuery = i === clampedQuery;
         const isPeak = i === peakIdx && peakWeight >= 0.25 && !isQuery;
         const weightVal = row[i] ?? 0;
+        const pillW = compact ? 58 : 64;
+        const pillH = compact ? 23 : 25;
         return (
           <g
             key={`${tok}-${i}`}
@@ -535,31 +549,31 @@ export function AttentionArcsSvg({
             onClick={() => onSelectQuery?.(i)}
           >
             <rect
-              x={cx - 33}
-              y={baseY - 13}
-              width={66}
-              height={27}
-              rx={7}
+              x={cx - pillW / 2}
+              y={baseY - pillH / 2}
+              width={pillW}
+              height={pillH}
+              rx={6}
               fill={isQuery ? strokeVar : 'var(--bg-surface)'}
               stroke={isQuery || isPeak ? strokeVar : 'var(--border-strong)'}
               strokeWidth={isQuery || isPeak ? 2 : 1}
             />
             <text
               x={cx}
-              y={baseY + 4}
+              y={baseY + 3.5}
               textAnchor="middle"
-              fontSize={11}
+              fontSize={compact ? 10 : 11}
               fontWeight={700}
               fill={isQuery ? onActiveInk : 'var(--ink-primary)'}
             >
-              {tok.length > 7 ? `${tok.slice(0, 6)}…` : tok}
+              {tok.length > 6 ? `${tok.slice(0, 5)}…` : tok}
             </text>
             <text
               className="cw-mono"
               x={cx}
-              y={baseY + 29}
+              y={baseY + (compact ? 25 : 27)}
               textAnchor="middle"
-              fontSize={9}
+              fontSize={8.5}
               fontWeight={isPeak ? 700 : 500}
               fill={isPeak ? strokeVar : 'var(--ink-muted)'}
             >
@@ -578,6 +592,7 @@ export interface AttentionMatrixHeatmapProps {
   readonly mode: 'weights' | 'scores';
   readonly activeRow?: number;
   readonly onSelectRow?: (idx: number) => void;
+  readonly className?: string;
 }
 
 export function AttentionMatrixHeatmap({
@@ -586,6 +601,7 @@ export function AttentionMatrixHeatmap({
   mode,
   activeRow,
   onSelectRow,
+  className,
 }: AttentionMatrixHeatmapProps) {
   let maxAbs = 1;
   if (mode === 'scores') {
@@ -600,7 +616,7 @@ export function AttentionMatrixHeatmap({
   }
 
   return (
-    <div className="nw-well-frame">
+    <div className={className ? `nw-well-frame nw-heatmap-well ${className}` : 'nw-well-frame nw-heatmap-well'}>
       <table className="nw-heatmap-table">
         <thead>
           <tr>
@@ -662,21 +678,36 @@ export interface ProbabilityBarChartProps {
   readonly candidates: readonly TokenCandidate[];
   readonly selectedTokenId: number;
   readonly limit?: number;
+  readonly fullHeight?: boolean;
+  readonly className?: string;
 }
 
 export function ProbabilityBarChart({
   candidates,
   selectedTokenId,
   limit = 8,
+  fullHeight = false,
+  className,
 }: ProbabilityBarChartProps) {
   const top = candidates.slice(0, limit);
+  const wellClasses = [
+    'nw-well-frame',
+    fullHeight ? 'nw-prob-well-full' : '',
+    className ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <div className="nw-well-frame">
-      <div className="nw-prob-list" aria-label="候选词元 Logits 与采样概率分布">
+    <div className={wellClasses}>
+      <div
+        className={fullHeight ? 'nw-prob-list nw-prob-list-full' : 'nw-prob-list'}
+        aria-label="候选词元 Logits 与采样概率分布"
+      >
         <div className="nw-prob-row nw-prob-header">
           <span>词元</span>
-          <span>过滤采样分布（浅底 = 原始 Softmax）</span>
-          <span style={{ textAlign: 'right' }}>采样概率</span>
+          <span>过滤分布（浅底 = 原始 Softmax）</span>
+          <span style={{ textAlign: 'right' }}>概率</span>
           <span style={{ textAlign: 'right' }}>Logit</span>
         </div>
         {top.map((c) => {

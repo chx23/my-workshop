@@ -1,15 +1,21 @@
 /**
- * Smooth, real-engine-driven Auto-Solve step plans for ALL 8 graded Neural Track
- * lessons (N01..N08). Every animation frame executes genuine tensor, autograd,
- * multi-head attention, or 2-layer Mini-GPT math — ZERO fake states, ZERO bypasses,
- * and NEVER calls onCompleteLesson (user explicitly clicks「提交判题」afterwards).
+ * Human-paced, real-engine-driven Auto-Solve step plans for ALL 8 graded Neural Track
+ * lessons (N01..N08). Default `1x` durations (~6.5s–9.6s) make every slider sweep,
+ * decision-boundary rotation, gradient pulse, causal mask flip, residual wire, and
+ * autoregressive token rollout clearly legible, while routing every sleep/tween
+ * through `AutoSolveStepRuntime` so live `0.5x / 1x / 2x` speed switching and
+ * `Pause / Resume` respond instantaneously mid-step.
+ *
+ * ZERO fake states, ZERO bypasses, and NEVER calls onCompleteLesson.
  */
 
 import {
   runAutoSolveSequence,
   sleepAbortable,
   tweenValues,
+  type AutoSolveRuntimeOptions,
   type AutoSolveStep,
+  type AutoSolveStepRuntime,
 } from '../platform/autoSolve.ts';
 import {
   multiHeadSelfAttention,
@@ -91,6 +97,46 @@ function roundTo(val: number, decimals: number): number {
   return Math.round(val * factor) / factor;
 }
 
+async function pausePoint(
+  signal: AbortSignal,
+  runtime?: AutoSolveStepRuntime
+): Promise<boolean> {
+  if (signal.aborted) return true;
+  if (runtime) {
+    await runtime.waitWhilePaused();
+  }
+  return signal.aborted;
+}
+
+async function runSleep(
+  ms: number,
+  signal: AbortSignal,
+  runtime?: AutoSolveStepRuntime
+): Promise<void> {
+  if (signal.aborted || ms <= 0) return;
+  if (runtime) {
+    await runtime.sleep(ms);
+  } else {
+    await sleepAbortable(ms, signal);
+  }
+}
+
+async function runTween(
+  from: readonly number[],
+  to: readonly number[],
+  durationMs: number,
+  onFrame: (values: number[]) => void,
+  signal: AbortSignal,
+  runtime?: AutoSolveStepRuntime
+): Promise<void> {
+  if (signal.aborted) return;
+  if (runtime) {
+    await runtime.tween(from, to, durationMs, onFrame);
+  } else {
+    await tweenValues(from, to, durationMs, onFrame, signal);
+  }
+}
+
 function findBestEmbeddingCandidate(
   queryToken: string,
   candidates: readonly string[]
@@ -112,7 +158,7 @@ function findBestEmbeddingCandidate(
 }
 
 /* ============================================================================
- * N01: M-P Neuron & Logic Gates (~2.6s)
+ * N01: M-P Neuron & Logic Gates (~7.7s at 1x)
  * ============================================================================ */
 
 function buildN01Steps(
@@ -130,21 +176,22 @@ function buildN01Steps(
   return [
     {
       label: '重置神经元参数并切换至 AND（与门）',
-      durationMs: scaleMs(180, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(350, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         emit({ ...createN01InitialState(), activeGate: 'AND' }, true);
       },
     },
     {
-      label: '缓动旋转 AND 决策直线 (w₁, w₂, b) → (1.0, 1.0, -1.5) 达成 4/4',
-      durationMs: scaleMs(520, scale),
-      run: async (signal) => {
+      label: '缓动旋转 AND 决策直线 (w₁, w₂, b) → (1.0, 1.0, -1.5) 达成 4/4 ✓',
+      durationMs: scaleMs(1850, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const start = current.params.AND;
-        await tweenValues(
+        await runTween(
           [start.w1, start.w2, start.b],
           [1.0, 1.0, -1.5],
-          scaleMs(480, scale),
+          scaleMs(1200, scale),
           ([w1, w2, b]) => {
             if (signal.aborted) return;
             emit({
@@ -156,9 +203,10 @@ function buildN01Steps(
               },
             });
           },
-          signal
+          signal,
+          runtime
         );
-        if (signal.aborted) return;
+        if (await pausePoint(signal, runtime)) return;
         emit(
           {
             ...current,
@@ -167,25 +215,27 @@ function buildN01Steps(
           },
           true
         );
+        await runSleep(scaleMs(650, scale), signal, runtime);
       },
     },
     {
       label: '切换至 OR（或门）准备平移决策超平面',
-      durationMs: scaleMs(180, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(250, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         emit({ ...current, activeGate: 'OR' }, true);
       },
     },
     {
-      label: '缓动平移 OR 决策直线 (w₁, w₂, b) → (1.0, 1.0, -0.5) 达成 4/4',
-      durationMs: scaleMs(520, scale),
-      run: async (signal) => {
+      label: '缓动平移 OR 决策直线 (w₁, w₂, b) → (1.0, 1.0, -0.5) 达成 4/4 ✓',
+      durationMs: scaleMs(1850, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const start = current.params.OR;
-        await tweenValues(
+        await runTween(
           [start.w1, start.w2, start.b],
           [1.0, 1.0, -0.5],
-          scaleMs(480, scale),
+          scaleMs(1200, scale),
           ([w1, w2, b]) => {
             if (signal.aborted) return;
             emit({
@@ -197,9 +247,10 @@ function buildN01Steps(
               },
             });
           },
-          signal
+          signal,
+          runtime
         );
-        if (signal.aborted) return;
+        if (await pausePoint(signal, runtime)) return;
         emit(
           {
             ...current,
@@ -208,25 +259,27 @@ function buildN01Steps(
           },
           true
         );
+        await runSleep(scaleMs(650, scale), signal, runtime);
       },
     },
     {
       label: '切换至 NAND（与非门）准备翻转法向量',
-      durationMs: scaleMs(180, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(250, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         emit({ ...current, activeGate: 'NAND' }, true);
       },
     },
     {
-      label: '缓动反转 NAND 权重 (w₁, w₂, b) → (-1.0, -1.0, 1.5) 达成 4/4',
-      durationMs: scaleMs(520, scale),
-      run: async (signal) => {
+      label: '缓动反转 NAND 权重 (w₁, w₂, b) → (-1.0, -1.0, 1.5) 达成 4/4 ✓',
+      durationMs: scaleMs(1850, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const start = current.params.NAND;
-        await tweenValues(
+        await runTween(
           [start.w1, start.w2, start.b],
           [-1.0, -1.0, 1.5],
-          scaleMs(480, scale),
+          scaleMs(1200, scale),
           ([w1, w2, b]) => {
             if (signal.aborted) return;
             emit({
@@ -238,9 +291,10 @@ function buildN01Steps(
               },
             });
           },
-          signal
+          signal,
+          runtime
         );
-        if (signal.aborted) return;
+        if (await pausePoint(signal, runtime)) return;
         emit(
           {
             ...current,
@@ -249,20 +303,21 @@ function buildN01Steps(
           },
           true
         );
+        await runSleep(scaleMs(650, scale), signal, runtime);
       },
     },
     {
       label: '切换至 XOR 并运行网格搜索与代数反证（实证线性不可分，最高 3/4）',
-      durationMs: scaleMs(500, scale),
-      run: async (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1300, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const proof = proveXorLinearInseparability();
         const start = current.params.XOR;
         emit({ ...current, activeGate: 'XOR' });
-        await tweenValues(
+        await runTween(
           [start.w1, start.w2, start.b],
           [proof.witnessParams.w1, proof.witnessParams.w2, proof.witnessParams.b],
-          scaleMs(320, scale),
+          scaleMs(650, scale),
           ([w1, w2, b]) => {
             if (signal.aborted) return;
             emit({
@@ -274,9 +329,10 @@ function buildN01Steps(
               },
             });
           },
-          signal
+          signal,
+          runtime
         );
-        if (signal.aborted) return;
+        if (await pausePoint(signal, runtime)) return;
         emit(
           {
             ...current,
@@ -286,13 +342,14 @@ function buildN01Steps(
           },
           true
         );
+        await runSleep(scaleMs(650, scale), signal, runtime);
       },
     },
   ];
 }
 
 /* ============================================================================
- * N02: Activation Functions Lab (~2.3s)
+ * N02: Activation Functions Lab (~6.55s at 1x)
  * ============================================================================ */
 
 function buildN02Steps(
@@ -311,9 +368,9 @@ function buildN02Steps(
   return [
     {
       label: '同屏展开 4 条激活函数与解析导数曲线，探针归零 x = 0.0',
-      durationMs: scaleMs(240, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(750, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         emit(
           {
             ...createN02InitialState(),
@@ -326,12 +383,13 @@ function buildN02Steps(
     },
     {
       label: '平滑拖动探针 x: 0.0 → +5.2（观察 Sigmoid 导数坍缩，ReLU 导数保持 1.0）',
-      durationMs: scaleMs(760, scale),
-      run: async (signal) => {
-        await tweenValues(
+      durationMs: scaleMs(2650, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
+        await runTween(
           [0.0],
           [5.2],
-          scaleMs(700, scale),
+          scaleMs(2200, scale),
           ([x]) => {
             if (signal.aborted) return;
             const rounded = roundTo(x, 1);
@@ -341,17 +399,19 @@ function buildN02Steps(
               probeObservedSaturation: current.probeObservedSaturation || Math.abs(rounded) >= 4.5,
             });
           },
-          signal
+          signal,
+          runtime
         );
-        if (signal.aborted) return;
+        if (await pausePoint(signal, runtime)) return;
         emit({ ...current, probeX: 5.2, probeObservedSaturation: true }, true);
+        await runSleep(scaleMs(450, scale), signal, runtime);
       },
     },
     {
       label: '核验 (0,1) 有界且 |x|≥5 导数坍缩 < 0.01 的激活函数：Sigmoid',
-      durationMs: scaleMs(420, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1050, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const verified =
           candidates.find(
             (name) =>
@@ -365,9 +425,9 @@ function buildN02Steps(
     },
     {
       label: '核验几乎处处导数为 0（无法直接梯度下降）的函数：Step',
-      durationMs: scaleMs(420, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1050, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const verified =
           candidates.find(
             (name) =>
@@ -380,9 +440,9 @@ function buildN02Steps(
     },
     {
       label: '核验正半轴导数恒为 1 且 x=0 具非线性折点的函数：ReLU',
-      durationMs: scaleMs(420, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1050, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const verified =
           candidates.find(
             (name) =>
@@ -397,7 +457,7 @@ function buildN02Steps(
 }
 
 /* ============================================================================
- * N03: MLP Conquers XOR (~2.7s)
+ * N03: MLP Conquers XOR (~7.5s at 1x)
  * ============================================================================ */
 
 const N03_EDGE_LABELS: Readonly<Record<string, string>> = {
@@ -425,36 +485,42 @@ function buildN03Steps(
   const steps: AutoSolveStep[] = [
     {
       label: '重置节点画布连线与 2→2→1 初始权重',
-      durationMs: scaleMs(180, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(600, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const fresh = createN03InitialState();
         emit({ ...fresh, edges: [] }, true);
       },
     },
   ];
 
-  // Sequentially wire all 6 hidden-layer React Flow edges one-by-one (~180ms each)
+  // Sequentially wire all 6 hidden-layer React Flow edges (~550ms each, ~3.3s total)
   for (let idx = 0; idx < N03_CANONICAL_EDGES.length; idx += 1) {
     const edge = N03_CANONICAL_EDGES[idx];
     const key = `${edge.source}->${edge.target}`;
     steps.push({
       label: N03_EDGE_LABELS[key] ?? `连接权重边 ${edge.source} → ${edge.target}`,
-      durationMs: scaleMs(180, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(550, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const nextEdges: SimpleEdge[] = N03_CANONICAL_EDGES.slice(0, idx + 1).map((e) => ({ ...e }));
         emit({ ...current, edges: nextEdges }, true);
       },
     });
   }
 
-  // Animated real gradient-descent training batches (~1.4s total)
-  const runTrainingPhase = async (batches: number, stepsPerBatch: number, signal: AbortSignal) => {
+  // Animated real gradient-descent training batches (~3.6s total watching 2D boundary bend)
+  const runTrainingPhase = async (
+    batches: number,
+    stepsPerBatch: number,
+    intervalMs: number,
+    signal: AbortSignal,
+    runtime?: AutoSolveStepRuntime
+  ) => {
     const edgeSet = buildEdgeSet(current.edges);
-    const delayMs = scaleMs(130, scale);
+    const delayMs = scaleMs(intervalMs, scale);
     for (let b = 0; b < batches; b += 1) {
-      if (signal.aborted) return;
+      if (await pausePoint(signal, runtime)) return;
       const trained = runMlpAutogradTraining(current.params, xorPoints, {
         hiddenActivation: current.hiddenActivation,
         learningRate: 3.6,
@@ -463,29 +529,33 @@ function buildN03Steps(
         edgeMask: edgeSet,
       });
       if (signal.aborted) return;
-      emit({ ...current, params: trained.params }, b === batches - 1);
-      if (trained.lastSnapshot && trained.lastSnapshot.loss < 0.018 && trained.lastSnapshot.correctCount === 4) {
+      const converged =
+        Boolean(trained.lastSnapshot) &&
+        trained.lastSnapshot!.loss < 0.018 &&
+        trained.lastSnapshot!.correctCount === 4;
+      emit({ ...current, params: trained.params }, converged || b === batches - 1);
+      if (converged) {
         break;
       }
       if (b < batches - 1 && delayMs > 0) {
-        await sleepAbortable(delayMs, signal);
+        await runSleep(delayMs, signal, runtime);
       }
     }
   };
 
   steps.push(
     {
-      label: '真实梯度下降训练（阶段 1/2）：观察 2D XOR 决策边界由直线开始弯曲',
-      durationMs: scaleMs(700, scale),
-      run: async (signal) => {
-        await runTrainingPhase(5, 15, signal);
+      label: '真实梯度下降训练（阶段 1/2）：观察 2D XOR 决策边界由直线逐渐弯曲',
+      durationMs: scaleMs(1800, scale),
+      run: async (signal, runtime) => {
+        await runTrainingPhase(9, 8, 200, signal, runtime);
       },
     },
     {
-      label: '真实梯度下降训练（阶段 2/2）：完成非线性能量收敛（4/4 全对，MSE < 0.05）',
-      durationMs: scaleMs(700, scale),
-      run: async (signal) => {
-        await runTrainingPhase(5, 15, signal);
+      label: '真实梯度下降训练（阶段 2/2）：完成非线性收敛（4/4 全对，MSE < 0.05）',
+      durationMs: scaleMs(1800, scale),
+      run: async (signal, runtime) => {
+        await runTrainingPhase(9, 9, 200, signal, runtime);
       },
     }
   );
@@ -494,7 +564,7 @@ function buildN03Steps(
 }
 
 /* ============================================================================
- * N04: Loss, Backpropagation & Gradient Descent (~2.8s)
+ * N04: Loss, Backpropagation & Gradient Descent (~7.3s at 1x)
  * ============================================================================ */
 
 function buildN04Steps(
@@ -513,11 +583,12 @@ function buildN04Steps(
   const runAutogradBatches = async (
     batchSizes: readonly number[],
     intervalMs: number,
-    signal: AbortSignal
+    signal: AbortSignal,
+    runtime?: AutoSolveStepRuntime
   ) => {
     const delayMs = scaleMs(intervalMs, scale);
     for (let idx = 0; idx < batchSizes.length; idx += 1) {
-      if (signal.aborted) return;
+      if (await pausePoint(signal, runtime)) return;
       const remaining = Math.max(0, current.stepBudget - current.step);
       const batchSteps = Math.min(batchSizes[idx], remaining);
       if (batchSteps <= 0) break;
@@ -551,6 +622,10 @@ function buildN04Steps(
           stopAtLoss: 0.02,
         });
         if (signal.aborted) return;
+        const converged =
+          Boolean(trained.lastSnapshot) &&
+          trained.lastSnapshot!.loss < 0.02 &&
+          trained.lastSnapshot!.correctCount === 4;
         emit(
           {
             ...current,
@@ -559,19 +634,15 @@ function buildN04Steps(
             lossHistory: [...current.lossHistory, ...trained.history],
             lastSnapshot: trained.lastSnapshot ?? current.lastSnapshot,
           },
-          idx === batchSizes.length - 1
+          converged || idx === batchSizes.length - 1
         );
-        if (
-          trained.lastSnapshot &&
-          trained.lastSnapshot.loss < 0.02 &&
-          trained.lastSnapshot.correctCount === 4
-        ) {
+        if (converged) {
           break;
         }
       }
 
       if (idx < batchSizes.length - 1 && delayMs > 0) {
-        await sleepAbortable(delayMs, signal);
+        await runSleep(delayMs, signal, runtime);
       }
     }
   };
@@ -579,56 +650,59 @@ function buildN04Steps(
   return [
     {
       label: '初始化 2→4→1 Tanh 网络（Seed #42）并准备真实 Autograd 计算图',
-      durationMs: scaleMs(240, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(700, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         emit(createN04InitialState(42), true);
       },
     },
     {
       label: '平滑调升学习率 η: 0.02 → 1.00，加速反向传播梯度更新',
-      durationMs: scaleMs(400, scale),
-      run: async (signal) => {
-        await tweenValues(
+      durationMs: scaleMs(1000, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
+        await runTween(
           [0.02],
           [1.0],
-          scaleMs(360, scale),
+          scaleMs(800, scale),
           ([lr]) => {
             if (signal.aborted) return;
             emit({ ...current, learningRate: roundTo(lr, 2) });
           },
-          signal
+          signal,
+          runtime
         );
-        if (signal.aborted) return;
+        if (await pausePoint(signal, runtime)) return;
         emit({ ...current, learningRate: 1.0 }, true);
+        await runSleep(scaleMs(200, scale), signal, runtime);
       },
     },
     {
       label: 'Autograd 训练第 1 轮：执行前向与反向传播，点亮 ∂L/∂w 边梯度脉冲',
-      durationMs: scaleMs(540, scale),
-      run: async (signal) => {
-        await runAutogradBatches([1, 10, 12, 12], 125, signal);
+      durationMs: scaleMs(1400, scale),
+      run: async (signal, runtime) => {
+        await runAutogradBatches([1, 4, 6, 8, 8, 8], 230, signal, runtime);
       },
     },
     {
       label: 'Autograd 训练第 2 轮：隐藏层权重沿负梯度演化，Loss 曲线快速下探',
-      durationMs: scaleMs(550, scale),
-      run: async (signal) => {
-        await runAutogradBatches([14, 14, 14, 14], 125, signal);
+      durationMs: scaleMs(1400, scale),
+      run: async (signal, runtime) => {
+        await runAutogradBatches([8, 8, 10, 10, 10, 10], 230, signal, runtime);
       },
     },
     {
       label: 'Autograd 训练第 3 轮：二维决策边界分离 XOR 对角点，准确率跃升至 4/4',
-      durationMs: scaleMs(550, scale),
-      run: async (signal) => {
-        await runAutogradBatches([14, 14, 14, 14], 125, signal);
+      durationMs: scaleMs(1400, scale),
+      run: async (signal, runtime) => {
+        await runAutogradBatches([10, 10, 10, 10, 10, 10], 230, signal, runtime);
       },
     },
     {
       label: 'Autograd 收敛冲刺轮：MSE Loss 稳步跌破 0.05 目标线（预算内收敛）',
-      durationMs: scaleMs(560, scale),
-      run: async (signal) => {
-        await runAutogradBatches([12, 12, 12, 24], 120, signal);
+      durationMs: scaleMs(1400, scale),
+      run: async (signal, runtime) => {
+        await runAutogradBatches([10, 10, 12, 12, 16], 240, signal, runtime);
         if (!signal.aborted) {
           cb.onPersistState?.(current);
         }
@@ -638,7 +712,7 @@ function buildN04Steps(
 }
 
 /* ============================================================================
- * N05: Token, Embedding & Positional Encoding (~2.4s)
+ * N05: Token, Embedding & Positional Encoding (~6.8s at 1x)
  * ============================================================================ */
 
 function buildN05Steps(
@@ -656,17 +730,17 @@ function buildN05Steps(
   return [
     {
       label: '载入双语例句并观测 16 维纯词向量热力图',
-      durationMs: scaleMs(320, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1100, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         emit(createN05InitialState(), true);
       },
     },
     {
       label: '开启正弦位置编码（Sinusoidal PE），注入词元绝对/相对位置相位',
-      durationMs: scaleMs(440, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1200, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         emit(
           {
             ...current,
@@ -679,9 +753,9 @@ function buildN05Steps(
     },
     {
       label: '对比同词「神经元」在 pos=0 与 pos=4 的余弦区分度并完成位置验证',
-      durationMs: scaleMs(440, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1200, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const peStats = evaluatePeDifferentiation('神经元');
         const neuronId = TOKEN_TO_ID.get('神经元') ?? 29;
         emit(
@@ -697,9 +771,9 @@ function buildN05Steps(
     },
     {
       label: '对比硬件核心簇余弦相似度，选中与「CPU」最近邻词元',
-      durationMs: scaleMs(460, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1150, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const bestCpu = findBestEmbeddingCandidate('CPU', N05_CPU_CANDIDATES);
         emit(
           {
@@ -714,9 +788,9 @@ function buildN05Steps(
     },
     {
       label: '对比 LLM 语义簇余弦相似度，选中与「注意力」最近邻词元',
-      durationMs: scaleMs(460, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1150, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const bestAttn = findBestEmbeddingCandidate('注意力', N05_ATTN_CANDIDATES);
         emit(
           {
@@ -731,9 +805,9 @@ function buildN05Steps(
     },
     {
       label: '复核全部语义近邻匹配与 Sinusoidal PE 位置区分结果',
-      durationMs: scaleMs(280, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1000, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         emit(
           {
             ...current,
@@ -748,7 +822,7 @@ function buildN05Steps(
 }
 
 /* ============================================================================
- * N06: Self-Attention Q/K/V Workshop (~2.6s)
+ * N06: Self-Attention Q/K/V Workshop (~8.4s at 1x)
  * ============================================================================ */
 
 function buildN06Steps(
@@ -766,10 +840,10 @@ function buildN06Steps(
 
   return [
     {
-      label: '关闭 Causal Mask：观察右上角（j > i）存在未来词元信息泄露',
-      durationMs: scaleMs(480, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      label: '关闭 Causal Mask：观察右侧矩阵右上角（j > i）存在未来词元信息泄露',
+      durationMs: scaleMs(1500, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         emit(
           {
             ...createN06InitialState(),
@@ -784,9 +858,9 @@ function buildN06Steps(
     },
     {
       label: '开启 Causal Mask 因果遮罩：右上角未来权重严格清零（0.0000）',
-      durationMs: scaleMs(480, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1500, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const mha = multiHeadSelfAttention(scenario.embeddings, scenario.weights, 2, true);
         const upper = upperTriangleAttentionSum(mha.weights[0]);
         emit(
@@ -800,9 +874,9 @@ function buildN06Steps(
     },
     {
       label: '聚焦代词「它」并查看 Head 1（局部语法头关注邻近词「指令」）',
-      durationMs: scaleMs(440, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1500, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         emit(
           {
             ...current,
@@ -815,9 +889,9 @@ function buildN06Steps(
     },
     {
       label: '切换至 Head 0（指代归因头）：94% 主弧线跨距锁定主语「CPU」',
-      durationMs: scaleMs(480, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1500, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         emit(
           {
             ...current,
@@ -830,9 +904,9 @@ function buildN06Steps(
     },
     {
       label: '依据真实多头注意力权重选择主语指代归因头：Head 0',
-      durationMs: scaleMs(380, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1200, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const mha = multiHeadSelfAttention(scenario.embeddings, scenario.weights, 2, true);
         const pIdx = scenario.pronounIndex;
         const aIdx = scenario.antecedentIndex;
@@ -842,9 +916,9 @@ function buildN06Steps(
     },
     {
       label: '选中代词「它」峰值关注主语词元：[0] CPU',
-      durationMs: scaleMs(380, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1200, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const mha = multiHeadSelfAttention(scenario.embeddings, scenario.weights, 2, true);
         const corefHead = current.identifiedCorefHead ?? 0;
         const row = mha.weights[corefHead][scenario.pronounIndex];
@@ -859,7 +933,7 @@ function buildN06Steps(
 }
 
 /* ============================================================================
- * N07: Transformer Block Assembly (~2.6s)
+ * N07: Transformer Block Assembly (~7.3s at 1x)
  * ============================================================================ */
 
 const N07_WIRING_SEQUENCE: readonly {
@@ -867,26 +941,26 @@ const N07_WIRING_SEQUENCE: readonly {
   readonly label: string;
   readonly durationMs: number;
 }[] = [
-  { edge: { source: 'input', target: 'ln1' }, label: '连接主干：Input → LayerNorm 1', durationMs: 210 },
-  { edge: { source: 'ln1', target: 'mha' }, label: '连接主干：LayerNorm 1 → Causal MHA', durationMs: 210 },
-  { edge: { source: 'mha', target: 'add1' }, label: '连接主干：Causal MHA → Residual Add 1', durationMs: 210 },
+  { edge: { source: 'input', target: 'ln1' }, label: '连接主干：Input → LayerNorm 1', durationMs: 550 },
+  { edge: { source: 'ln1', target: 'mha' }, label: '连接主干：LayerNorm 1 → Causal MHA', durationMs: 550 },
+  { edge: { source: 'mha', target: 'add1' }, label: '连接主干：Causal MHA → Residual Add 1', durationMs: 550 },
   {
     edge: { source: 'input', target: 'add1' },
     label: '接入第 1 条 ResNet 残差旁路：Input → Residual Add 1 (+x)',
-    durationMs: 260,
+    durationMs: 700,
   },
-  { edge: { source: 'add1', target: 'ln2' }, label: '连接主干：Residual Add 1 → LayerNorm 2', durationMs: 210 },
-  { edge: { source: 'ln2', target: 'ffn' }, label: '连接主干：LayerNorm 2 → FFN (ReLU)', durationMs: 210 },
-  { edge: { source: 'ffn', target: 'add2' }, label: '连接主干：FFN → Residual Add 2', durationMs: 210 },
+  { edge: { source: 'add1', target: 'ln2' }, label: '连接主干：Residual Add 1 → LayerNorm 2', durationMs: 550 },
+  { edge: { source: 'ln2', target: 'ffn' }, label: '连接主干：LayerNorm 2 → FFN (ReLU)', durationMs: 550 },
+  { edge: { source: 'ffn', target: 'add2' }, label: '连接主干：FFN → Residual Add 2', durationMs: 550 },
   {
     edge: { source: 'add1', target: 'add2' },
     label: '接入第 2 条 ResNet 残差旁路：Residual Add 1 → Residual Add 2 (+x)',
-    durationMs: 260,
+    durationMs: 700,
   },
   {
     edge: { source: 'add2', target: 'output' },
     label: '连通输出端：Residual Add 2 → Output（前向等价误差 Max |Δ| 归零至 0.000000）',
-    durationMs: 280,
+    durationMs: 700,
   },
 ];
 
@@ -905,9 +979,9 @@ function buildN07Steps(
   const steps: AutoSolveStep[] = [
     {
       label: '清空模块连线，准备按数据流从零装配 Pre-LN Transformer Block',
-      durationMs: scaleMs(200, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(600, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         emit({ edges: [], ablationChecked: false }, true);
       },
     },
@@ -918,8 +992,8 @@ function buildN07Steps(
     steps.push({
       label: item.label,
       durationMs: scaleMs(item.durationMs, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const nextEdges = N07_WIRING_SEQUENCE.slice(0, i + 1).map((entry) => ({ ...entry.edge }));
         // Execute real forward tensor graph so numerical equivalence is actively computed
         executeTransformerBlockGraph(nextEdges);
@@ -929,10 +1003,10 @@ function buildN07Steps(
   }
 
   steps.push({
-    label: '运行 6 层 ResNet 残差消融实测对比（Ch10 p117）',
-    durationMs: scaleMs(320, scale),
-    run: (signal) => {
-      if (signal.aborted) return;
+    label: '运行 6 层 ResNet 残差消融实测对比与等价误差复核（Ch10 p117）',
+    durationMs: scaleMs(1300, scale),
+    run: async (signal, runtime) => {
+      if (await pausePoint(signal, runtime)) return;
       const ablation = runResidualAblation(6);
       emit({ ...current, ablationChecked: ablation.length === 6 }, true);
     },
@@ -942,7 +1016,7 @@ function buildN07Steps(
 }
 
 /* ============================================================================
- * N08: Mini-GPT Autoregressive Inference Lab (~3.0s)
+ * N08: Mini-GPT Autoregressive Inference Lab (~9.55s at 1x)
  * ============================================================================ */
 
 function buildN08Steps(
@@ -959,9 +1033,9 @@ function buildN08Steps(
 
   const runNextAutoregressiveToken = (stepNum: number): AutoSolveStep => ({
     label: `自回归单步生成 (${stepNum}/3)：运行 2 层 2 头因果前向并拼接新 Token`,
-    durationMs: scaleMs(380, scale),
-    run: (signal) => {
-      if (signal.aborted) return;
+    durationMs: scaleMs(1100, scale),
+    run: async (signal, runtime) => {
+      if (await pausePoint(signal, runtime)) return;
       if (current.generatedIds.length >= MINI_GPT_CONFIG.maxSeqLen) return;
       const res = generateNextToken(current.generatedIds, {
         temperature: current.temperature,
@@ -982,27 +1056,29 @@ function buildN08Steps(
   return [
     {
       label: '复位默认提示「Transformer 通过 注意力 预测」与采样器状态',
-      durationMs: scaleMs(200, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(650, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         emit(createN08InitialState(), true);
       },
     },
     {
-      label: '缓动调节 Temperature: 0.70 → 0.00 并运行真实低温贪心实验',
-      durationMs: scaleMs(480, scale),
-      run: async (signal) => {
-        await tweenValues(
+      label: '缓动调节 Temperature: 0.70 → 0.00 并运行真实低温贪心实验（观察右图概率尖峰）',
+      durationMs: scaleMs(2200, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
+        await runTween(
           [current.temperature],
           [0.0],
-          scaleMs(380, scale),
+          scaleMs(1200, scale),
           ([t]) => {
             if (signal.aborted) return;
             emit({ ...current, temperature: roundTo(t, 2) });
           },
-          signal
+          signal,
+          runtime
         );
-        if (signal.aborted) return;
+        if (await pausePoint(signal, runtime)) return;
         const promptIds = tokenize(current.promptText).tokenIds;
         const greedyRun = generateNextToken(promptIds, {
           temperature: 0.0,
@@ -1024,24 +1100,27 @@ function buildN08Steps(
           },
           true
         );
+        await runSleep(scaleMs(1000, scale), signal, runtime);
       },
     },
     {
-      label: '缓动调节 Temperature: 0.00 → 1.30 并运行真实高温核采样实验',
-      durationMs: scaleMs(520, scale),
-      run: async (signal) => {
+      label: '缓动调节 Temperature: 0.00 → 1.30 并运行真实高温核采样实验（观察分布展平）',
+      durationMs: scaleMs(2200, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         emit({ ...current, topK: 6, topP: 0.95 });
-        await tweenValues(
+        await runTween(
           [0.0],
           [1.3],
-          scaleMs(420, scale),
+          scaleMs(1200, scale),
           ([t]) => {
             if (signal.aborted) return;
             emit({ ...current, temperature: roundTo(t, 2), topK: 6, topP: 0.95 });
           },
-          signal
+          signal,
+          runtime
         );
-        if (signal.aborted) return;
+        if (await pausePoint(signal, runtime)) return;
         const promptIds = tokenize(current.promptText).tokenIds;
         const highTempRun = generateNextToken(promptIds, {
           temperature: 1.3,
@@ -1067,6 +1146,7 @@ function buildN08Steps(
           },
           true
         );
+        await runSleep(scaleMs(1000, scale), signal, runtime);
       },
     },
     runNextAutoregressiveToken(1),
@@ -1074,9 +1154,9 @@ function buildN08Steps(
     runNextAutoregressiveToken(3),
     {
       label: '切至 Layer 1 · Head 0 透视末尾词元注意力归因并选中峰值来源词',
-      durationMs: scaleMs(440, scale),
-      run: (signal) => {
-        if (signal.aborted) return;
+      durationMs: scaleMs(1200, scale),
+      run: async (signal, runtime) => {
+        if (await pausePoint(signal, runtime)) return;
         const promptIds = tokenize(current.promptText).tokenIds;
         const oracle = getN08AttributionOracle(promptIds, 1, 0);
         emit(
@@ -1139,7 +1219,10 @@ export interface HeadlessNeuralAutoSolveReport<K extends GradedNeuralLevelId> {
  */
 export async function runNeuralAutoSolveHeadless<K extends GradedNeuralLevelId>(
   lessonId: K,
-  options?: NeuralAutoSolveOptions & { readonly signal?: AbortSignal }
+  options?: NeuralAutoSolveOptions & {
+    readonly signal?: AbortSignal;
+    readonly runtime?: AutoSolveRuntimeOptions;
+  }
 ): Promise<HeadlessNeuralAutoSolveReport<K>> {
   const controller = new AbortController();
   const signal = options?.signal ?? controller.signal;
@@ -1165,7 +1248,8 @@ export async function runNeuralAutoSolveHeadless<K extends GradedNeuralLevelId>(
         stepLabels.push(step.label);
       },
     },
-    signal
+    signal,
+    options?.runtime
   );
 
   if (latestState === null) {
@@ -1217,7 +1301,7 @@ export async function runNeuralAutoSolveHeadless<K extends GradedNeuralLevelId>(
  * and verifies every resulting final state genuinely passes `gradeNeuralLevel()`.
  */
 export async function verifyNeuralAutoSolveFinalStates(
-  options?: NeuralAutoSolveOptions
+  options?: NeuralAutoSolveOptions & { readonly runtime?: AutoSolveRuntimeOptions }
 ): Promise<{
   readonly allPassed: boolean;
   readonly reports: Readonly<Record<GradedNeuralLevelId, HeadlessNeuralAutoSolveReport<GradedNeuralLevelId>>>;

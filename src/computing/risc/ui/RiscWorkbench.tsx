@@ -273,8 +273,15 @@ export function RiscWorkbench({
     if (autoSolve.status === 'running') {
       autoSolve.cancel();
       setStreamingLine(null);
+      if (source.trim().length > 0) {
+        onSaveDraft(draftKey(level.id), {
+          source,
+          loadedFromDemo: false,
+          solvedBy: 'auto',
+        } satisfies RiscDraftPayload);
+      }
     }
-  }, [autoSolve]);
+  }, [autoSolve, level.id, onSaveDraft, source]);
 
   const handleSourceChange = (next: string) => {
     autoSolve.markManualEdit();
@@ -376,6 +383,7 @@ export function RiscWorkbench({
     if (level.isSandbox) return;
     setIsPlaying(false);
     setGradeResult(null);
+    setSolvedBy('auto');
     setStreamingLine(1);
 
     const plan = buildRiscAutoSolvePlan(level.id);
@@ -384,16 +392,23 @@ export function RiscWorkbench({
     const steps = createRiscAutoSolveSteps(plan, {
       onStreamCode: (streamedText, activeLine) => {
         setSource(streamedText);
+        setSolvedBy('auto');
         setStreamingLine(activeLine);
         setMachineDirty(true);
       },
       onAssembleReady: (fullSource, freshMachine, preferredTab, defaultInputsText) => {
         setSource(fullSource);
+        setSolvedBy('auto');
         setStreamingLine(null);
         setInputText(defaultInputsText);
         setInspectorTab(preferredTab);
         setMachineDirty(false);
         setMachine(freshMachine);
+        onSaveDraft(draftKey(targetLessonId), {
+          source: fullSource,
+          loadedFromDemo: false,
+          solvedBy: 'auto',
+        } satisfies RiscDraftPayload);
       },
       onMachineFrame: (frameMachine) => {
         setMachine(frameMachine);
@@ -418,12 +433,11 @@ export function RiscWorkbench({
   const handleStopAutoSolve = () => {
     autoSolve.cancel();
     setStreamingLine(null);
-    setSolvedBy('user');
     if (source.trim().length > 0) {
       onSaveDraft(draftKey(level.id), {
         source,
         loadedFromDemo: false,
-        solvedBy: 'user',
+        solvedBy: 'auto',
       } satisfies RiscDraftPayload);
     }
   };

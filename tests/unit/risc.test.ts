@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { runAutoSolveSequence } from '../../src/platform/autoSolve.ts';
 import { assemble, disassemble } from '../../src/computing/risc/assembler.ts';
+import {
+  buildRiscAutoSolvePlan,
+  createRiscAutoSolveSteps,
+  RISC_GRADED_LEVEL_IDS,
+} from '../../src/computing/risc/autoSolvePlan.ts';
 import {
   decodeInstruction,
   encodeInstruction,
@@ -17,6 +23,7 @@ import {
   getRiscLevel,
   gradeRiscLevel,
   parseRiscDraft,
+  resolveRiscDraftOrigin,
   RISC_LEVELS,
 } from '../../src/computing/risc/levels.ts';
 import {
@@ -24,6 +31,7 @@ import {
   runMachine,
   stepInstruction,
   stepPhase,
+  type MachineState,
 } from '../../src/computing/risc/machine.ts';
 
 describe('CS-RISC-16 ISA constants & 32-bit encoding', () => {
@@ -687,5 +695,207 @@ describe('CS-RISC-16 Levels (R01..R06 + S-RISC) Independent Grader', () => {
     expect(parseRiscDraft('')).toBeNull();
     expect(parseRiscDraft({ source: '   ', loadedFromDemo: true })).toBeNull();
     expect(parseRiscDraft(null)).toBeNull();
+  });
+
+  it('preserves solvedBy provenance (auto/demo/user) alongside legacy draft formats', () => {
+    const ref = getRiscLevel('R04').referenceSource;
+
+    const autoDraft = JSON.parse(
+      JSON.stringify({ source: ref, loadedFromDemo: false, solvedBy: 'auto' })
+    );
+    const parsedAuto = parseRiscDraft(autoDraft);
+    expect(parsedAuto).toEqual({ source: ref, loadedFromDemo: false, solvedBy: 'auto' });
+    expect(resolveRiscDraftOrigin(parsedAuto!)).toBe('auto');
+
+    const demoOnlySolvedBy = parseRiscDraft({ source: ref, solvedBy: 'demo' });
+    expect(demoOnlySolvedBy).toEqual({ source: ref, loadedFromDemo: true, solvedBy: 'demo' });
+    expect(resolveRiscDraftOrigin(demoOnlySolvedBy!)).toBe('demo');
+
+    const legacyDemo = parseRiscDraft({ source: ref, loadedFromDemo: true });
+    expect(legacyDemo).toEqual({ source: ref, loadedFromDemo: true });
+    expect(resolveRiscDraftOrigin(legacyDemo!)).toBe('demo');
+
+    const userDraft = parseRiscDraft({ source: 'HLT', loadedFromDemo: false, solvedBy: 'user' });
+    expect(userDraft).toEqual({ source: 'HLT', loadedFromDemo: false, solvedBy: 'user' });
+    expect(resolveRiscDraftOrigin(userDraft!)).toBe('user');
+
+    // Invalid solvedBy values are safely ignored without breaking legacy fields
+    const malformedOrigin = parseRiscDraft({ source: 'HLT', loadedFromDemo: true, solvedBy: 'hack' });
+    expect(malformedOrigin).toEqual({ source: 'HLT', loadedFromDemo: true });
+    expect(resolveRiscDraftOrigin(malformedOrigin!)).toBe('demo');
+  });
+});
+
+describe('CS-RISC-16 Smooth Auto-Solve Plans (R01..R06)', () => {
+  it('builds contiguous narrated sections and animation timing budgets for all R01..R06', () => {
+    expect(RISC_GRADED_LEVEL_IDS).toEqual(['R01', 'R02', 'R03', 'R04', 'R05', 'R06']);
+
+    for (const id of RISC_GRADED_LEVEL_IDS) {
+      const level = getRiscLevel(id);
+      const plan = buildRiscAutoSolvePlan(id);
+
+      expect(plan.levelId).toBe(id);
+      expect(plan.sections.length).toBeGreaterThanOrEqual(3);
+      expect(plan.referenceSource).toBe(level.referenceSource);
+
+      // Sections must partition referenceSource contiguously with zero dropped or duplicated lines
+      let expectedStart = 1;
+      for (const section of plan.sections) {
+        expect(section.label.trim().length).toBeGreaterThan(0);
+        expect(section.lines.length).toBeGreaterThan(0);
+        expect(section.startLine).toBe(expectedStart);
+        expect(section.endLine).toBe(expectedStart + section.lines.length - 1);
+        expect(section.durationMs).toBeGreaterThan(0);
+        expectedStart = section.endLine + 1;
+      }
+      expect(plan.sections.flatMap((s) => s.lines).join('\n')).toBe(level.referenceSource);
+
+      // Stream & preview timing budgets match DESIGN.md v2 smooth playback window
+      expect(plan.estimatedStreamMs).toBeGreaterThanOrEqual(1400);
+      expect(plan.estimatedStreamMs).toBeLessThanOrEqual(2100);
+      expect(plan.preview.totalBudgetMs).toBeGreaterThanOrEqual(1200);
+      expect(plan.preview.totalBudgetMs).toBeLessThanOrEqual(1800);
+      expect(plan.estimatedTotalMs).toBeGreaterThanOrEqual(2200);
+      expect(plan.estimatedTotalMs).toBeLessThanOrEqual(4500);
+    }
+
+    expect(buildRiscAutoSolvePlan('R04').preview.preferredTab).toBe('stack');
+    expect(buildRiscAutoSolvePlan('R05').preview.preferredTab).toBe('stack');
+    expect(buildRiscAutoSolvePlan('R06').preview.preferredTab).toBe('mmio');
+  });
+
+  it('streams exact reference assembly, animates live execution frames, and passes real gradeRiscLevel for all R01..R06', async () => {
+    for (const id of RISC_GRADED_LEVEL_IDS) {
+      const level = getRiscLevel(id);
+      const plan = buildRiscAutoSolvePlan(id);
+
+      const streamedActiveLines: number[] = [];
+      let latestStreamedSource = '';
+      let assembledReadyCount = 0;
+      const machineFrames: MachineState[] = [];
+      let readySource: string | null = null;
+      let readyMachine: MachineState | null = null;
+
+      const steps = createRiscAutoSolveSteps(
+        plan,
+        {
+          onStreamCode: (src, activeLine) => {
+            latestStreamedSource = src;
+            streamedActiveLines.push(activeLine);
+          },
+          onAssembleReady: (src) => {
+            assembledReadyCount += 1;
+            latestStreamedSource = src;
+          },
+          onMachineFrame: (frame) => {
+            machineFrames.push(frame);
+          },
+          onReadyToSubmit: (src, finalMachine) => {
+            readySource = src;
+            readyMachine = finalMachine;
+          },
+        },
+        { timeScale: 0 }
+      );
+
+      expect(steps.length).toBe(plan.sections.length + 2);
+
+      const controller = new AbortController();
+      const startedLabels: string[] = [];
+      const finished = await runAutoSolveSequence(
+        steps,
+        {
+          onStepStart: (_idx, step) => startedLabels.push(step.label),
+        },
+        controller.signal
+      );
+
+      expect(finished).toBe(true);
+      expect(startedLabels).toHaveLength(steps.length);
+      expect(assembledReadyCount).toBe(1);
+      expect(streamedActiveLines.length).toBe(plan.referenceLines.length);
+      expect(streamedActiveLines[0]).toBe(1);
+      expect(streamedActiveLines[streamedActiveLines.length - 1]).toBe(plan.referenceLines.length);
+      expect(latestStreamedSource).toBe(level.referenceSource);
+      expect(readySource).toBe(level.referenceSource);
+      expect(readyMachine).not.toBeNull();
+      expect(readyMachine!.halted).toBe(true);
+      expect(readyMachine!.fault).toBeNull();
+      expect(machineFrames.length).toBeGreaterThanOrEqual(5);
+
+      // Track-specific live visual telemetry assertions
+      if (id === 'R02') {
+        expect(machineFrames.some((f) => f.flags.V)).toBe(true);
+      }
+      if (id === 'R04') {
+        expect(machineFrames.some((f) => f.callFrames.length >= 1)).toBe(true);
+      }
+      if (id === 'R05') {
+        expect(machineFrames.some((f) => f.callFrames.length >= 4)).toBe(true);
+        expect(readyMachine!.stats.maxCallDepth).toBeGreaterThanOrEqual(5);
+      }
+      if (id === 'R06') {
+        const pixelCounts = machineFrames.map((f) => {
+          let count = 0;
+          for (let i = 0; i < f.framebuffer.length; i += 1) {
+            if (f.framebuffer[i] !== 0) count += 1;
+          }
+          return count;
+        });
+        // Framebuffer must draw progressively across intermediate animation frames up to all 32 X-pixels
+        expect(pixelCounts.some((c) => c > 0 && c < 32)).toBe(true);
+        expect(pixelCounts[pixelCounts.length - 1]).toBe(32);
+      }
+
+      // Final streamed assembly MUST pass the real independent grader
+      const grade = gradeRiscLevel(id, readySource!);
+      expect(grade.passed, `${id} auto-solve failed gradeRiscLevel: ${grade.summary}`).toBe(true);
+      expect(grade.passedCount).toBe(grade.totalCount);
+    }
+  });
+
+  it('aborts auto-solve cleanly mid-playback without assembling or firing onReadyToSubmit', async () => {
+    const plan = buildRiscAutoSolvePlan('R06');
+    const controller = new AbortController();
+    let streamedCount = 0;
+    let assembledCount = 0;
+    let readyCount = 0;
+    let cancelCount = 0;
+
+    const steps = createRiscAutoSolveSteps(
+      plan,
+      {
+        onStreamCode: () => {
+          streamedCount += 1;
+          if (streamedCount >= 2) {
+            controller.abort();
+          }
+        },
+        onAssembleReady: () => {
+          assembledCount += 1;
+        },
+        onMachineFrame: () => {},
+        onReadyToSubmit: () => {
+          readyCount += 1;
+        },
+      },
+      { timeScale: 0.05 }
+    );
+
+    const finished = await runAutoSolveSequence(
+      steps,
+      {
+        onCancel: () => {
+          cancelCount += 1;
+        },
+      },
+      controller.signal
+    );
+
+    expect(finished).toBe(false);
+    expect(cancelCount).toBe(1);
+    expect(streamedCount).toBe(2);
+    expect(assembledCount).toBe(0);
+    expect(readyCount).toBe(0);
   });
 });

@@ -45,8 +45,8 @@ function attachErrorGuards(page: Page): {
   return { consoleErrors, pageErrors };
 }
 
-test.describe('CS Workshop Unified Platform & Core Tracks E2E', () => {
-  test('1. Homepage renders in Light theme, toggles to Dark theme, shows both tracks, and persists across reload', async ({
+test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
+  test('1. Homepage renders in Light Academic Blueprint theme, toggles to Dark Oscilloscope theme, shows refined TopBar & hero, and persists across reload', async ({
     page,
   }) => {
     const { consoleErrors, pageErrors } = attachErrorGuards(page);
@@ -54,37 +54,62 @@ test.describe('CS Workshop Unified Platform & Core Tracks E2E', () => {
     await page.goto('/');
     await expect(page.getByTestId('track-home')).toBeVisible();
 
-    // Default Light theme (Academic Paper Workbench)
+    // Default Light Academic Blueprint theme (#F3F6FA)
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await expect(page.locator('.cw-shell')).toHaveAttribute('data-theme', 'light');
     const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    expect(lightBg).toBe('rgb(247, 248, 250)');
+    expect(lightBg).toBe('rgb(243, 246, 250)');
 
-    // Both main tracks & all 4 stages are visible with initial 0/34 progress
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('CS Workshop');
+    // Refined TopBar segmented nav rail (5 views) & initial 0/34 progress
+    const navRail = page.locator('.cw-nav-rail');
+    await expect(navRail).toBeVisible();
+    await expect(navRail.locator('.cw-nav-tab')).toHaveCount(5);
+    for (const tabName of ['总览', '门级电路', 'CS-RISC-16', 'Mini-C 编译', '智能计算']) {
+      await expect(navRail.getByRole('button', { name: tabName })).toBeVisible();
+    }
+    await expect(navRail.getByRole('button', { name: '总览' })).toHaveAttribute(
+      'data-active',
+      'true'
+    );
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
-    await expect(page.getByTestId('track-card-computing')).toBeVisible();
-    await expect(page.getByTestId('track-card-computing')).toContainText('计算系统：门级 → CS-RISC-16 → Mini-C');
-    await expect(page.getByTestId('track-card-neural')).toBeVisible();
-    await expect(page.getByTestId('track-card-neural')).toContainText('智能计算：M-P 神经元 → Self-Attention → Mini-GPT');
 
+    // Dual-track hero, telemetry card & both track cards
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('CS Workshop');
+    await expect(page.getByTestId('hero-primary-cta')).toContainText('进入第一关 L01');
+    await expect(page.getByTestId('home-overall-progress')).toContainText('0/34');
+    await expect(page.getByTestId('home-origin-breakdown')).toContainText('独立 0');
+    await expect(page.getByTestId('home-origin-breakdown')).toContainText('自动 0');
+    await expect(page.getByTestId('track-card-computing')).toBeVisible();
+    await expect(page.getByTestId('track-card-computing')).toContainText(
+      '计算系统：门级 → CS-RISC-16 → Mini-C'
+    );
+    await expect(page.getByTestId('track-card-neural')).toBeVisible();
+    await expect(page.getByTestId('track-card-neural')).toContainText(
+      '智能计算：M-P 神经元 → Self-Attention → Mini-GPT'
+    );
+
+    // All 4 stage cards & progress badges
     for (const stage of ['logic', 'risc', 'compiler', 'neural']) {
       await expect(page.locator(`[data-stage-card="${stage}"]`)).toBeVisible();
       await expect(page.getByTestId(`stage-progress-${stage}`)).toBeVisible();
     }
 
-    // Toggle to Dark theme (Lab Dark)
+    // Toggle to Dark Oscilloscope theme (#0A0F16)
     await page.getByTestId('theme-toggle-btn').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('.cw-shell')).toHaveAttribute('data-theme', 'dark');
     const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    expect(darkBg).toBe('rgb(15, 20, 25)');
+    expect(darkBg).toBe('rgb(10, 15, 22)');
 
-    // Reload and confirm dark theme + both tracks persist cleanly
+    // Reload and confirm Dark Oscilloscope theme & v2 homepage persist cleanly
     await page.reload();
     await expect(page.getByTestId('track-home')).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('.cw-shell')).toHaveAttribute('data-theme', 'dark');
+    const persistedDarkBg = await page.evaluate(
+      () => getComputedStyle(document.body).backgroundColor
+    );
+    expect(persistedDarkBg).toBe('rgb(10, 15, 22)');
     await expect(page.getByTestId('track-card-computing')).toBeVisible();
     await expect(page.getByTestId('track-card-neural')).toBeVisible();
 
@@ -92,7 +117,7 @@ test.describe('CS Workshop Unified Platform & Core Tracks E2E', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('2. Guided prerequisite guard, Demo unlock toggle, Reset confirmation preserving theme, and Export/Import JSON roundtrip', async ({
+  test('2. Guided prerequisite guard, Demo full-unlock toggle, Reset confirmation preserving Dark theme, and Export/Import JSON roundtrip with auto provenance', async ({
     page,
   }) => {
     const { consoleErrors, pageErrors } = attachErrorGuards(page);
@@ -100,7 +125,8 @@ test.describe('CS Workshop Unified Platform & Core Tracks E2E', () => {
     await page.goto('/');
     await expect(page.getByTestId('track-home')).toBeVisible();
 
-    // Guided mode blocks locked lesson L02 and shows prerequisite toast
+    // Guided mode blocks locked lesson L02 and shows prerequisite warning toast
+    await expect(page.getByTestId('unlock-mode-toggle')).toHaveAttribute('data-mode', 'guided');
     await expect(page.getByTestId('demo-mode-banner')).toHaveCount(0);
     await expect(page.getByTestId('lesson-chip-L01')).toHaveAttribute('data-locked', 'false');
     await expect(page.getByTestId('lesson-chip-L02')).toHaveAttribute('data-locked', 'true');
@@ -114,31 +140,44 @@ test.describe('CS Workshop Unified Platform & Core Tracks E2E', () => {
     await expect(lockedToast).toContainText('L02');
     await expect(lockedToast).toContainText('L01');
 
-    // Toggle to Demo mode and verify full unlock banner + chips unlocked
+    // Toggle to Demo full-unlock mode and verify banner + unlocked chips
     await page.getByTestId('unlock-mode-toggle').click();
     await expect(page.getByTestId('demo-mode-banner')).toBeVisible();
     await expect(page.getByTestId('demo-mode-banner')).toContainText('演示模式全解锁');
     await expect(page.getByTestId('lesson-chip-L02')).toHaveAttribute('data-locked', 'false');
     await expect(page.getByTestId('lesson-chip-N08')).toHaveAttribute('data-locked', 'false');
 
-    // Switch to Dark theme to verify Reset preserves theme preference
+    // Switch to Dark theme to verify Reset preserves Dark theme preference
     await page.getByTestId('theme-toggle-btn').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-    // Earn a real completion + draft on R01 so export/reset/import tests real data
+    // Earn a real 'auto' completion + draft on R01 via Auto-Solve -> Submit
     await page.getByTestId('lesson-chip-R01').click();
     await expect(page.locator('[data-workbench="risc"]')).toBeVisible();
-    await page.getByRole('button', { name: '载入官方参考汇编' }).click();
-    await page.getByTestId('risc-grade-btn').click();
+    await expect(page.getByTestId('lesson-id-pill')).toHaveText('R01');
+
+    await page.getByTestId('auto-solve-btn').click();
+    const autoSolveBar = page.getByTestId('auto-solve-bar');
+    await expect(autoSolveBar).toBeVisible();
+    await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
+      timeout: 15000,
+    });
+    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
+
+    await page.getByTestId('submit-grade-btn').click();
+    await expect(page.getByTestId('submission-banner')).toHaveAttribute('data-kind', 'pass');
     await expect(page.getByLabel('判题结果')).toHaveAttribute('data-passed', 'true');
+    await expect(page.getByTestId('lesson-origin-badge')).toContainText('自动通关');
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('1/34');
 
-    // Return to homepage
+    // Return to homepage and confirm 'auto' completion provenance reflects across metrics & chips
     await page.getByRole('button', { name: '总览' }).click();
     await expect(page.getByTestId('track-home')).toBeVisible();
     await expect(page.getByTestId('stage-progress-risc')).toContainText('1/6');
+    await expect(page.getByTestId('home-origin-breakdown')).toContainText('自动 1');
+    await expect(page.getByTestId('lesson-chip-R01')).toHaveAttribute('data-state', 'auto');
 
-    // Export workspace JSON and validate downloaded content
+    // Export workspace JSON and validate downloaded content (including 'auto' completion provenance)
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.getByTestId('export-json-btn').click(),
@@ -150,14 +189,16 @@ test.describe('CS Workshop Unified Platform & Core Tracks E2E', () => {
       version: number;
       theme: string;
       unlockMode: string;
-      completions: Record<string, unknown>;
-      drafts: Record<string, unknown>;
+      completions: Record<string, { origin?: string; lessonId?: string }>;
+      drafts: Record<string, { solvedBy?: string }>;
     };
     expect(exportedJson.version).toBe(1);
     expect(exportedJson.theme).toBe('dark');
     expect(exportedJson.unlockMode).toBe('demo');
     expect(exportedJson.completions.R01).toBeDefined();
+    expect(exportedJson.completions.R01.origin).toBe('auto');
     expect(exportedJson.drafts['risc:R01']).toBeDefined();
+    expect(exportedJson.drafts['risc:R01'].solvedBy).toBe('auto');
 
     // Open Reset confirmation modal -> Cancel first -> data stays intact
     await page.getByTestId('reset-progress-btn').click();
@@ -166,13 +207,14 @@ test.describe('CS Workshop Unified Platform & Core Tracks E2E', () => {
     await expect(page.getByTestId('reset-confirm-modal')).toHaveCount(0);
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('1/34');
 
-    // Open Reset confirmation modal -> Confirm -> completions & drafts wiped, dark theme preserved!
+    // Open Reset confirmation modal -> Confirm -> completions & drafts wiped, Dark theme preserved
     await page.getByTestId('reset-progress-btn').click();
     await expect(page.getByTestId('reset-confirm-modal')).toBeVisible();
     await page.getByTestId('confirm-reset-btn').click();
     await expect(page.getByTestId('reset-confirm-modal')).toHaveCount(0);
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
     await expect(page.getByTestId('stage-progress-risc')).toContainText('0/6');
+    await expect(page.getByTestId('home-origin-breakdown')).toContainText('自动 0');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
     const storedAfterReset = await page.evaluate(() =>
@@ -193,7 +235,7 @@ test.describe('CS Workshop Unified Platform & Core Tracks E2E', () => {
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-    // Re-importing the valid exported JSON restores completions, drafts, and mode
+    // Re-importing the valid exported JSON restores 'auto' completion provenance, drafts, mode, and Dark theme
     await page.getByTestId('import-json-input').setInputFiles({
       name: 'cs-workshop-save.json',
       mimeType: 'application/json',
@@ -203,14 +245,21 @@ test.describe('CS Workshop Unified Platform & Core Tracks E2E', () => {
     await expect(page.getByTestId('app-toast')).toContainText('存档校验通过并已载入');
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('1/34');
     await expect(page.getByTestId('stage-progress-risc')).toContainText('1/6');
+    await expect(page.getByTestId('home-origin-breakdown')).toContainText('自动 1');
+    await expect(page.getByTestId('lesson-chip-R01')).toHaveAttribute('data-state', 'auto');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+    const storedAfterImport = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('cs-workshop:workspace:v1') ?? '{}')
+    );
+    expect(storedAfterImport.completions?.R01?.origin).toBe('auto');
 
     // Anti-bypass check: entering locked L05 in Demo mode and toggling back to Guided redirects to L01
     await page.getByTestId('lesson-chip-L05').click();
     await expect(page.locator('[data-workbench="logic"]')).toBeVisible();
-    await expect(page.locator('.lw-header-title')).toContainText('L05');
+    await expect(page.getByTestId('lesson-id-pill')).toHaveText('L05');
     await page.getByTestId('unlock-mode-toggle').click();
-    await expect(page.locator('.lw-header-title')).toContainText('L01');
+    await expect(page.getByTestId('lesson-id-pill')).toHaveText('L01');
     await expect(page.getByTestId('app-toast')).toHaveAttribute('data-kind', 'warning');
     await expect(page.getByTestId('app-toast')).toContainText('L05');
     await expect(page.getByTestId('app-toast')).toContainText('L01');
@@ -219,19 +268,72 @@ test.describe('CS Workshop Unified Platform & Core Tracks E2E', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('3. Gate-Level Logic track (Demo mode): open L05 Carry vs V contrast, load reference on L01, run real test and increment progress', async ({
+  test('3. Logic track (default guided mode): L01 smooth Auto-Solve -> Submit (real Web Worker judge) -> Next Lesson to L02, plus L05 Carry vs V contrast card in Demo mode', async ({
     page,
   }) => {
     const { consoleErrors, pageErrors } = attachErrorGuards(page);
 
     await page.goto('/');
-    await page.getByTestId('unlock-mode-toggle').click();
-    await expect(page.getByTestId('demo-mode-banner')).toBeVisible();
+    await expect(page.getByTestId('unlock-mode-toggle')).toHaveAttribute('data-mode', 'guided');
 
-    // Open L05 directly (tests lazy chunk load of LogicWorkbench + Carry vs V contrast card)
-    await page.getByTestId('lesson-chip-L05').click();
+    // Open L01 in default guided mode
+    await page.getByTestId('lesson-chip-L01').click();
     await expect(page.locator('[data-workbench="logic"]')).toBeVisible();
-    await expect(page.locator('.lw-header-title')).toContainText('L05');
+    await expect(page.getByTestId('lesson-rail-logic')).toBeVisible();
+    await expect(page.getByTestId('lesson-action-header')).toBeVisible();
+    await expect(page.getByTestId('lesson-id-pill')).toHaveText('L01');
+    await expect(page.getByTestId('logic-canvas')).toBeVisible();
+    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
+
+    const nextBtn = page.getByTestId('next-lesson-btn');
+    await expect(nextBtn).toBeDisabled();
+
+    // Auto-Solve button MUST be visible & enabled in guided mode
+    const autoSolveBtn = page.getByTestId('auto-solve-btn');
+    await expect(autoSolveBtn).toBeVisible();
+    await expect(autoSolveBtn).toBeEnabled();
+
+    // Start topological Auto-Solve -> observe running -> ready_to_submit
+    await autoSolveBtn.click();
+    const autoSolveBar = page.getByTestId('auto-solve-bar');
+    await expect(autoSolveBar).toBeVisible();
+    await expect(autoSolveBar).toHaveAttribute('data-status', 'running');
+    await expect(page.getByTestId('auto-solve-stop-btn')).toBeVisible();
+
+    await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
+      timeout: 15000,
+    });
+
+    // CRITICAL ANTI-FAKE-PASS CHECK: progress MUST STILL be 0/34 before clicking Submit!
+    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
+    await expect(nextBtn).toBeDisabled();
+    await expect(page.getByTestId('lesson-origin-badge')).toHaveCount(0);
+    await expect(page.getByTestId('rail-lesson-L01')).toHaveAttribute('data-state', 'pending');
+    await expect(page.locator('.react-flow__node')).toHaveCount(3);
+
+    // Click Submit -> real Web Worker gate-level judge runs and passes
+    const submitBtn = page.getByTestId('submit-grade-btn');
+    await expect(submitBtn).toHaveAttribute('data-ready-pulse', 'true');
+    await submitBtn.click();
+
+    const banner = page.getByTestId('submission-banner');
+    await expect(banner).toBeVisible({ timeout: 15000 });
+    await expect(banner).toHaveAttribute('data-kind', 'pass');
+    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('1/34');
+    await expect(page.getByTestId('lesson-origin-badge')).toContainText('自动通关');
+    await expect(page.getByTestId('rail-lesson-L01')).toHaveAttribute('data-state', 'auto');
+    await expect(page.locator('.lw-table tbody tr[data-passed="true"]')).toHaveCount(2);
+
+    // Next Lesson button unlocks -> smooth transition to L02
+    await expect(nextBtn).toBeEnabled();
+    await nextBtn.click();
+    await expect(page.getByTestId('lesson-id-pill')).toHaveText('L02');
+    await expect(page.getByTestId('rail-lesson-L02')).toHaveAttribute('data-active', 'true');
+
+    // Switch to Demo mode and verify L05 Carry vs V contrast card renders cleanly
+    await page.getByTestId('unlock-mode-toggle').click();
+    await page.getByTestId('rail-lesson-L05').click();
+    await expect(page.getByTestId('lesson-id-pill')).toHaveText('L05');
 
     const contrastCard = page.locator('.cw-contrast-card');
     await expect(contrastCard).toBeVisible();
@@ -241,147 +343,238 @@ test.describe('CS Workshop Unified Platform & Core Tracks E2E', () => {
     await expect(contrastCard).toContainText('有符号补码溢出 Overflow (V)');
     await expect(page.getByLabel('Carry 与溢出 V 快捷实验')).toBeVisible();
 
-    // Switch to L01, load official reference NAND->NOT circuit, and run real gate-level verification
-    await page.locator('.lw-lesson-btn', { hasText: 'L01' }).click();
-    await expect(page.locator('.lw-header-title')).toContainText('L01');
-    await expect(page.getByTestId('logic-canvas')).toBeVisible();
-    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
-
-    await page.getByTestId('load-reference-btn').click();
-    await expect(page.locator('.react-flow__node')).toHaveCount(3);
-
-    await page.getByTestId('judge-circuit-btn').click();
-    const notice = page.getByTestId('logic-notice');
-    await expect(notice).toBeVisible({ timeout: 15000 });
-    await expect(notice).toHaveAttribute('data-kind', 'success');
-    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('1/34');
-    await expect(page.locator('.lw-table tbody tr[data-passed="true"]')).toHaveCount(2);
-
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
 
-  test('4. CS-RISC-16 track (Demo mode): open R01 & R06, load reference assembly, assemble/run/grade, verify MMIO output and 16x16 pixel framebuffer', async ({
+  test('4. CS-RISC-16 track (default guided mode): R01 smooth Auto-Solve -> Submit -> Next Lesson to R02, plus R06 Auto-Solve 16x16 MMIO framebuffer & Submit', async ({
     page,
   }) => {
     const { consoleErrors, pageErrors } = attachErrorGuards(page);
 
     await page.goto('/');
-    await page.getByTestId('unlock-mode-toggle').click();
+    await expect(page.getByTestId('unlock-mode-toggle')).toHaveAttribute('data-mode', 'guided');
 
-    // Open R01 (lazy loads RiscWorkbench)
+    // Open R01 in default guided mode
     await page.getByTestId('lesson-chip-R01').click();
     await expect(page.locator('[data-workbench="risc"]')).toBeVisible();
-    await expect(page.locator('.risc-editor-header')).toContainText('R01');
+    await expect(page.getByTestId('lesson-rail-risc')).toBeVisible();
+    await expect(page.getByTestId('lesson-action-header')).toBeVisible();
+    await expect(page.getByTestId('lesson-id-pill')).toHaveText('R01');
+    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
 
-    // Load reference assembly on R01, run, verify MMIO numerical output & grade pass
-    await page.getByRole('button', { name: '载入官方参考汇编' }).click();
-    await expect(page.locator('.risc-editor-header')).toContainText('官方参考演示');
+    const nextBtn = page.getByTestId('next-lesson-btn');
+    await expect(nextBtn).toBeDisabled();
+
+    // Auto-Solve button is available in guided mode
+    const autoSolveBtn = page.getByTestId('auto-solve-btn');
+    await expect(autoSolveBtn).toBeVisible();
+    await expect(autoSolveBtn).toBeEnabled();
+
+    // Run smooth Auto-Solve -> observe running -> ready_to_submit
+    await autoSolveBtn.click();
+    const autoSolveBar = page.getByTestId('auto-solve-bar');
+    await expect(autoSolveBar).toBeVisible();
+    await expect(autoSolveBar).toHaveAttribute('data-status', 'running');
+    await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
+      timeout: 15000,
+    });
+
+    // Confirm NOT yet completed before Submit!
+    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
+    await expect(nextBtn).toBeDisabled();
+    await expect(page.getByTestId('lesson-origin-badge')).toHaveCount(0);
+    await expect(page.getByTestId('rail-lesson-R01')).toHaveAttribute('data-state', 'pending');
+
+    // Preview execution already produced real OutNum hex output with zero diagnostics
     await expect(page.locator('.risc-diag-list')).toHaveCount(0);
-
-    await page.getByRole('button', { name: '运行', exact: true }).click();
     const outNumBox = page.locator('.risc-console-box').first();
     await expect(outNumBox).not.toContainText('（尚无输出）');
     await expect(outNumBox).toContainText('0x');
 
-    await page.getByTestId('risc-grade-btn').click();
+    // Submit -> real CS-RISC-16 grader passes -> Next Lesson unlocks
+    const submitBtn = page.getByTestId('submit-grade-btn');
+    await expect(submitBtn).toHaveAttribute('data-ready-pulse', 'true');
+    await submitBtn.click();
+
+    await expect(page.getByTestId('submission-banner')).toHaveAttribute('data-kind', 'pass');
     await expect(page.getByLabel('判题结果')).toBeVisible();
     await expect(page.getByLabel('判题结果')).toHaveAttribute('data-passed', 'true');
     await expect(page.getByLabel('判题结果')).toContainText('PASS');
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('1/34');
+    await expect(page.getByTestId('lesson-origin-badge')).toContainText('自动通关');
 
-    // Switch to R06 (MMIO 16x16 pixel framebuffer)
-    await page.locator('.cw-lesson-item', { hasText: 'R06' }).click();
-    await expect(page.locator('.risc-editor-header')).toContainText('R06');
+    // Click Next Lesson -> lands smoothly on R02
+    await expect(nextBtn).toBeEnabled();
+    await nextBtn.click();
+    await expect(page.getByTestId('lesson-id-pill')).toHaveText('R02');
+    await expect(page.getByTestId('rail-lesson-R02')).toHaveAttribute('data-active', 'true');
 
-    await page.getByRole('button', { name: '载入官方参考汇编' }).click();
-    await page.getByTestId('risc-grade-btn').click();
-    await expect(page.getByLabel('判题结果')).toHaveAttribute('data-passed', 'true');
-    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('2/34');
+    // Toggle Demo mode to inspect R06 MMIO 16x16 framebuffer via Auto-Solve + Submit
+    await page.getByTestId('unlock-mode-toggle').click();
+    await page.getByTestId('rail-lesson-R06').click();
+    await expect(page.getByTestId('lesson-id-pill')).toHaveText('R06');
 
-    // Verify 16x16 MMIO pixel framebuffer canvas actually drew diagonal pixels distinct from background
+    await page.getByTestId('auto-solve-btn').click();
+    await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
+      timeout: 15000,
+    });
+    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('1/34');
+
+    // Verify 16x16 MMIO pixel framebuffer canvas actually drew diagonal pixels during Auto-Solve
     const fbCanvas = page.getByLabel('16×16 MMIO 像素显存画布');
     await expect(fbCanvas).toBeVisible();
-    const pixelAudit = await fbCanvas.evaluate((canvas) => {
-      const el = canvas as HTMLCanvasElement;
-      const ctx = el.getContext('2d');
-      if (!ctx) return null;
-      const sampleCell = (gx: number, gy: number) => {
-        const d = ctx.getImageData(gx * 14 + 7, gy * 14 + 7, 1, 1).data;
-        return `${d[0]},${d[1]},${d[2]}`;
-      };
-      return {
-        mainDiag0: sampleCell(0, 0),
-        mainDiag7: sampleCell(7, 7),
-        antiDiag0: sampleCell(15, 0),
-        offDiag: sampleCell(1, 0),
-      };
-    });
-    expect(pixelAudit).not.toBeNull();
-    expect(pixelAudit!.mainDiag0).not.toBe(pixelAudit!.offDiag);
-    expect(pixelAudit!.mainDiag7).toBe(pixelAudit!.mainDiag0);
-    expect(pixelAudit!.antiDiag0).toBe(pixelAudit!.mainDiag0);
+    const auditFramebuffer = async () =>
+      fbCanvas.evaluate((canvas) => {
+        const el = canvas as HTMLCanvasElement;
+        const ctx = el.getContext('2d');
+        if (!ctx) return null;
+        const sampleCell = (gx: number, gy: number) => {
+          const d = ctx.getImageData(gx * 14 + 7, gy * 14 + 7, 1, 1).data;
+          return `${d[0]},${d[1]},${d[2]}`;
+        };
+        return {
+          mainDiag0: sampleCell(0, 0),
+          mainDiag7: sampleCell(7, 7),
+          antiDiag0: sampleCell(15, 0),
+          offDiag: sampleCell(1, 0),
+        };
+      });
+
+    const preSubmitPixels = await auditFramebuffer();
+    expect(preSubmitPixels).not.toBeNull();
+    expect(preSubmitPixels!.mainDiag0).not.toBe(preSubmitPixels!.offDiag);
+    expect(preSubmitPixels!.mainDiag7).toBe(preSubmitPixels!.mainDiag0);
+    expect(preSubmitPixels!.antiDiag0).toBe(preSubmitPixels!.mainDiag0);
+
+    // Submit R06 -> passes cleanly and updates progress to 2/34
+    await page.getByTestId('submit-grade-btn').click();
+    await expect(page.getByTestId('submission-banner')).toHaveAttribute('data-kind', 'pass');
+    await expect(page.getByLabel('判题结果')).toHaveAttribute('data-passed', 'true');
+    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('2/34');
+    await expect(page.getByTestId('lesson-origin-badge')).toContainText('自动通关');
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
 
-  test('5. Neural-to-MiniGPT track (Demo mode): open N01, N06 Self-Attention, and N08 Mini-GPT, verify real generation tokens and probability bars', async ({
+  test('5. Neural track (default guided mode): N01 smooth Auto-Solve -> Submit -> Next Lesson to N02, plus N06 Self-Attention & N08 Mini-GPT Auto-Solve + Submit', async ({
     page,
   }) => {
     const { consoleErrors, pageErrors } = attachErrorGuards(page);
 
     await page.goto('/');
-    await page.getByTestId('unlock-mode-toggle').click();
+    await expect(page.getByTestId('unlock-mode-toggle')).toHaveAttribute('data-mode', 'guided');
 
-    // Open N01 (lazy loads NeuralWorkbench)
+    // Open N01 in default guided mode
     await page.getByTestId('lesson-chip-N01').click();
     await expect(page.locator('[data-workbench="neural"]')).toBeVisible();
+    await expect(page.getByTestId('lesson-rail-neural')).toBeVisible();
+    await expect(page.getByTestId('lesson-action-header')).toBeVisible();
+    await expect(page.getByTestId('lesson-id-pill')).toHaveText('N01');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('M-P 神经元与逻辑门');
     await expect(page.getByLabel('权重 w1')).toBeVisible();
+    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
 
-    await page.getByRole('button', { name: '载入官方参考方案' }).click();
+    const nextBtn = page.getByTestId('next-lesson-btn');
+    await expect(nextBtn).toBeDisabled();
+
+    // Auto-Solve button is available in guided mode
+    const autoSolveBtn = page.getByTestId('auto-solve-btn');
+    await expect(autoSolveBtn).toBeVisible();
+    await expect(autoSolveBtn).toBeEnabled();
+
+    // Run smooth Auto-Solve on N01 -> running -> ready_to_submit
+    await autoSolveBtn.click();
+    const autoSolveBar = page.getByTestId('auto-solve-bar');
+    await expect(autoSolveBar).toBeVisible();
+    await expect(autoSolveBar).toHaveAttribute('data-status', 'running');
+    await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
+      timeout: 15000,
+    });
+
+    // Confirm NOT auto-completed before clicking Submit!
     await expect(page.getByLabel('实时数学判题检查清单')).toContainText('100%');
+    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
+    await expect(nextBtn).toBeDisabled();
+    await expect(page.getByTestId('lesson-origin-badge')).toHaveCount(0);
+    await expect(page.getByTestId('rail-lesson-N01')).toHaveAttribute('data-state', 'pending');
+
+    // Click Submit -> passes real grader -> unlocks N02
+    const submitBtn = page.getByTestId('submit-grade-btn');
+    await expect(submitBtn).toHaveAttribute('data-ready-pulse', 'true');
+    await submitBtn.click();
+
+    await expect(page.getByTestId('submission-banner')).toHaveAttribute('data-kind', 'pass');
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('1/34');
+    await expect(page.getByTestId('lesson-origin-badge')).toContainText('自动通关');
+    await expect(page.getByTestId('rail-lesson-N01')).toHaveAttribute('data-state', 'auto');
 
-    // Open N06 (Self-Attention Q/K/V)
-    await page.locator('.cw-lesson-item', { hasText: 'N06' }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Self-Attention 自注意力工坊');
+    // Click Next Lesson -> lands smoothly on N02
+    await expect(nextBtn).toBeEnabled();
+    await nextBtn.click();
+    await expect(page.getByTestId('lesson-id-pill')).toHaveText('N02');
+    await expect(page.getByTestId('rail-lesson-N02')).toHaveAttribute('data-active', 'true');
+
+    // Switch to Demo mode to verify N06 Self-Attention & N08 Mini-GPT Auto-Solve + Submit
+    await page.getByTestId('unlock-mode-toggle').click();
+
+    // N06: Self-Attention (Q/K/V, Causal Mask, Dual-Head Arcs)
+    await page.getByTestId('rail-lesson-N06').click();
+    await expect(page.getByTestId('lesson-id-pill')).toHaveText('N06');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(
+      'Self-Attention 自注意力工坊'
+    );
     await expect(page.getByLabel('词元间自注意力连线弧')).toBeVisible();
-    await page.getByRole('button', { name: '载入官方参考方案' }).click();
-    await expect(page.getByLabel('实时数学判题检查清单')).toContainText('100%');
-    await expect(page.locator('.nw-metric-box', { hasText: '上三角权重和' })).toContainText('0.0000');
-    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('2/34');
 
-    // Open N08 (Mini-GPT Autoregressive Inference Lab)
-    await page.locator('.cw-lesson-item', { hasText: 'N08' }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Mini-GPT 自回归大模型推理实验室');
+    await page.getByTestId('auto-solve-btn').click();
+    await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
+      timeout: 15000,
+    });
+    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('1/34');
+    await expect(page.locator('.nw-metric-box', { hasText: '上三角权重和' })).toContainText(
+      '0.0000'
+    );
+
+    await page.getByTestId('submit-grade-btn').click();
+    await expect(page.getByTestId('submission-banner')).toHaveAttribute('data-kind', 'pass');
+    await expect(page.getByLabel('实时数学判题检查清单')).toContainText('100%');
+    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('2/34');
+    await expect(page.getByTestId('lesson-origin-badge')).toContainText('自动通关');
+
+    // N08: Mini-GPT Autoregressive Inference Lab
+    await page.getByTestId('rail-lesson-N08').click();
+    await expect(page.getByTestId('lesson-id-pill')).toHaveText('N08');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(
+      'Mini-GPT 自回归大模型推理实验室'
+    );
 
     // Verify probability bar chart renders real next-token candidates & percentages
     const probChart = page.getByLabel('候选词元 Logits 与采样概率分布');
     await expect(probChart).toBeVisible();
-    const probRows = probChart.locator('.nw-prob-row');
-    expect(await probRows.count()).toBeGreaterThanOrEqual(5);
+    expect(await probChart.locator('.nw-prob-row').count()).toBeGreaterThanOrEqual(5);
     await expect(probChart).toContainText('%');
-    const barCount = await probChart.locator('.nw-prob-bar-filtered').count();
-    expect(barCount).toBeGreaterThanOrEqual(4);
+    expect(await probChart.locator('.nw-prob-bar-filtered').count()).toBeGreaterThanOrEqual(4);
 
-    // Step Mini-GPT autoregressive generation (+1) and verify real output token appended
+    // Run smooth Auto-Solve on N08 -> generates real tokens & runs experiments -> ready_to_submit
+    await page.getByTestId('auto-solve-btn').click();
+    await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
+      timeout: 15000,
+    });
+    await expect(page.getByTestId('topbar-progress-badge')).toHaveText('2/34');
+
     const tokenStrip = page.getByLabel('自回归生成词元序列');
-    const initialTokenCount = await tokenStrip.locator('.nw-token-pill').count();
-    expect(initialTokenCount).toBeGreaterThan(0);
-
-    await page.getByRole('button', { name: '单步生成 (+1)' }).click();
-    await expect(tokenStrip.locator('.nw-token-pill')).toHaveCount(initialTokenCount + 1);
     const generatedPills = tokenStrip.locator('.nw-token-pill[data-generated="true"]');
-    await expect(generatedPills).toHaveCount(1);
+    expect(await generatedPills.count()).toBeGreaterThanOrEqual(1);
     const generatedTokenText = (await generatedPills.first().textContent())?.trim() ?? '';
     expect(generatedTokenText.length).toBeGreaterThan(0);
 
-    // Load reference on N08 and confirm real grader reaches 100% and completion increments
-    await page.getByRole('button', { name: '载入官方参考方案' }).click();
+    // Submit N08 -> passes real grader -> increments progress to 3/34
+    await page.getByTestId('submit-grade-btn').click();
+    await expect(page.getByTestId('submission-banner')).toHaveAttribute('data-kind', 'pass');
     await expect(page.getByLabel('实时数学判题检查清单')).toContainText('100%');
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('3/34');
+    await expect(page.getByTestId('lesson-origin-badge')).toContainText('自动通关');
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

@@ -288,7 +288,7 @@
 .mc-token-chip[data-selected='true'] {
   border-color: var(--computing-primary);
   background-color: var(--computing-primary);
-  color: #ffffff;
+  color: var(--on-accent-computing);
   font-weight: 700;
 }
 

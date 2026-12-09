@@ -352,7 +352,7 @@ export function AttentionArcsSvg({
             {w >= 0.12 ? (
               <text
                 x={dist === 0 ? x1 : cx}
-                y={dist === 0 ? baseY - 48 : (baseY - 14 + cy - 18) / 2}
+                y={dist === 0 ? baseY - 55 : (baseY - 14 + cy - 18) / 2 - 7}
                 textAnchor="middle"
                 fontSize={10}
                 fontWeight={700}

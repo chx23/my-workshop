@@ -1,17 +1,22 @@
 /**
- * Pure 3-Phase Smooth Auto-Solve Plan Builder for Mini-C Compiler Workbench (C01..C06).
+ * Pure 3-Phase Human-Paced Auto-Solve Plan Builder for Mini-C Compiler Workbench (C01..C06).
  *
  * Strictly real-engine driven (ZERO fake states or AST interpreter shortcuts):
- * - Phase 1 (~1.5s): Smooth `streamLines` typing of `level.referenceSource` into Stage 1 editor.
- * - Phase 2 (~1.1s): Compile via real `compileMiniC()` and spotlight up to 3 pedagogically rich
- *   AST nodes (~360ms each) demonstrating 4-panel synchronized highlighting
- *   (Source <-> Tokens <-> AST <-> Generated CS-RISC-16 Assembly).
- * - Phase 3 (~1.1s): Load compiled CS-RISC-16 machine code and step animated instruction bursts
- *   so Live Call Stack Frames (C04 ref pointers, C05 recursion depth) and C06 16x16 MMIO Pixel
- *   Screen animate live.
+ * - Phase 1 (~3.8s–4.8s at 1x, ~170–210ms/line): Smooth `runtime.streamLines` typing of
+ *   `level.referenceSource` into Stage 1 editor (with live 0.5x/1x/2x & Pause/Resume).
+ * - Phase 2 (~4.05s at 1x, 1350ms × 3 AST nodes): Compile via real `compileMiniC()` and
+ *   spotlight up to 3 pedagogically rich AST nodes demonstrating 4-panel synchronized
+ *   highlighting across the 2×2 cockpit (Source ↔ Tokens ↔ AST ↔ CS-RISC-16 Assembly).
+ * - Phase 3 (~3.0s–3.4s at 1x, ~10–14 visible bursts @ ~270–290ms): Load compiled CS-RISC-16
+ *   machine code and step animated instruction bursts so Live Call Stack Frames (C04 ref
+ *   pointers, C05 6-deep recursion push/unwind) and C06 16×16 MMIO Pixel Screen animate clearly.
  */
 
-import { streamLines, type AutoSolveStep } from '../../platform/autoSolve.ts';
+import {
+  sleepAbortable,
+  streamLines,
+  type AutoSolveStep,
+} from '../../platform/autoSolve.ts';
 import {
   cloneMachineState,
   createMachine,
@@ -20,7 +25,14 @@ import {
   type MachineState,
 } from '../risc/machine.ts';
 import { getCompilerLevel, type CompilerLevelId } from './levels.ts';
-import type { AstNode, BinaryExprNode, CallExprNode, FnDeclNode, ParamNode, UnaryExprNode } from './parser.ts';
+import type {
+  AstNode,
+  BinaryExprNode,
+  CallExprNode,
+  FnDeclNode,
+  ParamNode,
+  UnaryExprNode,
+} from './parser.ts';
 import {
   compileMiniC,
   findSourceMapForAstNode,
@@ -65,8 +77,10 @@ export interface CompilerAutoSolveHandlers {
   readonly onMachineUpdate: (machine: MachineState) => void;
 }
 
-const PHASE1_STREAM_MS = 1500;
-const SPOTLIGHT_DURATION_MS = 360;
+const PHASE1_MS_PER_LINE = 190;
+const PHASE1_MIN_MS = 3800;
+const PHASE1_MAX_MS = 4800;
+const SPOTLIGHT_DURATION_MS = 1350;
 const MAX_SPOTLIGHTS = 3;
 const MAX_DRY_RUN_STEPS = 50000;
 
@@ -98,6 +112,11 @@ function summarizeNode(node: AstNode): string {
     default:
       return node.kind;
   }
+}
+
+function computePhase1StreamDurationMs(lineCount: number): number {
+  const scaled = Math.round(Math.max(1, lineCount) * PHASE1_MS_PER_LINE);
+  return Math.min(PHASE1_MAX_MS, Math.max(PHASE1_MIN_MS, scaled));
 }
 
 function getLevelSpotlightSpecs(levelId: CompilerLevelId): readonly SpotlightCandidateSpec[] {
@@ -298,12 +317,19 @@ function selectAstSpotlights(
   return picked;
 }
 
+interface DepthMilestone {
+  readonly step: number;
+  readonly depth: number;
+  readonly topFn: string;
+}
+
 interface DryRunTelemetry {
   readonly totalInstructions: number;
   readonly peakCallDepth: number;
-  readonly swapInspectStep: number | null;
-  readonly addToInspectStep: number | null;
-  readonly midRecursionStep: number | null;
+  readonly swapSteps: readonly number[];
+  readonly addToSteps: readonly number[];
+  readonly descendMilestones: readonly DepthMilestone[];
+  readonly unwindMilestones: readonly DepthMilestone[];
   readonly peakRecursionStep: number | null;
 }
 
@@ -315,63 +341,151 @@ function analyzeRealExecution(
     return {
       totalInstructions: 0,
       peakCallDepth: 0,
-      swapInspectStep: null,
-      addToInspectStep: null,
-      midRecursionStep: null,
+      swapSteps: [],
+      addToSteps: [],
+      descendMilestones: [],
+      unwindMilestones: [],
       peakRecursionStep: null,
     };
   }
 
   const machine = createMachine(compiled.assembled, { inputs });
-  let swapEnterStep: number | null = null;
-  let swapInspectStep: number | null = null;
-  let addToEnterStep: number | null = null;
-  let addToInspectStep: number | null = null;
-  let midRecursionStep: number | null = null;
+  const swapSteps: number[] = [];
+  const addToSteps: number[] = [];
+  const descendByDepth = new Map<number, DepthMilestone>();
+  const postPeakUnwindByDepth = new Map<number, DepthMilestone>();
   let peakDepth = 0;
   let peakRecursionStep: number | null = null;
+  const frameDepthTimeline: Array<{ step: number; depth: number; topFn: string; hasFp: boolean }> =
+    [];
 
   for (let i = 0; i < MAX_DRY_RUN_STEPS && !machine.halted; i += 1) {
     stepInstruction(machine);
     const stepNum = machine.instructionCount;
+    const depth = machine.callFrames.length;
     const topFrame = machine.callFrames[0];
+    const hasFp = Boolean(topFrame?.hasFramePointer);
 
-    if (machine.callFrames.length > peakDepth) {
-      peakDepth = machine.callFrames.length;
-      peakRecursionStep = stepNum;
+    if (depth > 0 && topFrame) {
+      frameDepthTimeline.push({
+        step: stepNum,
+        depth,
+        topFn: topFrame.functionName,
+        hasFp,
+      });
+      if (hasFp && !descendByDepth.has(depth)) {
+        descendByDepth.set(depth, {
+          step: stepNum,
+          depth,
+          topFn: topFrame.functionName,
+        });
+      }
+      if (depth > peakDepth) {
+        peakDepth = depth;
+        peakRecursionStep = stepNum;
+      } else if (depth === peakDepth && hasFp && peakRecursionStep !== null) {
+        // Prefer the first step at peak depth once FP is established so params/locals are visible
+        const existing = descendByDepth.get(peakDepth);
+        if (existing) {
+          peakRecursionStep = existing.step;
+        }
+      }
     }
 
-    if (midRecursionStep === null && machine.callFrames.length >= 3) {
-      midRecursionStep = stepNum;
+    if (topFrame?.functionName === 'swap' && hasFp) {
+      swapSteps.push(stepNum);
     }
 
-    if (topFrame?.functionName === 'swap' && topFrame.hasFramePointer) {
-      if (swapEnterStep === null) {
-        swapEnterStep = stepNum;
-      }
-      if (swapInspectStep === null && stepNum >= swapEnterStep + 2) {
-        swapInspectStep = stepNum;
-      }
+    if (topFrame?.functionName === 'addTo' && hasFp) {
+      addToSteps.push(stepNum);
     }
+  }
 
-    if (topFrame?.functionName === 'addTo' && topFrame.hasFramePointer) {
-      if (addToEnterStep === null) {
-        addToEnterStep = stepNum;
-      }
-      if (addToInspectStep === null && stepNum >= addToEnterStep + 1) {
-        addToInspectStep = stepNum;
+  // Record first unwind step for each depth < peakDepth after peakRecursionStep
+  if (peakRecursionStep !== null) {
+    for (const point of frameDepthTimeline) {
+      if (
+        point.step > peakRecursionStep &&
+        point.depth < peakDepth &&
+        point.hasFp &&
+        !postPeakUnwindByDepth.has(point.depth)
+      ) {
+        postPeakUnwindByDepth.set(point.depth, {
+          step: point.step,
+          depth: point.depth,
+          topFn: point.topFn,
+        });
       }
     }
   }
 
+  const descendMilestones = Array.from(descendByDepth.values()).sort((a, b) => a.step - b.step);
+  const unwindMilestones = Array.from(postPeakUnwindByDepth.values()).sort(
+    (a, b) => a.step - b.step
+  );
+
   return {
     totalInstructions: machine.instructionCount,
     peakCallDepth: Math.max(peakDepth, machine.stats.maxCallDepth),
-    swapInspectStep: swapInspectStep ?? swapEnterStep,
-    addToInspectStep: addToInspectStep ?? addToEnterStep,
-    midRecursionStep,
+    swapSteps,
+    addToSteps,
+    descendMilestones,
+    unwindMilestones,
     peakRecursionStep,
   };
+}
+
+interface BurstCheckpoint {
+  readonly targetStep: number;
+  readonly label: string;
+  readonly durationMs: number;
+}
+
+function finalizeBursts(
+  checkpoints: readonly BurstCheckpoint[],
+  total: number,
+  finalLabel: string,
+  finalDurationMs: number
+): readonly CompilerExecutionBurst[] {
+  const sorted = [...checkpoints]
+    .filter((cp) => cp.targetStep >= 1 && cp.targetStep < total)
+    .sort((a, b) => a.targetStep - b.targetStep);
+
+  const bursts: CompilerExecutionBurst[] = [];
+  let cursor = 0;
+
+  for (const cp of sorted) {
+    if (cp.targetStep <= cursor) continue;
+    bursts.push({
+      label: cp.label,
+      stepCount: cp.targetStep - cursor,
+      runToHalt: false,
+      durationMs: cp.durationMs,
+    });
+    cursor = cp.targetStep;
+  }
+
+  bursts.push({
+    label: finalLabel,
+    stepCount: Math.max(1, total - cursor),
+    runToHalt: true,
+    durationMs: finalDurationMs,
+  });
+
+  return bursts;
+}
+
+function pickFromSorted(steps: readonly number[], fractions: readonly number[]): number[] {
+  if (steps.length === 0) return [];
+  const chosen: number[] = [];
+  for (const frac of fractions) {
+    const idx = Math.min(steps.length - 1, Math.max(0, Math.floor((steps.length - 1) * frac)));
+    const val = steps[idx];
+    if (!chosen.includes(val)) {
+      chosen.push(val);
+    }
+  }
+  return chosen;
 }
 
 function buildExecutionBursts(
@@ -380,138 +494,192 @@ function buildExecutionBursts(
 ): readonly CompilerExecutionBurst[] {
   const total = Math.max(1, telemetry.totalInstructions);
 
-  if (levelId === 'C04') {
-    const bursts: CompilerExecutionBurst[] = [];
-    let cursor = 0;
+  if (levelId === 'C04' && telemetry.swapSteps.length > 0) {
+    const checkpoints: BurstCheckpoint[] = [];
+    const firstSwap = telemetry.swapSteps[0];
+    const lastSwap = telemetry.swapSteps[telemetry.swapSteps.length - 1];
+    const firstAddTo = telemetry.addToSteps[0] ?? null;
+    const lastAddTo =
+      telemetry.addToSteps.length > 0
+        ? telemetry.addToSteps[telemetry.addToSteps.length - 1]
+        : null;
 
-    if (telemetry.swapInspectStep !== null && telemetry.swapInspectStep > cursor) {
-      bursts.push({
-        label: '阶段 3/3 · 单步进入 swap(&a, &b) — 观察调用栈帧中 ref x→0x... 地址指针',
-        stepCount: telemetry.swapInspectStep - cursor,
-        runToHalt: false,
-        durationMs: 400,
+    // 2 entry checkpoints in main() before swap()
+    const mainSetup1 = Math.max(1, Math.floor(firstSwap * 0.4));
+    const mainSetup2 = Math.max(mainSetup1 + 1, Math.floor(firstSwap * 0.78));
+    checkpoints.push(
+      {
+        targetStep: mainSetup1,
+        label: '阶段 3/3 · 进入 main() 栈帧，经 in() [0xE02] 读入 a、b、delta',
+        durationMs: 260,
+      },
+      {
+        targetStep: mainSetup2,
+        label: '阶段 3/3 · 计算 &a、&b 栈槽地址并按 ABI 从右向左压入实参',
+        durationMs: 270,
+      }
+    );
+
+    // 4 vivid checkpoints inside swap(&a, &b) showing live ref pointers mutating main()'s slots
+    const swapPicks = pickFromSorted(telemetry.swapSteps, [0.05, 0.38, 0.7, 0.96]);
+    const swapLabels = [
+      '阶段 3/3 · 进入 swap(&a, &b) — 观测右栏调用栈帧 ref x→0x... / ref y→0x...',
+      '阶段 3/3 · swap() 读取 *x 存入局部临时槽 t，指针仍指向 main() 栈槽',
+      '阶段 3/3 · swap() 执行 x = y — 经由引用地址直接改写 main() 中的 a',
+      '阶段 3/3 · swap() 执行 y = t — 完成原地交换，准备恢复 FP 并 RET',
+    ];
+    swapPicks.forEach((step, idx) => {
+      checkpoints.push({
+        targetStep: step,
+        label: swapLabels[Math.min(idx, swapLabels.length - 1)],
+        durationMs: 300,
       });
-      cursor = telemetry.swapInspectStep;
-    }
-
-    if (telemetry.addToInspectStep !== null && telemetry.addToInspectStep > cursor) {
-      bursts.push({
-        label: '阶段 3/3 · 进入 addTo(&a, delta) — 经由引用地址原地修改 main 栈槽',
-        stepCount: telemetry.addToInspectStep - cursor,
-        runToHalt: false,
-        durationMs: 360,
-      });
-      cursor = telemetry.addToInspectStep;
-    }
-
-    bursts.push({
-      label: '阶段 3/3 · 完成执行并经 MMIO 0xE00 输出修改后的 [a, b]',
-      stepCount: Math.max(1, total - cursor),
-      runToHalt: true,
-      durationMs: 340,
     });
-    return bursts;
+
+    // Mid checkpoint between swap() and addTo()
+    if (firstAddTo !== null && firstAddTo > lastSwap + 2) {
+      checkpoints.push({
+        targetStep: Math.floor((lastSwap + firstAddTo) / 2),
+        label: '阶段 3/3 · 返回 main() — a 与 b 已完成交换，准备调用 addTo(&a, delta)',
+        durationMs: 270,
+      });
+    }
+
+    // 3 checkpoints inside addTo(&a, delta)
+    if (telemetry.addToSteps.length > 0) {
+      const addPicks = pickFromSorted(telemetry.addToSteps, [0.05, 0.5, 0.95]);
+      const addLabels = [
+        '阶段 3/3 · 进入 addTo(&a, delta) — ref x 指向 main() 的 a 槽位',
+        '阶段 3/3 · addTo() 解引用读取 *x 并加上 delta 偏移量',
+        '阶段 3/3 · addTo() 经引用地址写回 main() 栈槽，a 更新为 30',
+      ];
+      addPicks.forEach((step, idx) => {
+        checkpoints.push({
+          targetStep: step,
+          label: addLabels[Math.min(idx, addLabels.length - 1)],
+          durationMs: 290,
+        });
+      });
+    }
+
+    // Pre-halt output step
+    if (lastAddTo !== null && total > lastAddTo + 3) {
+      checkpoints.push({
+        targetStep: Math.floor((lastAddTo + total) / 2),
+        label: '阶段 3/3 · 返回 main() 并向 MMIO 0xE00 输出原地修改后的 a、b',
+        durationMs: 270,
+      });
+    }
+
+    return finalizeBursts(
+      checkpoints,
+      total,
+      '阶段 3/3 · 执行 HLT 停机 — MMIO 输出 [30, 10]，引用传递验证完毕',
+      290
+    );
   }
 
-  if (levelId === 'C05') {
-    const bursts: CompilerExecutionBurst[] = [];
-    let cursor = 0;
+  if (levelId === 'C05' && telemetry.descendMilestones.length >= 2) {
+    const checkpoints: BurstCheckpoint[] = [];
+    const peak = telemetry.peakCallDepth;
 
-    if (telemetry.midRecursionStep !== null && telemetry.midRecursionStep > cursor) {
-      bursts.push({
-        label: '阶段 3/3 · 递归调用展开 — 观察硬件栈沿 FP 链逐层压入 fact() 栈帧',
-        stepCount: telemetry.midRecursionStep - cursor,
-        runToHalt: false,
-        durationMs: 360,
+    for (const m of telemetry.descendMilestones) {
+      const isPeak = m.depth === peak;
+      checkpoints.push({
+        targetStep: m.step,
+        label: isPeak
+          ? `阶段 3/3 · 触达递归峰值深度 ${peak} 层（${m.topFn}()）— 命中基准条件 n <= 1`
+          : m.depth === 1
+            ? `阶段 3/3 · 进入 ${m.topFn}() 栈帧（深度 1）读取输入 n 并发起首次递归 CALL`
+            : `阶段 3/3 · 递归压栈至深度 ${m.depth}/${peak}（${m.topFn}()）— 保留独立参数 n 与 RA`,
+        durationMs: isPeak ? 320 : 275,
       });
-      cursor = telemetry.midRecursionStep;
     }
 
-    if (telemetry.peakRecursionStep !== null && telemetry.peakRecursionStep > cursor) {
-      bursts.push({
-        label: `阶段 3/3 · 触达递归峰值深度 ${telemetry.peakCallDepth} 层 — 每层保留独立参数 n 与返回地址 RA`,
-        stepCount: telemetry.peakRecursionStep - cursor,
-        runToHalt: false,
-        durationMs: 400,
+    for (const m of telemetry.unwindMilestones) {
+      checkpoints.push({
+        targetStep: m.step,
+        label:
+          m.depth === 1
+            ? `阶段 3/3 · 递归归约完毕返回 ${m.topFn}()（深度 1），R0 携带最终阶乘结果`
+            : `阶段 3/3 · 栈帧逐层弹栈归约至深度 ${m.depth}/${peak}（${m.topFn}()）— 执行 n * ret`,
+        durationMs: 275,
       });
-      cursor = telemetry.peakRecursionStep;
     }
 
-    bursts.push({
-      label: '阶段 3/3 · 逐层返回归约并释放栈帧，输出最终阶乘结果',
-      stepCount: Math.max(1, total - cursor),
-      runToHalt: true,
-      durationMs: 340,
-    });
-    return bursts;
+    return finalizeBursts(
+      checkpoints,
+      total,
+      '阶段 3/3 · 经 MMIO 0xE00 输出阶乘结果并 HLT 停机 — 硬件栈帧全部安全释放',
+      290
+    );
   }
 
   if (levelId === 'C06') {
-    const checkpoints = [0.2, 0.42, 0.65, 0.86];
-    const labels = [
-      '阶段 3/3 · 载入 CS-RISC 机器码，逐格写入 MMIO 0xF00 翡翠边框与对角线 (20%)',
-      '阶段 3/3 · 持续执行 pixel(x, y, c) — 16×16 显存画面实时绘制中 (42%)',
-      '阶段 3/3 · 继续扫描边框与琥珀双对角线像素 (65%)',
-      '阶段 3/3 · 完成外框与对角线，准备写入钢蓝中心 2×2 核心 (86%)',
+    const specs: ReadonlyArray<{ frac: number; label: string }> = [
+      { frac: 0.08, label: '阶段 3/3 · 载入机器码，开始写入 MMIO 0xF00 翡翠外框与对角线 (8%)' },
+      { frac: 0.16, label: '阶段 3/3 · pixel(x, y, c) 逐格点亮 16×16 显存外框 (16%)' },
+      { frac: 0.25, label: '阶段 3/3 · 四条翡翠外边框与琥珀双对角线同步推进 (25%)' },
+      { frac: 0.34, label: '阶段 3/3 · 实时执行 STR 写显存 0xF00+(y&15)*16+(x&15) (34%)' },
+      { frac: 0.43, label: '阶段 3/3 · 持续绘制外框与双对角线对称交叉像素 (43%)' },
+      { frac: 0.52, label: '阶段 3/3 · 半程完成 — 观察右侧 16×16 显存画面实时成形 (52%)' },
+      { frac: 0.61, label: '阶段 3/3 · 推进后半程边框与对角线像素写入 (61%)' },
+      { frac: 0.7, label: '阶段 3/3 · 翡翠四边与琥珀交叉线接近闭合 (70%)' },
+      { frac: 0.79, label: '阶段 3/3 · 完成主循环大部分扫描，短路保护外框不被覆盖 (79%)' },
+      { frac: 0.87, label: '阶段 3/3 · 翡翠外框与琥珀双对角线绘制收尾 (87%)' },
+      { frac: 0.94, label: '阶段 3/3 · 跳出循环，准备点亮钢蓝中心 2×2 核心像素 (94%)' },
     ];
-    const bursts: CompilerExecutionBurst[] = [];
-    let cursor = 0;
-    for (let idx = 0; idx < checkpoints.length; idx += 1) {
-      const target = Math.max(cursor + 1, Math.floor(total * checkpoints[idx]));
-      if (target < total) {
-        bursts.push({
-          label: labels[idx],
-          stepCount: target - cursor,
-          runToHalt: false,
-          durationMs: 220,
-        });
-        cursor = target;
-      }
-    }
-    bursts.push({
-      label: '阶段 3/3 · 点亮钢蓝中心 2×2 核心并停机 HLT — 全栈像素绘图完成',
-      stepCount: Math.max(1, total - cursor),
-      runToHalt: true,
-      durationMs: 240,
-    });
-    return bursts;
+    const checkpoints: BurstCheckpoint[] = specs.map((s) => ({
+      targetStep: Math.max(1, Math.floor(total * s.frac)),
+      label: s.label,
+      durationMs: 270,
+    }));
+    return finalizeBursts(
+      checkpoints,
+      total,
+      '阶段 3/3 · 点亮钢蓝中心 2×2 核心并停机 HLT — 全栈像素绘图完成 (100%)',
+      280
+    );
   }
 
-  // Default C01 / C02 / C03 / S-COMPILER: 3 clean progressive bursts
-  const t1 = Math.max(1, Math.floor(total * 0.35));
-  const t2 = Math.max(t1 + 1, Math.floor(total * 0.72));
-  const bursts: CompilerExecutionBurst[] = [];
-  let cursor = 0;
+  // Default C01 / C02 / C03 / S-COMPILER: 11 crisp progressive bursts (~3.0s–3.1s total at 1x)
+  const fracs = [0.08, 0.17, 0.26, 0.35, 0.45, 0.55, 0.65, 0.74, 0.83, 0.92];
+  const levelVerb =
+    levelId === 'C01'
+      ? '表达式求值与乘除取模运算'
+      : levelId === 'C02'
+        ? 'if/else 分支与 while 辗转相除迭代'
+        : levelId === 'C03'
+          ? '局部数组栈槽读写与短路逻辑排序'
+          : 'Mini-C 编译目标代码执行';
 
-  if (t1 < total) {
-    bursts.push({
-      label: '阶段 3/3 · 载入 CS-RISC-16 虚拟机并进入 main() 栈帧读取输入',
-      stepCount: t1 - cursor,
-      runToHalt: false,
-      durationMs: 360,
-    });
-    cursor = t1;
-  }
-  if (t2 < total) {
-    bursts.push({
-      label: '阶段 3/3 · 推进核心指令执行，实时观测寄存器、标志位与局部变量更新',
-      stepCount: t2 - cursor,
-      runToHalt: false,
-      durationMs: 360,
-    });
-    cursor = t2;
-  }
-  bursts.push({
-    label: '阶段 3/3 · 执行至 HLT 停机并输出完整结果至 MMIO 控制台',
-    stepCount: Math.max(1, total - cursor),
-    runToHalt: true,
-    durationMs: 360,
+  const checkpoints: BurstCheckpoint[] = fracs.map((frac, idx) => {
+    const pct = Math.round(frac * 100);
+    const label =
+      idx === 0
+        ? `阶段 3/3 · 载入 CS-RISC-16 虚拟机，建立 main() 栈帧并读取输入 (${pct}%)`
+        : idx < 5
+          ? `阶段 3/3 · 推进${levelVerb} — 观测寄存器、FLAGS 与栈帧变化 (${pct}%)`
+          : idx < 9
+            ? `阶段 3/3 · 持续执行${levelVerb}，指令 PC 实时联动源码与汇编 (${pct}%)`
+            : `阶段 3/3 · 收尾计算并写入 MMIO 0xE00 输出队列 (${pct}%)`;
+    return {
+      targetStep: Math.max(1, Math.floor(total * frac)),
+      label,
+      durationMs: levelId === 'C03' ? 280 : 275,
+    };
   });
-  return bursts;
+
+  return finalizeBursts(
+    checkpoints,
+    total,
+    '阶段 3/3 · 执行至 HLT 停机并输出完整结果至 MMIO 控制台 (100%)',
+    levelId === 'C03' ? 280 : 275
+  );
 }
 
 /**
- * Pure builder producing a 3-phase real-engine Auto-Solve plan for any Mini-C level (C01..C06).
+ * Pure builder producing a 3-phase human-paced real-engine Auto-Solve plan for C01..C06.
  */
 export function buildCompilerAutoSolvePlan(levelId: CompilerLevelId): CompilerAutoSolvePlan {
   const level = getCompilerLevel(levelId);
@@ -529,6 +697,7 @@ export function buildCompilerAutoSolvePlan(levelId: CompilerLevelId): CompilerAu
     );
   }
 
+  const streamDurationMs = computePhase1StreamDurationMs(lines.length);
   const spotlights = selectAstSpotlights(levelId, compiled);
   const telemetry = analyzeRealExecution(compiled, level.defaultInputs);
   const executionBursts = buildExecutionBursts(levelId, telemetry);
@@ -542,17 +711,19 @@ export function buildCompilerAutoSolvePlan(levelId: CompilerLevelId): CompilerAu
     lines,
     defaultInputs: level.defaultInputs,
     compiled,
-    streamDurationMs: PHASE1_STREAM_MS,
+    streamDurationMs,
     spotlights,
     executionBursts,
     totalInstructions: telemetry.totalInstructions,
     peakCallDepth: telemetry.peakCallDepth,
-    totalDurationMs: PHASE1_STREAM_MS + spotlightMs + executionMs,
+    totalDurationMs: streamDurationMs + spotlightMs + executionMs,
   };
 }
 
 /**
  * Converts a `CompilerAutoSolvePlan` into cancellable `AutoSolveStep[]` for `useAutoSolveRunner`.
+ * Uses `runtime.streamLines`, `runtime.sleep`, and `runtime.waitWhilePaused` in every phase
+ * so live `0.5x / 1x / 2x` speed switching and `Pause / Resume` take effect immediately.
  */
 export function createCompilerAutoSolveSteps(
   plan: CompilerAutoSolvePlan,
@@ -564,16 +735,26 @@ export function createCompilerAutoSolveSteps(
   steps.push({
     label: `阶段 1/3 · 平滑编写 ${plan.levelId} 参考 Mini-C 源码（实时生成词法 Token 流）`,
     durationMs: plan.streamDurationMs,
-    run: async (signal) => {
-      await streamLines(
-        plan.lines,
-        plan.streamDurationMs,
-        (text, activeLine) => {
+    run: async (signal, runtime) => {
+      if (runtime) {
+        await runtime.waitWhilePaused();
+        if (signal.aborted) return;
+        await runtime.streamLines(plan.lines, plan.streamDurationMs, (text, activeLine) => {
           if (signal.aborted) return;
           handlers.onStreamUpdate(text, activeLine);
-        },
-        signal
-      );
+        });
+        await runtime.waitWhilePaused();
+      } else {
+        await streamLines(
+          plan.lines,
+          plan.streamDurationMs,
+          (text, activeLine) => {
+            if (signal.aborted) return;
+            handlers.onStreamUpdate(text, activeLine);
+          },
+          signal
+        );
+      }
       if (signal.aborted) return;
       handlers.onStreamComplete(plan.source);
     },
@@ -584,9 +765,19 @@ export function createCompilerAutoSolveSteps(
     steps.push({
       label: `阶段 2/3 · ${spotlight.narration}`,
       durationMs: spotlight.durationMs,
-      run: (signal) => {
+      run: async (signal, runtime) => {
+        if (runtime) {
+          await runtime.waitWhilePaused();
+        }
         if (signal.aborted) return;
         handlers.onSpotlightAstNode(spotlight);
+        if (spotlight.durationMs > 0) {
+          if (runtime) {
+            await runtime.sleep(spotlight.durationMs);
+          } else {
+            await sleepAbortable(spotlight.durationMs, signal);
+          }
+        }
       },
     });
   }
@@ -597,7 +788,10 @@ export function createCompilerAutoSolveSteps(
     steps.push({
       label: burst.label,
       durationMs: burst.durationMs,
-      run: (signal) => {
+      run: async (signal, runtime) => {
+        if (runtime) {
+          await runtime.waitWhilePaused();
+        }
         if (signal.aborted || !plan.compiled.assembled) return;
         if (idx === 0 || liveMachine === null) {
           handlers.onClearSpotlight();
@@ -614,6 +808,13 @@ export function createCompilerAutoSolveSteps(
         }
         if (signal.aborted) return;
         handlers.onMachineUpdate(cloneMachineState(liveMachine));
+        if (burst.durationMs > 0) {
+          if (runtime) {
+            await runtime.sleep(burst.durationMs);
+          } else {
+            await sleepAbortable(burst.durationMs, signal);
+          }
+        }
       },
     });
   });

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { chromium, expect, test, type Page } from '@playwright/test';
+import { chromium, expect, test, type Locator, type Page } from '@playwright/test';
 
 function resolveFallbackChromeExecutable(): string | undefined {
   if (existsSync(chromium.executablePath())) {
@@ -18,13 +18,16 @@ function resolveFallbackChromeExecutable(): string | undefined {
 }
 
 const fallbackExecutable = resolveFallbackChromeExecutable();
-if (fallbackExecutable) {
-  test.use({
-    launchOptions: {
-      executablePath: fallbackExecutable,
-    },
-  });
-}
+test.use({
+  viewport: { width: 1440, height: 900 },
+  ...(fallbackExecutable
+    ? {
+        launchOptions: {
+          executablePath: fallbackExecutable,
+        },
+      }
+    : {}),
+});
 
 function attachErrorGuards(page: Page): {
   readonly consoleErrors: string[];
@@ -45,7 +48,126 @@ function attachErrorGuards(page: Page): {
   return { consoleErrors, pageErrors };
 }
 
-test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
+/**
+ * Strictly verifies that the current workbench fits inside a locked `1440x900`
+ * fullscreen cockpit with ZERO outer vertical or horizontal page scrolling.
+ */
+async function expectZeroOuterScroll(page: Page): Promise<void> {
+  const metrics = await page.evaluate(() => ({
+    innerWidth: window.innerWidth,
+    innerHeight: window.innerHeight,
+    scrollWidth: document.documentElement.scrollWidth,
+    scrollHeight: document.documentElement.scrollHeight,
+  }));
+  expect(metrics.innerWidth).toBe(1440);
+  expect(metrics.innerHeight).toBe(900);
+  expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.innerHeight + 2);
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth + 2);
+}
+
+/**
+ * Verifies an element is visible and fully contained inside the `1440x900` viewport.
+ */
+async function expectInViewport(
+  page: Page,
+  locator: Locator
+): Promise<{ x: number; y: number; width: number; height: number }> {
+  await expect(locator).toBeVisible();
+  const [box, vp] = await Promise.all([
+    locator.boundingBox(),
+    page.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight })),
+  ]);
+  expect(box).not.toBeNull();
+  expect(box!.width).toBeGreaterThan(10);
+  expect(box!.height).toBeGreaterThan(10);
+  expect(box!.x).toBeGreaterThanOrEqual(-2);
+  expect(box!.y).toBeGreaterThanOrEqual(-2);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(vp.w + 2);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(vp.h + 2);
+  return box!;
+}
+
+/**
+ * Runs Auto-Solve on the active lesson, verifies `0.5x / 1x / 2x` speed buttons
+ * (default `1x` with `aria-pressed="true"`) and `Pause / Resume` controls live while
+ * maintaining zero outer scroll, switches live to `2x` so playback finishes briskly,
+ * and waits for `ready_to_submit`.
+ */
+async function runAndVerifyPacedAutoSolve(
+  page: Page,
+  options: {
+    readonly testPauseResume?: boolean;
+    readonly expectDefaultSpeed1?: boolean;
+  } = {}
+): Promise<void> {
+  const { testPauseResume = true, expectDefaultSpeed1 = true } = options;
+
+  const autoSolveBtn = page.getByTestId('auto-solve-btn');
+  await expect(autoSolveBtn).toBeVisible();
+  await expect(autoSolveBtn).toBeEnabled();
+  await autoSolveBtn.click();
+
+  const autoSolveBar = page.getByTestId('auto-solve-bar');
+  await expect(autoSolveBar).toBeVisible();
+  await expect(autoSolveBar).toHaveAttribute('data-status', 'running');
+  await expect(page.getByTestId('auto-solve-stop-btn')).toBeVisible();
+
+  const speed05 = page.getByTestId('auto-solve-speed-0.5');
+  const speed1 = page.getByTestId('auto-solve-speed-1');
+  const speed2 = page.getByTestId('auto-solve-speed-2');
+  const pauseBtn = page.getByTestId('auto-solve-pause-btn');
+
+  await expect(speed05).toBeVisible();
+  await expect(speed1).toBeVisible();
+  await expect(speed2).toBeVisible();
+  await expect(pauseBtn).toBeVisible();
+  await expect(pauseBtn).toHaveAttribute('aria-pressed', 'false');
+  await expect(pauseBtn).toHaveAttribute('data-paused', 'false');
+  await expect(pauseBtn).toContainText('暂停');
+
+  if (expectDefaultSpeed1) {
+    await expect(speed1).toHaveAttribute('aria-pressed', 'true');
+    await expect(speed1).toHaveAttribute('data-active', 'true');
+    await expect(speed05).toHaveAttribute('aria-pressed', 'false');
+    await expect(speed2).toHaveAttribute('aria-pressed', 'false');
+  }
+
+  // Expanding the Auto-Solve bar must never introduce outer scrolling
+  await expectZeroOuterScroll(page);
+
+  if (testPauseResume) {
+    await pauseBtn.click();
+    await expect(pauseBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(pauseBtn).toHaveAttribute('data-paused', 'true');
+    await expect(pauseBtn).toContainText('继续');
+    await expect(autoSolveBar).toHaveAttribute('data-paused', 'true');
+    await expectZeroOuterScroll(page);
+
+    // Remain frozen while paused, then resume cleanly
+    await page.waitForTimeout(180);
+    await expect(autoSolveBar).toHaveAttribute('data-status', 'running');
+    await expect(autoSolveBar).toHaveAttribute('data-paused', 'true');
+
+    await pauseBtn.click();
+    await expect(pauseBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(pauseBtn).toHaveAttribute('data-paused', 'false');
+    await expect(pauseBtn).toContainText('暂停');
+    await expect(autoSolveBar).toHaveAttribute('data-paused', 'false');
+  }
+
+  // Live speed switch to 2x completes human-paced animation briskly
+  await speed2.click();
+  await expect(speed2).toHaveAttribute('aria-pressed', 'true');
+  await expect(speed2).toHaveAttribute('data-active', 'true');
+  await expect(speed1).toHaveAttribute('aria-pressed', 'false');
+
+  await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
+    timeout: 20000,
+  });
+  await expectZeroOuterScroll(page);
+}
+
+test.describe('CS Workshop v2 Zero-Scroll Cockpit & Paced Auto-Solve E2E', () => {
   test('1. Homepage renders in Light Academic Blueprint theme, toggles to Dark Oscilloscope theme, shows refined TopBar & hero, and persists across reload', async ({
     page,
   }) => {
@@ -151,16 +273,15 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     await page.getByTestId('theme-toggle-btn').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
-    // Earn a real 'auto' completion + draft on R01 via Auto-Solve -> Submit
+    // Earn a real 'auto' completion + draft on R01 via Auto-Solve (at 2x) -> Submit
     await page.getByTestId('lesson-chip-R01').click();
     await expect(page.locator('[data-workbench="risc"]')).toBeVisible();
     await expect(page.getByTestId('lesson-id-pill')).toHaveText('R01');
+    await expectZeroOuterScroll(page);
 
-    await page.getByTestId('auto-solve-btn').click();
-    const autoSolveBar = page.getByTestId('auto-solve-bar');
-    await expect(autoSolveBar).toBeVisible();
-    await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
-      timeout: 15000,
+    await runAndVerifyPacedAutoSolve(page, {
+      testPauseResume: false,
+      expectDefaultSpeed1: true,
     });
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
 
@@ -258,6 +379,7 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     await page.getByTestId('lesson-chip-L05').click();
     await expect(page.locator('[data-workbench="logic"]')).toBeVisible();
     await expect(page.getByTestId('lesson-id-pill')).toHaveText('L05');
+    await expectZeroOuterScroll(page);
     await page.getByTestId('unlock-mode-toggle').click();
     await expect(page.getByTestId('lesson-id-pill')).toHaveText('L01');
     await expect(page.getByTestId('app-toast')).toHaveAttribute('data-kind', 'warning');
@@ -268,7 +390,7 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('3. Logic track (default guided mode): L01 smooth Auto-Solve -> Submit (real Web Worker judge) -> Next Lesson to L02, plus L05 Carry vs V contrast card in Demo mode', async ({
+  test('3. Logic track (default guided mode): L01 zero-scroll cockpit + paced Auto-Solve (1x -> Pause/Resume -> 2x) -> Submit -> L02, plus L05 zero-scroll Carry vs V', async ({
     page,
   }) => {
     const { consoleErrors, pageErrors } = attachErrorGuards(page);
@@ -282,26 +404,23 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     await expect(page.getByTestId('lesson-rail-logic')).toBeVisible();
     await expect(page.getByTestId('lesson-action-header')).toBeVisible();
     await expect(page.getByTestId('lesson-id-pill')).toHaveText('L01');
-    await expect(page.getByTestId('logic-canvas')).toBeVisible();
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
+
+    // Zero outer scroll at 1440x900 + canvas & truth table simultaneously visible in viewport
+    await expectZeroOuterScroll(page);
+    const canvasBox = await expectInViewport(page, page.getByTestId('logic-canvas'));
+    const dockBox = await expectInViewport(page, page.getByTestId('logic-bottom-dock'));
+    await expectInViewport(page, page.locator('.lw-table'));
+    await expectInViewport(page, page.getByLabel('电路实时诊断摘要'));
+    expect(canvasBox.y + canvasBox.height).toBeLessThanOrEqual(dockBox.y + 8);
 
     const nextBtn = page.getByTestId('next-lesson-btn');
     await expect(nextBtn).toBeDisabled();
 
-    // Auto-Solve button MUST be visible & enabled in guided mode
-    const autoSolveBtn = page.getByTestId('auto-solve-btn');
-    await expect(autoSolveBtn).toBeVisible();
-    await expect(autoSolveBtn).toBeEnabled();
-
-    // Start topological Auto-Solve -> observe running -> ready_to_submit
-    await autoSolveBtn.click();
-    const autoSolveBar = page.getByTestId('auto-solve-bar');
-    await expect(autoSolveBar).toBeVisible();
-    await expect(autoSolveBar).toHaveAttribute('data-status', 'running');
-    await expect(page.getByTestId('auto-solve-stop-btn')).toBeVisible();
-
-    await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
-      timeout: 15000,
+    // Run human-paced Auto-Solve: default 1x -> Pause -> Resume -> live 2x -> ready_to_submit
+    await runAndVerifyPacedAutoSolve(page, {
+      testPauseResume: true,
+      expectDefaultSpeed1: true,
     });
 
     // CRITICAL ANTI-FAKE-PASS CHECK: progress MUST STILL be 0/34 before clicking Submit!
@@ -319,6 +438,7 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     const banner = page.getByTestId('submission-banner');
     await expect(banner).toBeVisible({ timeout: 15000 });
     await expect(banner).toHaveAttribute('data-kind', 'pass');
+    await expectZeroOuterScroll(page);
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('1/34');
     await expect(page.getByTestId('lesson-origin-badge')).toContainText('自动通关');
     await expect(page.getByTestId('rail-lesson-L01')).toHaveAttribute('data-state', 'auto');
@@ -329,11 +449,17 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     await nextBtn.click();
     await expect(page.getByTestId('lesson-id-pill')).toHaveText('L02');
     await expect(page.getByTestId('rail-lesson-L02')).toHaveAttribute('data-active', 'true');
+    await expectZeroOuterScroll(page);
 
-    // Switch to Demo mode and verify L05 Carry vs V contrast card renders cleanly
+    // Switch to Demo mode and verify L05 zero-scroll cockpit + Carry vs V contrast card
     await page.getByTestId('unlock-mode-toggle').click();
     await page.getByTestId('rail-lesson-L05').click();
     await expect(page.getByTestId('lesson-id-pill')).toHaveText('L05');
+    await expectZeroOuterScroll(page);
+    await expectInViewport(page, page.getByTestId('logic-canvas'));
+    await expectInViewport(page, page.getByTestId('logic-bottom-dock'));
+    await expectInViewport(page, page.getByLabel('Carry 与溢出 V 快捷实验'));
+    await expect(page.locator('.lw-table')).toBeVisible();
 
     const contrastCard = page.locator('.cw-contrast-card');
     await expect(contrastCard).toBeVisible();
@@ -341,13 +467,12 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     await expect(contrastCard).toContainText('Ch1 p42–44');
     await expect(contrastCard).toContainText('无符号进位 / 借位 Carry (C)');
     await expect(contrastCard).toContainText('有符号补码溢出 Overflow (V)');
-    await expect(page.getByLabel('Carry 与溢出 V 快捷实验')).toBeVisible();
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
   });
 
-  test('4. CS-RISC-16 track (default guided mode): R01 smooth Auto-Solve -> Submit -> Next Lesson to R02, plus R06 Auto-Solve 16x16 MMIO framebuffer & Submit', async ({
+  test('4. CS-RISC-16 track (default guided mode): R01 zero-scroll side-by-side cockpit + paced Auto-Solve -> Submit -> R02, plus R06 16x16 MMIO framebuffer', async ({
     page,
   }) => {
     const { consoleErrors, pageErrors } = attachErrorGuards(page);
@@ -363,21 +488,26 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     await expect(page.getByTestId('lesson-id-pill')).toHaveText('R01');
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
 
+    // Zero outer scroll at 1440x900 + Editor, Datapath SVG, Registers & 16x16 Framebuffer simultaneously visible
+    await expectZeroOuterScroll(page);
+    const editorBox = await expectInViewport(page, page.getByLabel('CS-RISC-16 汇编编辑器'));
+    const datapathBox = await expectInViewport(
+      page,
+      page.getByLabel('CS-RISC-16 周期精确微架构数据通路')
+    );
+    await expectInViewport(page, page.locator('.risc-datapath-svg'));
+    await expectInViewport(page, page.getByLabel('寄存器组与标志位'));
+    const fbBox = await expectInViewport(page, page.getByLabel('16×16 MMIO 像素显存画布'));
+    expect(editorBox.x + editorBox.width).toBeLessThanOrEqual(datapathBox.x + 8);
+    expect(datapathBox.x + datapathBox.width).toBeLessThanOrEqual(fbBox.x + 40);
+
     const nextBtn = page.getByTestId('next-lesson-btn');
     await expect(nextBtn).toBeDisabled();
 
-    // Auto-Solve button is available in guided mode
-    const autoSolveBtn = page.getByTestId('auto-solve-btn');
-    await expect(autoSolveBtn).toBeVisible();
-    await expect(autoSolveBtn).toBeEnabled();
-
-    // Run smooth Auto-Solve -> observe running -> ready_to_submit
-    await autoSolveBtn.click();
-    const autoSolveBar = page.getByTestId('auto-solve-bar');
-    await expect(autoSolveBar).toBeVisible();
-    await expect(autoSolveBar).toHaveAttribute('data-status', 'running');
-    await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
-      timeout: 15000,
+    // Run human-paced Auto-Solve: default 1x -> Pause -> Resume -> live 2x -> ready_to_submit
+    await runAndVerifyPacedAutoSolve(page, {
+      testPauseResume: true,
+      expectDefaultSpeed1: true,
     });
 
     // Confirm NOT yet completed before Submit!
@@ -398,6 +528,7 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     await submitBtn.click();
 
     await expect(page.getByTestId('submission-banner')).toHaveAttribute('data-kind', 'pass');
+    await expectZeroOuterScroll(page);
     await expect(page.getByLabel('判题结果')).toBeVisible();
     await expect(page.getByLabel('判题结果')).toHaveAttribute('data-passed', 'true');
     await expect(page.getByLabel('判题结果')).toContainText('PASS');
@@ -409,21 +540,31 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     await nextBtn.click();
     await expect(page.getByTestId('lesson-id-pill')).toHaveText('R02');
     await expect(page.getByTestId('rail-lesson-R02')).toHaveAttribute('data-active', 'true');
+    await expectZeroOuterScroll(page);
 
     // Toggle Demo mode to inspect R06 MMIO 16x16 framebuffer via Auto-Solve + Submit
     await page.getByTestId('unlock-mode-toggle').click();
     await page.getByTestId('rail-lesson-R06').click();
     await expect(page.getByTestId('lesson-id-pill')).toHaveText('R06');
 
+    await expectZeroOuterScroll(page);
+    await expectInViewport(page, page.getByLabel('CS-RISC-16 汇编编辑器'));
+    await expectInViewport(page, page.getByLabel('CS-RISC-16 周期精确微架构数据通路'));
+    await expectInViewport(page, page.getByLabel('16×16 MMIO 像素显存画布'));
+
+    // Speed 2x persists across lesson switches within the workbench
     await page.getByTestId('auto-solve-btn').click();
+    const autoSolveBar = page.getByTestId('auto-solve-bar');
+    await expect(autoSolveBar).toHaveAttribute('data-status', 'running');
+    await expect(page.getByTestId('auto-solve-speed-2')).toHaveAttribute('aria-pressed', 'true');
     await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
-      timeout: 15000,
+      timeout: 20000,
     });
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('1/34');
 
     // Verify 16x16 MMIO pixel framebuffer canvas actually drew diagonal pixels during Auto-Solve
     const fbCanvas = page.getByLabel('16×16 MMIO 像素显存画布');
-    await expect(fbCanvas).toBeVisible();
+    await expectInViewport(page, fbCanvas);
     const auditFramebuffer = async () =>
       fbCanvas.evaluate((canvas) => {
         const el = canvas as HTMLCanvasElement;
@@ -450,6 +591,7 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     // Submit R06 -> passes cleanly and updates progress to 2/34
     await page.getByTestId('submit-grade-btn').click();
     await expect(page.getByTestId('submission-banner')).toHaveAttribute('data-kind', 'pass');
+    await expectZeroOuterScroll(page);
     await expect(page.getByLabel('判题结果')).toHaveAttribute('data-passed', 'true');
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('2/34');
     await expect(page.getByTestId('lesson-origin-badge')).toContainText('自动通关');
@@ -458,7 +600,38 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('5. Neural track (default guided mode): N01 smooth Auto-Solve -> Submit -> Next Lesson to N02, plus N06 Self-Attention & N08 Mini-GPT Auto-Solve + Submit', async ({
+  test('5. Mini-C Compiler track (C01): zero-scroll 2x2 4-stage cockpit with Source, Tokens, AST, Assembly, Call Stack & 16x16 pixel screen simultaneously visible', async ({
+    page,
+  }) => {
+    const { consoleErrors, pageErrors } = attachErrorGuards(page);
+
+    await page.goto('/');
+    await expect(page.getByTestId('unlock-mode-toggle')).toHaveAttribute('data-mode', 'guided');
+
+    await page.getByRole('button', { name: 'Mini-C 编译' }).click();
+    await expect(page.locator('[data-workbench="compiler"]')).toBeVisible();
+    await expect(page.getByTestId('lesson-id-pill')).toHaveText('C01');
+
+    // Zero outer scroll at 1440x900 + all 4 compiler stages + stack + framebuffer visible simultaneously
+    await expectZeroOuterScroll(page);
+    const sourceBox = await expectInViewport(page, page.getByTestId('compiler-source-panel'));
+    const asmBox = await expectInViewport(page, page.getByTestId('compiler-asm-view'));
+    const tokenBox = await expectInViewport(page, page.getByTestId('compiler-token-view'));
+    const astBox = await expectInViewport(page, page.getByTestId('compiler-ast-view'));
+    await expectInViewport(page, page.getByTestId('compiler-stack-panel'));
+    await expectInViewport(page, page.getByTestId('compiler-fb-canvas'));
+
+    // Verify 2x2 matrix geometry (Stage 1 | Stage 4 above Stage 2 | Stage 3)
+    expect(sourceBox.x + sourceBox.width).toBeLessThanOrEqual(asmBox.x + 8);
+    expect(tokenBox.x + tokenBox.width).toBeLessThanOrEqual(astBox.x + 8);
+    expect(sourceBox.y + sourceBox.height).toBeLessThanOrEqual(tokenBox.y + 8);
+    expect(asmBox.y + asmBox.height).toBeLessThanOrEqual(astBox.y + 8);
+
+    expect(consoleErrors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('6. Neural track (default guided mode): N01 zero-scroll cockpit + paced Auto-Solve -> Submit -> N02, plus N06 Self-Attention & N08 Mini-GPT zero-scroll simultaneous views', async ({
     page,
   }) => {
     const { consoleErrors, pageErrors } = attachErrorGuards(page);
@@ -473,24 +646,24 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     await expect(page.getByTestId('lesson-action-header')).toBeVisible();
     await expect(page.getByTestId('lesson-id-pill')).toHaveText('N01');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('M-P 神经元与逻辑门');
-    await expect(page.getByLabel('权重 w1')).toBeVisible();
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('0/34');
+
+    // Zero outer scroll at 1440x900 + Sliders & Live 2D Decision Boundary simultaneously visible side-by-side
+    await expectZeroOuterScroll(page);
+    const sliderBox = await expectInViewport(page, page.getByLabel('权重 w1'));
+    await expectInViewport(page, page.getByLabel('权重 w2'));
+    await expectInViewport(page, page.getByLabel('偏置 b'));
+    const plotBox = await expectInViewport(page, page.getByRole('img', { name: /线性决策平面/ }));
+    await expectInViewport(page, page.getByLabel('实时数学判题检查清单'));
+    expect(sliderBox.x + sliderBox.width).toBeLessThanOrEqual(plotBox.x + 40);
 
     const nextBtn = page.getByTestId('next-lesson-btn');
     await expect(nextBtn).toBeDisabled();
 
-    // Auto-Solve button is available in guided mode
-    const autoSolveBtn = page.getByTestId('auto-solve-btn');
-    await expect(autoSolveBtn).toBeVisible();
-    await expect(autoSolveBtn).toBeEnabled();
-
-    // Run smooth Auto-Solve on N01 -> running -> ready_to_submit
-    await autoSolveBtn.click();
-    const autoSolveBar = page.getByTestId('auto-solve-bar');
-    await expect(autoSolveBar).toBeVisible();
-    await expect(autoSolveBar).toHaveAttribute('data-status', 'running');
-    await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
-      timeout: 15000,
+    // Run human-paced Auto-Solve on N01: default 1x -> Pause -> Resume -> live 2x -> ready_to_submit
+    await runAndVerifyPacedAutoSolve(page, {
+      testPauseResume: true,
+      expectDefaultSpeed1: true,
     });
 
     // Confirm NOT auto-completed before clicking Submit!
@@ -506,6 +679,7 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     await submitBtn.click();
 
     await expect(page.getByTestId('submission-banner')).toHaveAttribute('data-kind', 'pass');
+    await expectZeroOuterScroll(page);
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('1/34');
     await expect(page.getByTestId('lesson-origin-badge')).toContainText('自动通关');
     await expect(page.getByTestId('rail-lesson-N01')).toHaveAttribute('data-state', 'auto');
@@ -515,21 +689,30 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     await nextBtn.click();
     await expect(page.getByTestId('lesson-id-pill')).toHaveText('N02');
     await expect(page.getByTestId('rail-lesson-N02')).toHaveAttribute('data-active', 'true');
+    await expectZeroOuterScroll(page);
 
-    // Switch to Demo mode to verify N06 Self-Attention & N08 Mini-GPT Auto-Solve + Submit
+    // Switch to Demo mode to verify N06 Self-Attention & N08 Mini-GPT zero-scroll + Auto-Solve + Submit
     await page.getByTestId('unlock-mode-toggle').click();
 
-    // N06: Self-Attention (Q/K/V, Causal Mask, Dual-Head Arcs)
+    // N06: Self-Attention (Q/K/V, Causal Mask, Dual-Head Arcs & Heatmap simultaneously visible)
     await page.getByTestId('rail-lesson-N06').click();
     await expect(page.getByTestId('lesson-id-pill')).toHaveText('N06');
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
       'Self-Attention 自注意力工坊'
     );
-    await expect(page.getByLabel('词元间自注意力连线弧')).toBeVisible();
+    await expectZeroOuterScroll(page);
+    const arcsBox = await expectInViewport(page, page.getByLabel('词元间自注意力连线弧'));
+    const heatmapBox = await expectInViewport(page, page.locator('.nw-heatmap-table'));
+    await expectInViewport(page, page.getByLabel('实时数学判题检查清单'));
+    expect(arcsBox.x + arcsBox.width).toBeLessThanOrEqual(heatmapBox.x + 24);
 
+    // Persisted 2x speed runs briskly on N06
+    const autoSolveBar = page.getByTestId('auto-solve-bar');
     await page.getByTestId('auto-solve-btn').click();
+    await expect(autoSolveBar).toHaveAttribute('data-status', 'running');
+    await expect(page.getByTestId('auto-solve-speed-2')).toHaveAttribute('aria-pressed', 'true');
     await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
-      timeout: 15000,
+      timeout: 20000,
     });
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('1/34');
     await expect(page.locator('.nw-metric-box', { hasText: '上三角权重和' })).toContainText(
@@ -538,20 +721,29 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
 
     await page.getByTestId('submit-grade-btn').click();
     await expect(page.getByTestId('submission-banner')).toHaveAttribute('data-kind', 'pass');
+    await expectZeroOuterScroll(page);
     await expect(page.getByLabel('实时数学判题检查清单')).toContainText('100%');
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('2/34');
     await expect(page.getByTestId('lesson-origin-badge')).toContainText('自动通关');
 
-    // N08: Mini-GPT Autoregressive Inference Lab
+    // N08: Mini-GPT Autoregressive Inference Lab (Sliders & Top-8 Probability Bars simultaneously visible)
     await page.getByTestId('rail-lesson-N08').click();
     await expect(page.getByTestId('lesson-id-pill')).toHaveText('N08');
     await expect(page.getByRole('heading', { level: 1 })).toContainText(
       'Mini-GPT 自回归大模型推理实验室'
     );
+    await expectZeroOuterScroll(page);
+
+    const tempSliderBox = await expectInViewport(page, page.getByLabel('采样温度 Temperature'));
+    await expectInViewport(page, page.getByLabel('Top-K 截断'));
+    await expectInViewport(page, page.getByLabel('Top-P 核采样'));
+    const probChart = page.getByLabel('候选词元 Logits 与采样概率分布');
+    const probChartBox = await expectInViewport(page, probChart);
+    await expectInViewport(page, page.getByLabel('自回归生成词元序列'));
+    await expectInViewport(page, page.getByLabel('实时数学判题检查清单'));
+    expect(tempSliderBox.x + tempSliderBox.width).toBeLessThanOrEqual(probChartBox.x + 60);
 
     // Verify probability bar chart renders real next-token candidates & percentages
-    const probChart = page.getByLabel('候选词元 Logits 与采样概率分布');
-    await expect(probChart).toBeVisible();
     expect(await probChart.locator('.nw-prob-row').count()).toBeGreaterThanOrEqual(5);
     await expect(probChart).toContainText('%');
     expect(await probChart.locator('.nw-prob-bar-filtered').count()).toBeGreaterThanOrEqual(4);
@@ -559,7 +751,7 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     // Run smooth Auto-Solve on N08 -> generates real tokens & runs experiments -> ready_to_submit
     await page.getByTestId('auto-solve-btn').click();
     await expect(autoSolveBar).toHaveAttribute('data-status', 'ready_to_submit', {
-      timeout: 15000,
+      timeout: 20000,
     });
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('2/34');
 
@@ -572,6 +764,7 @@ test.describe('CS Workshop v2 Unified Platform & Smooth Auto-Solve E2E', () => {
     // Submit N08 -> passes real grader -> increments progress to 3/34
     await page.getByTestId('submit-grade-btn').click();
     await expect(page.getByTestId('submission-banner')).toHaveAttribute('data-kind', 'pass');
+    await expectZeroOuterScroll(page);
     await expect(page.getByLabel('实时数学判题检查清单')).toContainText('100%');
     await expect(page.getByTestId('topbar-progress-badge')).toHaveText('3/34');
     await expect(page.getByTestId('lesson-origin-badge')).toContainText('自动通关');

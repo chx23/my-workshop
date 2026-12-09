@@ -5,6 +5,8 @@ export interface DiagnosticsPanelProps {
   readonly diagnostics: CircuitDiagnostics;
   readonly onFocusNode: (nodeId: string) => void;
   readonly onClearRejections: () => void;
+  /** When mounted inside the tabbed right cockpit inspector, summary counts live in the pinned top strip. */
+  readonly embedded?: boolean;
 }
 
 /**
@@ -16,31 +18,38 @@ export function DiagnosticsPanel({
   diagnostics,
   onFocusNode,
   onClearRejections,
+  embedded = false,
 }: DiagnosticsPanelProps) {
   const { unconnectedInputs, rejectedConnections, validationErrors } = diagnostics;
 
   return (
-    <section className="lw-diag-card" aria-label="持久化电路诊断面板" data-testid="diagnostics-panel">
-      <div className="cw-card-header" style={{ alignItems: 'center' }}>
-        <h3 className="cw-card-title" style={{ fontSize: 'var(--text-sm)', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <AlertTriangle size={15} />
-          电路持续诊断
-        </h3>
-        <div style={{ display: 'flex', gap: 4 }}>
-          <span
-            className={`cw-badge ${unconnectedInputs.length > 0 ? 'cw-badge-warning' : 'cw-badge-success'}`}
-            data-testid="diag-unconnected-count"
-          >
-            悬空 {unconnectedInputs.length}
-          </span>
-          <span
-            className={`cw-badge ${rejectedConnections.length > 0 ? 'cw-badge-warning' : ''}`}
-            data-testid="diag-mismatch-count"
-          >
-            位宽拒绝 {rejectedConnections.length}
-          </span>
+    <section
+      className={embedded ? 'lw-diag-card lw-diag-card-embedded' : 'lw-diag-card'}
+      aria-label="持久化电路诊断面板"
+      data-testid="diagnostics-panel"
+    >
+      {!embedded ? (
+        <div className="cw-card-header" style={{ alignItems: 'center' }}>
+          <h3 className="cw-card-title" style={{ fontSize: 'var(--text-sm)', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <AlertTriangle size={15} />
+            电路持续诊断
+          </h3>
+          <div style={{ display: 'flex', gap: 4 }}>
+            <span
+              className={`cw-badge ${unconnectedInputs.length > 0 ? 'cw-badge-warning' : 'cw-badge-success'}`}
+              data-testid="diag-unconnected-count"
+            >
+              悬空 {unconnectedInputs.length}
+            </span>
+            <span
+              className={`cw-badge ${rejectedConnections.length > 0 ? 'cw-badge-warning' : ''}`}
+              data-testid="diag-mismatch-count"
+            >
+              位宽拒绝 {rejectedConnections.length}
+            </span>
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {validationErrors.length > 0 ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

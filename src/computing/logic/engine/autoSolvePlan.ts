@@ -41,12 +41,18 @@ export interface LogicAutoSolveStepSpec {
   readonly appearingWireIds: readonly string[];
   /** Optional illustrative inputs applied during live preview step. */
   readonly previewInputs?: Inputs;
+  /** Optional second probe inputs applied mid-preview so students see 0/1 transitions live. */
+  readonly previewFollowupInputs?: Inputs;
   /** Whether to trigger a real rising-edge clock tick on the preview step. */
   readonly previewTick?: boolean;
+  /** Number of visible rising-edge clock ticks on sequential preview steps (defaults to 1 when previewTick is true). */
+  readonly previewTicks?: number;
   /** For L14 assembly streaming: lines fed into streamLines(). */
   readonly assemblyLines?: readonly string[];
   /** For L14 assembly steps: complete assembly source at the end of this step. */
   readonly assemblySource?: string;
+  /** For L14 preview step: number of visible instructions to step on the gate-level CPU. */
+  readonly previewInstructionCount?: number;
 }
 
 export interface LogicAutoSolvePlan {
@@ -66,20 +72,25 @@ export interface LogicAutoSolveFinalState {
   readonly assemblySource?: string;
 }
 
-const PREVIEW_CONFIG: Partial<Record<LogicLevelId, { inputs: Inputs; tick?: boolean }>> = {
-  L01: { inputs: { A: 0 } },
+const PREVIEW_CONFIG: Partial<
+  Record<
+    LogicLevelId,
+    { inputs: Inputs; followupInputs?: Inputs; tick?: boolean; ticks?: number }
+  >
+> = {
+  L01: { inputs: { A: 0 }, followupInputs: { A: 1 } },
   L02: { inputs: { A: 1, B: 1 } },
   L03: { inputs: { A1: 1, B1: 0, A4: 5, B4: 10, S: 1 } },
   L04: { inputs: { A: 6, B: 7, Cin: 1 } },
   L05: { inputs: { A: 7, B: 15 } },
-  L06: { inputs: { D: 1, E: 1, R: 0 }, tick: true },
-  L07: { inputs: { D: 42, RegE: 1, CntE: 1, Down: 0, R: 0 }, tick: true },
-  L08: { inputs: { D: 9, E: 1, R: 0 }, tick: true },
-  L09: { inputs: { Addr: 1, D: 11, W: 1, R: 0 }, tick: true },
+  L06: { inputs: { D: 1, E: 1, R: 0 }, tick: true, ticks: 2 },
+  L07: { inputs: { D: 42, RegE: 1, CntE: 1, Down: 0, R: 0 }, tick: true, ticks: 2 },
+  L08: { inputs: { D: 9, E: 1, R: 0 }, tick: true, ticks: 2 },
+  L09: { inputs: { Addr: 1, D: 11, W: 1, R: 0 }, tick: true, ticks: 2 },
   L10: { inputs: { A: 127, B: 1, Op: 0 } },
-  L11: { inputs: { E: 1, Jump: 0, Target: 0, R: 0 }, tick: true },
-  L12: { inputs: { Instruction: 0x2000, Z: 0, E: 1, Stop: 0, R: 0 }, tick: true },
-  L13: { inputs: { E: 1, R: 0 }, tick: true },
+  L11: { inputs: { E: 1, Jump: 0, Target: 0, R: 0 }, tick: true, ticks: 2 },
+  L12: { inputs: { Instruction: 0x2000, Z: 0, E: 1, Stop: 0, R: 0 }, tick: true, ticks: 2 },
+  L13: { inputs: { E: 1, R: 0 }, tick: true, ticks: 2 },
   'S-LOGIC': { inputs: { A: 1, B: 0, BusA: 5 } },
 };
 
@@ -356,12 +367,16 @@ function batchSignalFlowWires(
   const sorted = indexed.map((item) => item.wire);
   const count = sorted.length;
   const targetBatches =
-    count <= 2 ? count : count <= 5 ? 2 : count <= 10 ? 3 : count <= 20 ? 4 : count <= 32 ? 5 : 6;
-  const batchSize = Math.ceil(count / targetBatches);
+    count <= 4 ? count : count <= 7 ? 4 : count <= 22 ? 5 : 6;
 
   const batches: Wire[][] = [];
-  for (let i = 0; i < count; i += batchSize) {
-    batches.push(sorted.slice(i, i + batchSize));
+  let offset = 0;
+  for (let b = 0; b < targetBatches && offset < count; b += 1) {
+    const remainingItems = count - offset;
+    const remainingBatches = targetBatches - b;
+    const size = Math.ceil(remainingItems / remainingBatches);
+    batches.push(sorted.slice(offset, offset + size));
+    offset += size;
   }
   return batches;
 }
@@ -372,12 +387,13 @@ function buildProgramAutoSolvePlan(levelId: LogicLevelId): LogicAutoSolvePlan {
   const finalCircuit = referenceCircuit(levelId);
   const requiredLibrary = collectRequiredLibrary(finalCircuit, bank);
   const assemblyLines = L14_REFERENCE_ASSEMBLY.split('\n');
+  const streamDurationMs = Math.max(4200, assemblyLines.length * 180);
 
   const steps: LogicAutoSolveStepSpec[] = [
     {
       kind: 'prepare',
       label: '复位固定门级 8 位 CPU 并清空 ROM 指令槽',
-      durationMs: 280,
+      durationMs: 500,
       circuit: structuredClone(starterCpu),
       appearingNodeIds: [],
       appearingWireIds: [],
@@ -386,7 +402,7 @@ function buildProgramAutoSolvePlan(levelId: LogicLevelId): LogicAutoSolvePlan {
     {
       kind: 'stream_assembly',
       label: `逐行流式编写 ${assemblyLines.length} 行门级 CPU 倒数循环汇编程序`,
-      durationMs: 2100,
+      durationMs: streamDurationMs,
       circuit: structuredClone(starterCpu),
       appearingNodeIds: [],
       appearingWireIds: [],
@@ -396,7 +412,7 @@ function buildProgramAutoSolvePlan(levelId: LogicLevelId): LogicAutoSolvePlan {
     {
       kind: 'assemble_rom',
       label: '汇编为 8 条 16 位机器字并烧录至真门级 CPU ROM',
-      durationMs: 420,
+      durationMs: 900,
       circuit: structuredClone(finalCircuit),
       appearingNodeIds: ['program'],
       appearingWireIds: [],
@@ -404,12 +420,13 @@ function buildProgramAutoSolvePlan(levelId: LogicLevelId): LogicAutoSolvePlan {
     },
     {
       kind: 'preview_program',
-      label: '在真门级 CPU 上预览执行首条指令（LOAD 240）',
-      durationMs: 480,
+      label: '在真门级 CPU 上逐条预览执行（LOAD 240 → STORE 242 → MOVI B,1 → OUT）',
+      durationMs: 2600,
       circuit: structuredClone(finalCircuit),
       appearingNodeIds: [],
       appearingWireIds: [],
       assemblySource: L14_REFERENCE_ASSEMBLY,
+      previewInstructionCount: 4,
     },
   ];
 
@@ -445,11 +462,14 @@ export function buildLogicAutoSolvePlan(levelId: LogicLevelId): LogicAutoSolvePl
   const nodeBatches = batchTopologicalNodes(topo.layers);
   const wireBatches = batchSignalFlowWires(targetCircuit.wires, topo.nodeLayer);
 
+  // Human-readable 1x teaching cadence (~6.0s-11.0s at 1x; 0.5x lecture mode; 2x brisk mode)
   const middleStepCount = Math.max(1, nodeBatches.length + wireBatches.length);
-  const prepareMs = 260;
-  const previewMs = 420;
-  const desiredTotalMs = Math.min(4000, Math.max(2550, 2200 + middleStepCount * 145));
-  const middleStepMs = Math.round((desiredTotalMs - prepareMs - previewMs) / middleStepCount);
+  const prepareMs = middleStepCount <= 4 ? 550 : 520;
+  const placeMs =
+    middleStepCount <= 5 ? 900 : middleStepCount <= 7 ? 860 : middleStepCount <= 11 ? 800 : 750;
+  const wireMs =
+    middleStepCount <= 5 ? 800 : middleStepCount <= 7 ? 760 : middleStepCount <= 11 ? 700 : 660;
+  const previewMs = middleStepCount <= 4 ? 2150 : middleStepCount <= 7 ? 1300 : 1150;
 
   const steps: LogicAutoSolveStepSpec[] = [];
   const placedNodes: CircuitNode[] = topo.fixedNodes.map((n) => structuredClone(n));
@@ -486,7 +506,7 @@ export function buildLogicAutoSolvePlan(levelId: LogicLevelId): LogicAutoSolvePl
     steps.push({
       kind: 'place_nodes',
       label: `拓扑放置元件（${idx + 1}/${nodeBatches.length}）：${names}`,
-      durationMs: middleStepMs,
+      durationMs: placeMs,
       circuit: makeSnapshot(steps.length),
       appearingNodeIds: batch.map((n) => n.id),
       appearingWireIds: [],
@@ -505,7 +525,7 @@ export function buildLogicAutoSolvePlan(levelId: LogicLevelId): LogicAutoSolvePl
     steps.push({
       kind: 'connect_wires',
       label: `按信号流连线（${idx + 1}/${wireBatches.length}）：${fromName} → ${toName}${suffix}`,
-      durationMs: middleStepMs,
+      durationMs: wireMs,
       circuit: makeSnapshot(steps.length),
       appearingNodeIds: [],
       appearingWireIds: batch.map((w) => w.id),
@@ -517,12 +537,14 @@ export function buildLogicAutoSolvePlan(levelId: LogicLevelId): LogicAutoSolvePl
   const preview = PREVIEW_CONFIG[levelId];
   const isSeq = level.mode === 'sequential';
 
-  // Stage 4: Live simulation / 1 clock tick preview so 0/1 signals illuminate
+  // Stage 4: Live simulation / clock edge preview so 0/1 signals illuminate
   steps.push({
     kind: 'preview_circuit',
     label: isSeq
-      ? '注入示例信号并推进 1 个时钟上升沿，点亮实时 0/1 电平与波形'
-      : '注入示例输入并启动真门级仿真，点亮实时 0/1 电平',
+      ? '注入示例信号并推进时钟上升沿，点亮实时 0/1 电平与时序波形'
+      : preview?.followupInputs
+        ? '注入示例输入并实时切换电平，验证 0/1 输出翻转'
+        : '注入示例输入并启动真门级仿真，点亮实时 0/1 电平',
     durationMs: previewMs,
     circuit: finalSnapshot,
     appearingNodeIds: [],
@@ -530,7 +552,11 @@ export function buildLogicAutoSolvePlan(levelId: LogicLevelId): LogicAutoSolvePl
     ...(preview
       ? {
           previewInputs: { ...preview.inputs },
+          ...(preview.followupInputs
+            ? { previewFollowupInputs: { ...preview.followupInputs } }
+            : {}),
           previewTick: Boolean(preview.tick),
+          ...(preview.ticks ? { previewTicks: preview.ticks } : {}),
         }
       : {}),
   });

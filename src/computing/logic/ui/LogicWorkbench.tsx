@@ -10,7 +10,11 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
+  Activity,
+  BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CircleAlert,
   Cpu,
   Crosshair,
@@ -19,6 +23,7 @@ import {
   HelpCircle,
   LayoutGrid,
   Maximize2,
+  Minimize2,
   Package,
   Pause,
   Play,
@@ -40,6 +45,7 @@ import {
   streamLines,
   useAutoSolveRunner,
   type AutoSolveStep,
+  type AutoSolveStepRuntime,
 } from '../../../platform/autoSolve.ts';
 import { CourseContrastCard } from '../../../platform/components/CourseContrastCard.tsx';
 import {
@@ -312,6 +318,9 @@ function LogicWorkbenchInner({
     nodes: [],
     wires: [],
   });
+  const [measuredByNode, setMeasuredByNode] = useState<
+    Record<string, { width: number; height: number }>
+  >({});
   const [pendingPort, setPendingPort] = useState<{ id: string; handle: string } | null>(null);
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
   const [rejectedByLevel, setRejectedByLevel] = useState<
@@ -321,6 +330,10 @@ function LogicWorkbenchInner({
   const [paletteTab, setPaletteTab] = useState<'gates' | 'teaching' | 'custom'>('gates');
   const [busBits, setBusBits] = useState<number>(4);
   const [bottomTab, setBottomTab] = useState<'cases' | 'waveform'>('cases');
+  const [dockSize, setDockSize] = useState<'normal' | 'expanded' | 'collapsed'>('normal');
+  const [rightTab, setRightTab] = useState<'diagnostics' | 'contrast' | 'hints'>(() =>
+    getLogicLevel(levelId).courseContrast ? 'contrast' : 'diagnostics'
+  );
   const [page, setPage] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [fitEpoch, setFitEpoch] = useState(0);
@@ -436,15 +449,18 @@ function LogicWorkbenchInner({
     setSubmissionBanner(null);
     setNotice(null);
     setSelection({ nodes: [], wires: [] });
+    setMeasuredByNode({});
     setPendingPort(null);
     setFocusedNodeId(null);
     setPlaying(false);
     setPage(0);
     setBottomTab(level.mode === 'sequential' ? 'waveform' : 'cases');
+    setDockSize('normal');
+    setRightTab(level.courseContrast ? 'contrast' : 'diagnostics');
     setFitEpoch((n) => n + 1);
     const maxPortBits = Math.max(1, ...level.inputPorts.map((p) => p.bits));
     setBusBits(maxPortBits >= 8 ? 8 : maxPortBits >= 4 ? 4 : 1);
-  }, [levelId, level.mode, level.inputPorts, clearScheduledFits]);
+  }, [levelId, level.mode, level.inputPorts, level.courseContrast, clearScheduledFits]);
 
   // Cleanup on unmount
   useEffect(
@@ -642,6 +658,7 @@ function LogicWorkbenchInner({
             ...prev,
             [levelId]: recordBitWidthRejection(prev[levelId] ?? [], attempt.bitWidthRejection!),
           }));
+          setRightTab('diagnostics');
         }
         setNotice({ kind: 'error', text: attempt.error });
       }
@@ -825,6 +842,19 @@ function LogicWorkbenchInner({
       .filter((idx) => idx >= 0);
     const lastWireStepIdx = wireStepIndices.at(-1) ?? -1;
 
+    const pauseAwareSleep = async (
+      ms: number,
+      signal: AbortSignal,
+      runtime?: AutoSolveStepRuntime
+    ) => {
+      if (signal.aborted || ms <= 0) return;
+      if (runtime) {
+        await runtime.sleep(ms);
+      } else {
+        await sleepAbortable(ms, signal);
+      }
+    };
+
     if (plan.mode === 'program') {
       setL14ViewMode('editor');
       setSimPaused(false);
@@ -832,7 +862,8 @@ function LogicWorkbenchInner({
       const runnerSteps: AutoSolveStep[] = plan.steps.map((planStep) => ({
         label: planStep.label,
         durationMs: planStep.durationMs,
-        run: async (signal: AbortSignal) => {
+        run: async (signal: AbortSignal, runtime?: AutoSolveStepRuntime) => {
+          await runtime?.waitWhilePaused();
           if (signal.aborted) return;
 
           if (planStep.kind === 'prepare') {
@@ -842,32 +873,33 @@ function LogicWorkbenchInner({
             setL14AsmError('');
             setL14StreamingLine(0);
             setCircuits((prev) => ({ ...prev, [targetLevelId]: nextCircuit }));
+            await pauseAwareSleep(planStep.durationMs, signal, runtime);
             return;
           }
 
           if (planStep.kind === 'stream_assembly') {
             const targetLines = planStep.assemblyLines ?? [];
-            await streamLines(
-              targetLines,
-              planStep.durationMs,
-              (text, activeLine) => {
-                if (signal.aborted) return;
-                setL14Source(text);
-                setL14StreamingLine(activeLine);
-                if (activeLine === targetLines.length) {
-                  onSaveDraft(
-                    DRAFT_KEY,
-                    buildDraftPayload(
-                      latestStateRef.current.circuits,
-                      latestStateRef.current.customLibrary,
-                      text,
-                      { ...latestStateRef.current.solvedBy, [targetLevelId]: 'auto' }
-                    )
-                  );
-                }
-              },
-              signal
-            );
+            const onUpdate = (text: string, activeLine: number) => {
+              if (signal.aborted) return;
+              setL14Source(text);
+              setL14StreamingLine(activeLine);
+              if (activeLine === targetLines.length) {
+                onSaveDraft(
+                  DRAFT_KEY,
+                  buildDraftPayload(
+                    latestStateRef.current.circuits,
+                    latestStateRef.current.customLibrary,
+                    text,
+                    { ...latestStateRef.current.solvedBy, [targetLevelId]: 'auto' }
+                  )
+                );
+              }
+            };
+            if (runtime) {
+              await runtime.streamLines(targetLines, planStep.durationMs, onUpdate);
+            } else {
+              await streamLines(targetLines, planStep.durationMs, onUpdate, signal);
+            }
             return;
           }
 
@@ -894,13 +926,24 @@ function LogicWorkbenchInner({
                 nextSolvedBy
               )
             );
+            await pauseAwareSleep(planStep.durationMs, signal, runtime);
             return;
           }
 
           if (planStep.kind === 'preview_program') {
-            await sleepAbortable(180, signal);
-            if (signal.aborted) return;
-            simulationRef.current.programStep(true);
+            const instCount = Math.max(1, planStep.previewInstructionCount ?? 4);
+            const settleMs = Math.min(400, Math.round(planStep.durationMs * 0.16));
+            const perInstMs = Math.max(
+              160,
+              Math.round((planStep.durationMs - settleMs) / instCount)
+            );
+            await pauseAwareSleep(settleMs, signal, runtime);
+            for (let k = 0; k < instCount; k += 1) {
+              await runtime?.waitWhilePaused();
+              if (signal.aborted) return;
+              simulationRef.current.programStep(true);
+              await pauseAwareSleep(perInstMs, signal, runtime);
+            }
           }
         },
       }));
@@ -909,13 +952,14 @@ function LogicWorkbenchInner({
       return;
     }
 
-    // Circuit build plan (L01..L13): pause live worker during rapid topological placement, then illuminate live!
+    // Circuit build plan (L01..L13): pause live worker during topological placement, then illuminate live!
     setSimPaused(true);
 
     const runnerSteps: AutoSolveStep[] = plan.steps.map((planStep, stepIdx) => ({
       label: planStep.label,
       durationMs: planStep.durationMs,
-      run: async (signal: AbortSignal) => {
+      run: async (signal: AbortSignal, runtime?: AutoSolveStepRuntime) => {
+        await runtime?.waitWhilePaused();
         if (signal.aborted) return;
         revCursor += 1;
         const snapshot: Circuit = { ...structuredClone(planStep.circuit), revision: revCursor };
@@ -925,6 +969,7 @@ function LogicWorkbenchInner({
           setAppearingWireIds(EMPTY_STRING_SET);
           setCircuits((prev) => ({ ...prev, [targetLevelId]: snapshot }));
           scheduleFitView(40, 0.22, 220);
+          await pauseAwareSleep(planStep.durationMs, signal, runtime);
           return;
         }
 
@@ -935,6 +980,7 @@ function LogicWorkbenchInner({
           if (stepIdx === lastPlaceStepIdx) {
             scheduleFitView(50, 0.2, 260);
           }
+          await pauseAwareSleep(planStep.durationMs, signal, runtime);
           return;
         }
 
@@ -953,6 +999,7 @@ function LogicWorkbenchInner({
               )
             );
           }
+          await pauseAwareSleep(planStep.durationMs, signal, runtime);
           return;
         }
 
@@ -985,10 +1032,37 @@ function LogicWorkbenchInner({
           setFitEpoch((n) => n + 1);
 
           if (planStep.previewTick) {
-            await sleepAbortable(160, signal);
-            if (signal.aborted) return;
-            simulationRef.current.tick();
+            const tickCount = Math.max(1, planStep.previewTicks ?? 1);
+            const settleMs = Math.min(280, Math.round(planStep.durationMs * 0.24));
+            const betweenTicksMs = Math.max(
+              180,
+              Math.round((planStep.durationMs - settleMs) / tickCount)
+            );
+            await pauseAwareSleep(settleMs, signal, runtime);
+            for (let t = 0; t < tickCount; t += 1) {
+              await runtime?.waitWhilePaused();
+              if (signal.aborted) return;
+              simulationRef.current.tick();
+              await pauseAwareSleep(betweenTicksMs, signal, runtime);
+            }
+            return;
           }
+
+          if (planStep.previewFollowupInputs) {
+            const firstHalf = Math.round(planStep.durationMs * 0.5);
+            const secondHalf = Math.max(0, planStep.durationMs - firstHalf);
+            await pauseAwareSleep(firstHalf, signal, runtime);
+            await runtime?.waitWhilePaused();
+            if (signal.aborted) return;
+            setInputsByLevel((prev) => ({
+              ...prev,
+              [targetLevelId]: { ...prev[targetLevelId], ...planStep.previewFollowupInputs },
+            }));
+            await pauseAwareSleep(secondHalf, signal, runtime);
+            return;
+          }
+
+          await pauseAwareSleep(planStep.durationMs, signal, runtime);
         }
       },
     }));
@@ -1366,10 +1440,15 @@ function LogicWorkbenchInner({
           node.type === 'INPUT' ? inputs[node.id] ?? 0 : liveSimValues[node.id] ?? 'X';
         const isFixed =
           !isSandbox && (node.type === 'INPUT' || node.type === 'OUTPUT' || node.id === 'program');
+        const dimensions = estimateNodeSize(node.type, ports);
+        const measured = measuredByNode[node.id];
         return {
           id: node.id,
           type: 'circuit',
           position: node.position,
+          initialWidth: dimensions.width,
+          initialHeight: dimensions.height,
+          ...(measured ? { measured } : {}),
           selected: selection.nodes.includes(node.id),
           draggable: !isProgram,
           data: {
@@ -1402,6 +1481,7 @@ function LogicWorkbenchInner({
       inputs,
       isSandbox,
       selection.nodes,
+      measuredByNode,
       isProgram,
       unconnectedByNode,
       pendingPort,
@@ -1468,6 +1548,29 @@ function LogicWorkbenchInner({
       });
       if (moved) {
         setCircuits((prev) => ({ ...prev, [levelId]: { ...prev[levelId], nodes: updated } }));
+      }
+      const dimChanges = changes.filter(
+        (c): c is Extract<NodeChange<FlowNode>, { type: 'dimensions' }> =>
+          c.type === 'dimensions' && Boolean(c.dimensions)
+      );
+      if (dimChanges.length > 0) {
+        setMeasuredByNode((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const dc of dimChanges) {
+            if (!dc.dimensions) continue;
+            const w = dc.dimensions.width;
+            const h = dc.dimensions.height;
+            if (w > 0 && h > 0) {
+              const cur = prev[dc.id];
+              if (!cur || cur.width !== w || cur.height !== h) {
+                next[dc.id] = { width: w, height: h };
+                changed = true;
+              }
+            }
+          }
+          return changed ? next : prev;
+        });
       }
       const selChanges = changes.filter((c) => c.type === 'select');
       if (selChanges.length > 0) {
@@ -1722,7 +1825,7 @@ function LogicWorkbenchInner({
     />
   );
 
-  // CENTER SLOT: Standardized LessonActionHeader + Spec Strip + Canvas / L14 + Live Sim Bottom
+  // CENTER SLOT: Compact LessonActionHeader + Zero-Scroll Cockpit Body (Canvas/L14 + Always-Visible Bottom Dock)
   const centerSlot = (
     <>
       <LessonActionHeader
@@ -1752,20 +1855,20 @@ function LogicWorkbenchInner({
             <>
               <button
                 type="button"
-                className="cw-btn"
+                className="cw-btn cw-btn-sm"
                 data-testid="sandbox-load-example-btn"
                 onClick={handleLoadSandboxExample}
               >
-                <Sparkles size={14} aria-hidden="true" />
+                <Sparkles size={13} aria-hidden="true" />
                 <span>载入示例</span>
               </button>
               <button
                 type="button"
-                className="cw-btn cw-btn-computing"
+                className="cw-btn cw-btn-sm cw-btn-computing"
                 data-testid="sandbox-validate-btn"
                 onClick={() => void handleJudge()}
               >
-                <CheckCircle2 size={14} aria-hidden="true" />
+                <CheckCircle2 size={13} aria-hidden="true" />
                 <span>校验电路</span>
               </button>
             </>
@@ -1773,21 +1876,15 @@ function LogicWorkbenchInner({
         }
       />
 
-      {/* Compact Engineering Goal & Boolean/Architecture Formula Strip */}
-      <div className="lw-spec-strip">
-        <p className="lw-spec-goal">{level.goal}</p>
-        <span className="lw-formula">{level.formula}</span>
-      </div>
-
       {/* Explicit Worker Error Banner with Retry (never silent hang!) */}
       {effectiveWorkerStatus === 'error' ? (
         <div className="lw-banner" data-kind="error" role="alert" data-testid="worker-error-banner">
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <CircleAlert size={15} aria-hidden="true" />
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+            <CircleAlert size={14} aria-hidden="true" />
             <strong>仿真线程故障：</strong> {effectiveWorkerError || '未知 Worker 异常'}
           </span>
-          <button type="button" className="cw-btn cw-btn-sm" onClick={handleRetryWorker}>
-            <RefreshCw size={13} aria-hidden="true" /> 重试 Worker
+          <button type="button" className="cw-btn cw-btn-xs" onClick={handleRetryWorker}>
+            <RefreshCw size={12} aria-hidden="true" /> 重试 Worker
           </button>
         </div>
       ) : null}
@@ -1795,733 +1892,915 @@ function LogicWorkbenchInner({
       {/* Secondary Edit / Layout / ROM Notice */}
       {notice ? (
         <div className="lw-banner" data-kind={notice.kind} role="status" data-testid="logic-notice">
-          <span>{notice.text}</span>
+          <span className="lw-banner-text">{notice.text}</span>
           <button type="button" className="lw-icon-btn" onClick={() => setNotice(null)}>
             关闭
           </button>
         </div>
       ) : null}
 
-      {/* L14 Editor OR React Flow Gate Canvas */}
-      {isProgram && l14ViewMode === 'editor' ? (
-        <ProgrammingEditorPanel
-          source={l14Source}
-          onChangeSource={handleL14SourceChange}
-          onAssembleAndLoad={handleAssembleL14}
-          assembleError={l14AsmError}
-          romWords={romNode?.words ?? []}
-          simulation={simulation}
-          breakpoints={breakpoints}
-          onToggleBreakpoint={(addr) =>
-            setBreakpoints((prev) =>
-              prev.includes(addr) ? prev.filter((a) => a !== addr) : [...prev, addr]
-            )
-          }
-          playing={playing}
-          onTogglePlay={() => {
-            if (playing) setPlaying(false);
-            else {
-              simulation.programRun(breakpoints, 45);
-              setPlaying(true);
+      {/* Zero-Scroll Cockpit Body: L14 Side-by-Side OR Canvas Well + Always-Visible Dock */}
+      <div className="cw-cockpit-body">
+        {isProgram && l14ViewMode === 'editor' ? (
+          <ProgrammingEditorPanel
+            source={l14Source}
+            onChangeSource={handleL14SourceChange}
+            onAssembleAndLoad={handleAssembleL14}
+            assembleError={l14AsmError}
+            romWords={romNode?.words ?? []}
+            simulation={simulation}
+            breakpoints={breakpoints}
+            onToggleBreakpoint={(addr) =>
+              setBreakpoints((prev) =>
+                prev.includes(addr) ? prev.filter((a) => a !== addr) : [...prev, addr]
+              )
             }
-          }}
-          onStepCycle={() => simulation.programStep(false)}
-          onStepInstruction={() => simulation.programStep(true)}
-          onResetRun={() => {
-            setPlaying(false);
-            simulation.reset();
-          }}
-          onSelectCase={(caseId) => {
-            setPlaying(false);
-            simulation.programCase(caseId);
-          }}
-          judgeResult={judgeResult}
-          onNavigateRisc={() => onNavigateStage('risc', 'R01')}
-          streamingLine={l14StreamingLine}
-        />
-      ) : (
-        <>
-          {/* Canvas Toolbar */}
-          <div className="lw-toolbar">
-            <div className="lw-tool-group">
-              {!isProgram ? (
-                <>
-                  <button
-                    type="button"
-                    className="lw-icon-btn"
-                    disabled={!levelHistory.past.length}
-                    onClick={handleUndo}
-                    title="撤销"
-                  >
-                    <Undo2 size={13} aria-hidden="true" /> 撤销
-                  </button>
-                  <button
-                    type="button"
-                    className="lw-icon-btn"
-                    disabled={!levelHistory.future.length}
-                    onClick={handleRedo}
-                    title="重做"
-                  >
-                    <Redo2 size={13} aria-hidden="true" /> 重做
-                  </button>
-                  <button
-                    type="button"
-                    className="lw-icon-btn"
-                    disabled={!selection.nodes.length && !selection.wires.length}
-                    onClick={handleDeleteSelected}
-                    title="删除选中节点或导线"
-                  >
-                    <Trash2 size={13} aria-hidden="true" /> 删除
-                  </button>
-                  <button
-                    type="button"
-                    className="lw-icon-btn"
-                    disabled={selection.nodes.length === 0}
-                    onClick={() => {
-                      setPackageName('');
-                      setPackageModalOpen(true);
-                    }}
-                    title="将选中的逻辑门封装为可复用组件"
-                  >
-                    <Package size={13} aria-hidden="true" /> 封装
-                  </button>
-                  <button
-                    type="button"
-                    className="lw-icon-btn"
-                    disabled={selectedNode?.type !== 'COMPONENT'}
-                    onClick={handleExpandSelected}
-                    title="展开选中组件"
-                  >
-                    <UnfoldHorizontal size={13} aria-hidden="true" /> 展开
-                  </button>
-                </>
-              ) : null}
-              {romNode && !isProgram ? (
-                <button
-                  type="button"
-                  className="lw-icon-btn"
-                  onClick={() => {
-                    setRomDraftText(formatProgramHex(romNode.words ?? []));
-                    setRomModalError('');
-                    setRomModalOpen(true);
-                  }}
-                >
-                  <FileCode2 size={13} aria-hidden="true" /> 编辑 ROM
-                </button>
-              ) : null}
-            </div>
-
-            <div className="lw-tool-group">
-              <button
-                type="button"
-                className="lw-icon-btn"
-                onClick={() => void handleAutoLayout()}
-                title="ELK 自动分层整理电路布局"
-              >
-                <LayoutGrid size={13} aria-hidden="true" /> 自动布局
-              </button>
-              <button
-                type="button"
-                className="lw-icon-btn"
-                onClick={() => void flow.zoomIn({ duration: 150 })}
-                aria-label="放大画布"
-              >
-                <ZoomIn size={13} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="lw-icon-btn"
-                onClick={() => void flow.zoomOut({ duration: 150 })}
-                aria-label="缩小画布"
-              >
-                <ZoomOut size={13} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="lw-icon-btn"
-                onClick={() => void flow.fitView({ padding: 0.22, duration: 200 })}
-                title="适应画布"
-              >
-                <Maximize2 size={13} aria-hidden="true" /> 全览
-              </button>
-              <button
-                type="button"
-                className="lw-icon-btn"
-                onClick={handleFocusSelection}
-                title="聚焦选中区域"
-              >
-                <Crosshair size={13} aria-hidden="true" /> 聚焦
-              </button>
-            </div>
-          </div>
-
-          {/* Selected Node Alias / CONST Inspector */}
-          {selectedNode && !isProgram ? (
-            <div className="lw-inspector-strip">
-              <span className="cw-mono">
-                选中：<strong>{selectedNode.label}</strong> ({selectedNode.type})
-              </span>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                实例别名:
-                <input
-                  type="text"
-                  className="lw-inline-input"
-                  style={{ width: 120 }}
-                  placeholder="如 FA[0]、CELL[0]"
-                  value={selectedNode.alias ?? ''}
-                  onChange={(e) => {
-                    try {
-                      commitCircuit(
-                        setNodeAlias(circuit, selectedNode.id, e.target.value, fullLibrary),
-                        circuit,
-                        false
-                      );
-                    } catch {
-                      // ignore transient
-                    }
-                  }}
-                />
-              </label>
-              {selectedNode.type === 'CONST' ? (
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  常量值 (0..{2 ** (selectedNode.bits ?? 1) - 1}):
-                  <input
-                    type="number"
-                    min={0}
-                    max={2 ** (selectedNode.bits ?? 1) - 1}
-                    className="lw-inline-input"
-                    style={{ width: 72 }}
-                    value={selectedNode.value ?? 0}
-                    onChange={(e) => {
-                      const v = Math.max(
-                        0,
-                        Math.min(
-                          2 ** (selectedNode.bits ?? 1) - 1,
-                          Math.trunc(Number(e.target.value) || 0)
-                        )
-                      );
-                      try {
-                        commitCircuit(setNodeConstValue(circuit, selectedNode.id, v, fullLibrary));
-                      } catch {
-                        // ignore
-                      }
-                    }}
-                  />
-                </label>
-              ) : null}
-            </div>
-          ) : null}
-
-          {/* React Flow Canvas Well */}
-          <div className="lw-stage-wrap" data-testid="logic-canvas">
-            <ReactFlow
-              nodes={flowNodes}
-              edges={flowEdges}
-              nodeTypes={NODE_TYPES}
-              edgeTypes={EDGE_TYPES}
-              onNodesChange={handleNodesChange}
-              onEdgesChange={handleEdgesChange}
-              onConnect={handleConnectAttempt}
-              onNodeDragStart={() => {
-                if (autoSolve.status === 'running') {
-                  handleStopAutoSolve();
-                }
-                dragSnapshotRef.current = structuredClone(circuit);
-              }}
-              onNodeDragStop={() => {
-                if (dragSnapshotRef.current) {
-                  const prev = dragSnapshotRef.current;
-                  dragSnapshotRef.current = null;
-                  commitCircuit({ ...circuit, revision: circuit.revision + 1 }, prev, false);
-                }
-              }}
-              onPaneClick={() => {
-                setPendingPort(null);
-                setFocusedNodeId(null);
-              }}
-              fitView
-              minZoom={0.25}
-              maxZoom={2.2}
-              deleteKeyCode={null}
-            >
-              <Background
-                variant={BackgroundVariant.Dots}
-                gap={20}
-                size={1.25}
-                color="var(--grid-dot)"
-              />
-            </ReactFlow>
-          </div>
-
-          {/* Bottom Live Simulation / Truth Table / Waveform Bar */}
-          <div className="lw-bottom-panel">
-            <div className="lw-sim-controls">
-              <div className="lw-tool-group">
-                {isTemporal ? (
-                  <>
+            playing={playing}
+            onTogglePlay={() => {
+              if (playing) setPlaying(false);
+              else {
+                simulation.programRun(breakpoints, 45);
+                setPlaying(true);
+              }
+            }}
+            onStepCycle={() => simulation.programStep(false)}
+            onStepInstruction={() => simulation.programStep(true)}
+            onResetRun={() => {
+              setPlaying(false);
+              simulation.reset();
+            }}
+            onSelectCase={(caseId) => {
+              setPlaying(false);
+              simulation.programCase(caseId);
+            }}
+            judgeResult={judgeResult}
+            onNavigateRisc={() => onNavigateStage('risc', 'R01')}
+            streamingLine={l14StreamingLine}
+            formula={level.formula}
+          />
+        ) : (
+          <>
+            <div className="lw-canvas-shell">
+              {/* Compact Single-Row Canvas Toolbar with Inline Formula Pill */}
+              <div className="lw-toolbar">
+                <div className="lw-tool-group lw-tool-group-nowrap">
+                  {!isProgram ? (
+                    <>
+                      <button
+                        type="button"
+                        className="lw-icon-btn"
+                        disabled={!levelHistory.past.length}
+                        onClick={handleUndo}
+                        title="撤销"
+                      >
+                        <Undo2 size={12} aria-hidden="true" /> 撤销
+                      </button>
+                      <button
+                        type="button"
+                        className="lw-icon-btn"
+                        disabled={!levelHistory.future.length}
+                        onClick={handleRedo}
+                        title="重做"
+                      >
+                        <Redo2 size={12} aria-hidden="true" /> 重做
+                      </button>
+                      <button
+                        type="button"
+                        className="lw-icon-btn"
+                        disabled={!selection.nodes.length && !selection.wires.length}
+                        onClick={handleDeleteSelected}
+                        title="删除选中节点或导线"
+                      >
+                        <Trash2 size={12} aria-hidden="true" /> 删除
+                      </button>
+                      <button
+                        type="button"
+                        className="lw-icon-btn"
+                        disabled={selection.nodes.length === 0}
+                        onClick={() => {
+                          setPackageName('');
+                          setPackageModalOpen(true);
+                        }}
+                        title="将选中的逻辑门封装为可复用组件"
+                      >
+                        <Package size={12} aria-hidden="true" /> 封装
+                      </button>
+                      <button
+                        type="button"
+                        className="lw-icon-btn"
+                        disabled={selectedNode?.type !== 'COMPONENT'}
+                        onClick={handleExpandSelected}
+                        title="展开选中组件"
+                      >
+                        <UnfoldHorizontal size={12} aria-hidden="true" /> 展开
+                      </button>
+                    </>
+                  ) : null}
+                  {romNode && !isProgram ? (
                     <button
                       type="button"
-                      className="cw-btn cw-btn-computing cw-btn-sm"
-                      onClick={() => simulation.tick()}
-                      data-testid="clock-step-btn"
-                    >
-                      <StepForward size={14} aria-hidden="true" /> 时钟单步 (↑)
-                    </button>
-                    <button
-                      type="button"
-                      className="cw-btn cw-btn-sm"
-                      onClick={() => setPlaying((p) => !p)}
-                    >
-                      {playing ? (
-                        <Pause size={14} aria-hidden="true" />
-                      ) : (
-                        <Play size={14} aria-hidden="true" />
-                      )}
-                      {playing ? '暂停' : '自动运行'}
-                    </button>
-                    <button
-                      type="button"
-                      className="cw-btn cw-btn-sm"
+                      className="lw-icon-btn"
                       onClick={() => {
-                        setPlaying(false);
-                        simulation.reset();
+                        setRomDraftText(formatProgramHex(romNode.words ?? []));
+                        setRomModalError('');
+                        setRomModalOpen(true);
                       }}
                     >
-                      <RotateCcw size={14} aria-hidden="true" /> 清零状态
+                      <FileCode2 size={12} aria-hidden="true" /> ROM
                     </button>
-                    <span className="cw-badge cw-mono" data-testid="clock-cycle-badge">
-                      Cycle {simulation.state?.cycle ?? 0}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <button type="button" className="cw-btn cw-btn-sm" onClick={stepForward}>
-                      <StepForward size={14} aria-hidden="true" /> 下一组输入
-                    </button>
-                    <button
-                      type="button"
-                      className="cw-btn cw-btn-sm"
-                      onClick={() => setPlaying((p) => !p)}
-                    >
-                      {playing ? (
-                        <Pause size={14} aria-hidden="true" />
-                      ) : (
-                        <Play size={14} aria-hidden="true" />
-                      )}
-                      {playing ? '停止轮播' : '自动遍历'}
-                    </button>
-                  </>
-                )}
+                  ) : null}
+                </div>
+
+                <span
+                  className="lw-formula lw-toolbar-formula"
+                  title={`${level.goal}\n公式：${level.formula}`}
+                >
+                  {level.formula}
+                </span>
+
+                <div className="lw-tool-group lw-tool-group-nowrap">
+                  <button
+                    type="button"
+                    className="lw-icon-btn"
+                    onClick={() => void handleAutoLayout()}
+                    title="ELK 自动分层整理电路布局"
+                  >
+                    <LayoutGrid size={12} aria-hidden="true" /> 自动布局
+                  </button>
+                  <button
+                    type="button"
+                    className="lw-icon-btn lw-icon-btn-square"
+                    onClick={() => void flow.zoomIn({ duration: 150 })}
+                    aria-label="放大画布"
+                    title="放大画布"
+                  >
+                    <ZoomIn size={12} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="lw-icon-btn lw-icon-btn-square"
+                    onClick={() => void flow.zoomOut({ duration: 150 })}
+                    aria-label="缩小画布"
+                    title="缩小画布"
+                  >
+                    <ZoomOut size={12} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="lw-icon-btn"
+                    onClick={() => void flow.fitView({ padding: 0.22, duration: 200 })}
+                    title="适应画布"
+                  >
+                    <Maximize2 size={12} aria-hidden="true" /> 全览
+                  </button>
+                  <button
+                    type="button"
+                    className="lw-icon-btn"
+                    onClick={handleFocusSelection}
+                    title="聚焦选中区域"
+                  >
+                    <Crosshair size={12} aria-hidden="true" /> 聚焦
+                  </button>
+                </div>
               </div>
 
-              {/* Live CPU telemetry summary on L11 / L13 / L14 */}
-              {(levelId === 'L11' || levelId === 'L13' || levelId === 'L14') &&
-              typeof liveSimValues.IR === 'number' ? (
-                <span className="cw-badge cw-badge-computing cw-mono">
-                  <Cpu size={12} aria-hidden="true" /> PC={liveSimValues.PC} · IR=
-                  {liveSimValues.IR.toString(16).toUpperCase().padStart(4, '0')} (
-                  {instructionLabel(liveSimValues.IR)})
-                </span>
+              {/* Selected Node Alias / CONST Inspector */}
+              {selectedNode && !isProgram ? (
+                <div className="lw-inspector-strip">
+                  <span className="cw-mono">
+                    选中：<strong>{selectedNode.label}</strong> ({selectedNode.type})
+                  </span>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    实例别名:
+                    <input
+                      type="text"
+                      className="lw-inline-input"
+                      style={{ width: 112 }}
+                      placeholder="如 FA[0]、CELL[0]"
+                      value={selectedNode.alias ?? ''}
+                      onChange={(e) => {
+                        try {
+                          commitCircuit(
+                            setNodeAlias(circuit, selectedNode.id, e.target.value, fullLibrary),
+                            circuit,
+                            false
+                          );
+                        } catch {
+                          // ignore transient
+                        }
+                      }}
+                    />
+                  </label>
+                  {selectedNode.type === 'CONST' ? (
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      常量值 (0..{2 ** (selectedNode.bits ?? 1) - 1}):
+                      <input
+                        type="number"
+                        min={0}
+                        max={2 ** (selectedNode.bits ?? 1) - 1}
+                        className="lw-inline-input"
+                        style={{ width: 68 }}
+                        value={selectedNode.value ?? 0}
+                        onChange={(e) => {
+                          const v = Math.max(
+                            0,
+                            Math.min(
+                              2 ** (selectedNode.bits ?? 1) - 1,
+                              Math.trunc(Number(e.target.value) || 0)
+                            )
+                          );
+                          try {
+                            commitCircuit(setNodeConstValue(circuit, selectedNode.id, v, fullLibrary));
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                      />
+                    </label>
+                  ) : null}
+                </div>
               ) : null}
 
-              <div className="lw-tabs" style={{ width: 190 }}>
-                <button
-                  type="button"
-                  className="lw-tab"
-                  data-active={bottomTab === 'cases'}
-                  onClick={() => setBottomTab('cases')}
+              {/* React Flow Canvas Well */}
+              <div className="lw-stage-wrap" data-testid="logic-canvas">
+                <ReactFlow
+                  nodes={flowNodes}
+                  edges={flowEdges}
+                  nodeTypes={NODE_TYPES}
+                  edgeTypes={EDGE_TYPES}
+                  onNodesChange={handleNodesChange}
+                  onEdgesChange={handleEdgesChange}
+                  onConnect={handleConnectAttempt}
+                  onNodeDragStart={() => {
+                    if (autoSolve.status === 'running') {
+                      handleStopAutoSolve();
+                    }
+                    dragSnapshotRef.current = structuredClone(circuit);
+                  }}
+                  onNodeDragStop={() => {
+                    if (dragSnapshotRef.current) {
+                      const prev = dragSnapshotRef.current;
+                      dragSnapshotRef.current = null;
+                      commitCircuit({ ...circuit, revision: circuit.revision + 1 }, prev, false);
+                    }
+                  }}
+                  onPaneClick={() => {
+                    setPendingPort(null);
+                    setFocusedNodeId(null);
+                  }}
+                  fitView
+                  minZoom={0.25}
+                  maxZoom={2.2}
+                  deleteKeyCode={null}
                 >
-                  {isTemporal ? '测试序列' : '真值表'}
-                </button>
-                <button
-                  type="button"
-                  className="lw-tab"
-                  data-active={bottomTab === 'waveform'}
-                  onClick={() => setBottomTab('waveform')}
-                >
-                  时序波形
-                </button>
+                  <Background
+                    variant={BackgroundVariant.Dots}
+                    gap={20}
+                    size={1.25}
+                    color="var(--grid-dot)"
+                  />
+                </ReactFlow>
               </div>
             </div>
 
-            {bottomTab === 'waveform' ? (
-              <TimingWaveform
-                frames={simulation.trace ?? []}
-                inputs={level.inputPorts}
-                outputs={level.outputPorts}
-              />
-            ) : isSandbox ? (
-              <p className="cw-card-desc" style={{ fontSize: 'var(--text-xs)' }}>
-                自由沙盒模式：可直接点击画布上的输入开关/数字框观察实时信号，或切换到「时序波形」观察
-                DFF / RAM 随周期变化。
-              </p>
-            ) : level.mode === 'combinational' ? (
-              <div className="lw-table-wrap">
-                <table className="lw-table">
-                  <thead>
-                    <tr>
-                      {level.inputPorts.map((p) => (
-                        <th key={`in-${p.id}`}>{p.id}</th>
-                      ))}
-                      {level.outputPorts.map((p) => (
-                        <th key={`exp-${p.id}`}>期望 {p.id}</th>
-                      ))}
-                      {judgeResult?.revision === circuit.revision ? <th>判题结果</th> : null}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {samples
-                      .slice(safePage * pageSize, safePage * pageSize + pageSize)
-                      .map((rowInputs, idx) => {
-                        const globalIdx = safePage * pageSize + idx;
-                        const exp = level.expectedOutputs(rowInputs);
-                        const judgeRow =
-                          judgeResult?.revision === circuit.revision
-                            ? judgeResult.rows[globalIdx]
-                            : undefined;
-                        const isSelected = level.inputPorts.every(
-                          (p) => (rowInputs[p.id] ?? 0) === (inputs[p.id] ?? 0)
-                        );
-                        return (
-                          <tr
-                            key={globalIdx}
-                            data-selected={isSelected}
-                            data-passed={judgeRow ? judgeRow.passed : undefined}
-                            style={{ cursor: 'pointer' }}
-                            onClick={() =>
-                              setInputsByLevel((prev) => ({
-                                ...prev,
-                                [levelId]: { ...rowInputs },
-                              }))
-                            }
-                          >
+            {/* Always-Visible Bottom Truth Table / Timing Waveform Dock (collapsible / expandable) */}
+            <div
+              className="lw-bottom-panel"
+              data-dock-size={dockSize}
+              data-testid="logic-bottom-dock"
+            >
+              <div className="lw-sim-controls">
+                <div className="lw-tool-group lw-tool-group-nowrap">
+                  {isTemporal ? (
+                    <>
+                      <button
+                        type="button"
+                        className="cw-btn cw-btn-computing cw-btn-xs"
+                        onClick={() => simulation.tick()}
+                        data-testid="clock-step-btn"
+                      >
+                        <StepForward size={12} aria-hidden="true" /> 时钟单步 (↑)
+                      </button>
+                      <button
+                        type="button"
+                        className="cw-btn cw-btn-xs"
+                        onClick={() => setPlaying((p) => !p)}
+                      >
+                        {playing ? (
+                          <Pause size={12} aria-hidden="true" />
+                        ) : (
+                          <Play size={12} aria-hidden="true" />
+                        )}
+                        {playing ? '暂停' : '自动运行'}
+                      </button>
+                      <button
+                        type="button"
+                        className="cw-btn cw-btn-xs"
+                        onClick={() => {
+                          setPlaying(false);
+                          simulation.reset();
+                        }}
+                      >
+                        <RotateCcw size={12} aria-hidden="true" /> 清零
+                      </button>
+                      <span className="cw-badge cw-badge-compact cw-mono" data-testid="clock-cycle-badge">
+                        Cycle {simulation.state?.cycle ?? 0}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" className="cw-btn cw-btn-xs" onClick={stepForward}>
+                        <StepForward size={12} aria-hidden="true" /> 下一组输入
+                      </button>
+                      <button
+                        type="button"
+                        className="cw-btn cw-btn-xs"
+                        onClick={() => setPlaying((p) => !p)}
+                      >
+                        {playing ? (
+                          <Pause size={12} aria-hidden="true" />
+                        ) : (
+                          <Play size={12} aria-hidden="true" />
+                        )}
+                        {playing ? '停止轮播' : '自动遍历'}
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {/* Live CPU telemetry summary on L11 / L13 / L14 */}
+                {(levelId === 'L11' || levelId === 'L13' || levelId === 'L14') &&
+                typeof liveSimValues.IR === 'number' ? (
+                  <span className="cw-badge cw-badge-compact cw-badge-computing cw-mono lw-cpu-telemetry-pill">
+                    <Cpu size={11} aria-hidden="true" /> PC={liveSimValues.PC} · IR=
+                    {liveSimValues.IR.toString(16).toUpperCase().padStart(4, '0')} (
+                    {instructionLabel(liveSimValues.IR)})
+                  </span>
+                ) : null}
+
+                <div className="lw-tool-group lw-tool-group-nowrap">
+                  <div className="lw-tabs lw-tabs-compact">
+                    <button
+                      type="button"
+                      className="lw-tab"
+                      data-active={bottomTab === 'cases'}
+                      onClick={() => {
+                        setBottomTab('cases');
+                        if (dockSize === 'collapsed') setDockSize('normal');
+                      }}
+                    >
+                      {isTemporal ? '测试序列' : '真值表'}
+                    </button>
+                    <button
+                      type="button"
+                      className="lw-tab"
+                      data-active={bottomTab === 'waveform'}
+                      onClick={() => {
+                        setBottomTab('waveform');
+                        if (dockSize === 'collapsed') setDockSize('normal');
+                      }}
+                    >
+                      时序波形
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    className="lw-icon-btn lw-icon-btn-square"
+                    data-testid="dock-toggle-expand"
+                    aria-label={dockSize === 'expanded' ? '还原观察坞高度' : '放大观察坞高度'}
+                    title={dockSize === 'expanded' ? '还原标准高度' : '放大观察坞'}
+                    onClick={() => {
+                      setDockSize((prev) => (prev === 'expanded' ? 'normal' : 'expanded'));
+                      scheduleFitView(120, 0.22, 180);
+                    }}
+                  >
+                    {dockSize === 'expanded' ? (
+                      <Minimize2 size={12} aria-hidden="true" />
+                    ) : (
+                      <Maximize2 size={12} aria-hidden="true" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="lw-icon-btn lw-icon-btn-square"
+                    data-testid="dock-toggle-collapse"
+                    aria-label={dockSize === 'collapsed' ? '展开观察坞' : '折叠观察坞'}
+                    title={dockSize === 'collapsed' ? '展开真值表/波形坞' : '收起观察坞'}
+                    onClick={() => {
+                      setDockSize((prev) => (prev === 'collapsed' ? 'normal' : 'collapsed'));
+                      scheduleFitView(120, 0.22, 180);
+                    }}
+                  >
+                    {dockSize === 'collapsed' ? (
+                      <ChevronUp size={12} aria-hidden="true" />
+                    ) : (
+                      <ChevronDown size={12} aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {dockSize !== 'collapsed' ? (
+                <div className="lw-bottom-body">
+                  {bottomTab === 'waveform' ? (
+                    <TimingWaveform
+                      frames={simulation.trace ?? []}
+                      inputs={level.inputPorts}
+                      outputs={level.outputPorts}
+                    />
+                  ) : isSandbox ? (
+                    <p className="cw-card-desc" style={{ fontSize: 'var(--text-xs)', margin: 0 }}>
+                      自由沙盒模式：可直接点击画布上的输入开关/数字框观察实时信号，或切换到「时序波形」观察
+                      DFF / RAM 随周期变化。
+                    </p>
+                  ) : level.mode === 'combinational' ? (
+                    <div className="lw-table-wrap">
+                      <table className="lw-table lw-table-compact">
+                        <thead>
+                          <tr>
                             {level.inputPorts.map((p) => (
-                              <td key={`in-${p.id}`}>{rowInputs[p.id]}</td>
+                              <th key={`in-${p.id}`}>{p.id}</th>
                             ))}
                             {level.outputPorts.map((p) => (
-                              <td key={`exp-${p.id}`}>{exp[p.id]}</td>
+                              <th key={`exp-${p.id}`}>期望 {p.id}</th>
                             ))}
-                            {judgeResult?.revision === circuit.revision ? (
-                              <td>
-                                {judgeRow?.passed
-                                  ? '通过'
-                                  : judgeRow
-                                    ? `不符 (${judgeRow.mismatches
-                                        .map((m) => `${m}=${judgeRow.actualOutputs[m]}`)
-                                        .join(', ')})`
-                                    : '—'}
-                              </td>
-                            ) : null}
+                            {judgeResult?.revision === circuit.revision ? <th>判题结果</th> : null}
                           </tr>
-                        );
-                      })}
-                  </tbody>
-                </table>
-                {totalPages > 1 ? (
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '6px 8px',
-                      borderTop: '1px solid var(--border-subtle)',
-                      fontSize: 'var(--text-xs)',
-                    }}
-                  >
-                    <span className="cw-mono">
-                      共 {samples.length} 组 · 第 {safePage + 1} / {totalPages} 页
-                    </span>
-                    <div className="lw-tool-group">
-                      <button
-                        type="button"
-                        className="lw-icon-btn"
-                        disabled={safePage === 0}
-                        onClick={() => setPage((p) => Math.max(0, p - 1))}
-                      >
-                        上一页
-                      </button>
-                      <button
-                        type="button"
-                        className="lw-icon-btn"
-                        disabled={safePage >= totalPages - 1}
-                        onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-                      >
-                        下一页
-                      </button>
+                        </thead>
+                        <tbody>
+                          {samples
+                            .slice(safePage * pageSize, safePage * pageSize + pageSize)
+                            .map((rowInputs, idx) => {
+                              const globalIdx = safePage * pageSize + idx;
+                              const exp = level.expectedOutputs(rowInputs);
+                              const judgeRow =
+                                judgeResult?.revision === circuit.revision
+                                  ? judgeResult.rows[globalIdx]
+                                  : undefined;
+                              const isSelected = level.inputPorts.every(
+                                (p) => (rowInputs[p.id] ?? 0) === (inputs[p.id] ?? 0)
+                              );
+                              return (
+                                <tr
+                                  key={globalIdx}
+                                  data-selected={isSelected}
+                                  data-passed={judgeRow ? judgeRow.passed : undefined}
+                                  style={{ cursor: 'pointer' }}
+                                  onClick={() =>
+                                    setInputsByLevel((prev) => ({
+                                      ...prev,
+                                      [levelId]: { ...rowInputs },
+                                    }))
+                                  }
+                                >
+                                  {level.inputPorts.map((p) => (
+                                    <td key={`in-${p.id}`}>{rowInputs[p.id]}</td>
+                                  ))}
+                                  {level.outputPorts.map((p) => (
+                                    <td key={`exp-${p.id}`}>{exp[p.id]}</td>
+                                  ))}
+                                  {judgeResult?.revision === circuit.revision ? (
+                                    <td>
+                                      {judgeRow?.passed
+                                        ? '通过'
+                                        : judgeRow
+                                          ? `不符 (${judgeRow.mismatches
+                                              .map((m) => `${m}=${judgeRow.actualOutputs[m]}`)
+                                              .join(', ')})`
+                                          : '—'}
+                                    </td>
+                                  ) : null}
+                                </tr>
+                              );
+                            })}
+                        </tbody>
+                      </table>
+                      {totalPages > 1 ? (
+                        <div className="lw-table-pager">
+                          <span className="cw-mono">
+                            共 {samples.length} 组 · 第 {safePage + 1} / {totalPages} 页
+                          </span>
+                          <div className="lw-tool-group">
+                            <button
+                              type="button"
+                              className="lw-icon-btn"
+                              disabled={safePage === 0}
+                              onClick={() => setPage((p) => Math.max(0, p - 1))}
+                            >
+                              上一页
+                            </button>
+                            <button
+                              type="button"
+                              className="lw-icon-btn"
+                              disabled={safePage >= totalPages - 1}
+                              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+                            >
+                              下一页
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <div className="lw-table-wrap">
-                <table className="lw-table">
-                  <thead>
-                    <tr>
-                      <th>场景</th>
-                      <th>沿/步</th>
-                      {level.outputPorts.slice(0, 5).map((p) => (
-                        <th key={`sexp-${p.id}`}>期望 {p.id}</th>
-                      ))}
-                      <th>操作</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sequenceSteps
-                      .slice(safePage * pageSize, safePage * pageSize + pageSize)
-                      .map((s, idx) => {
-                        const globalIdx = safePage * pageSize + idx;
-                        const judgeRow =
-                          judgeResult?.revision === circuit.revision
-                            ? judgeResult.rows[globalIdx]
-                            : undefined;
-                        return (
-                          <tr key={globalIdx} data-passed={judgeRow ? judgeRow.passed : undefined}>
-                            <td>{s.scenarioLabel}</td>
-                            <td>
-                              {s.tick ? '↑' : '·'}#{s.stepIndex}
-                            </td>
+                  ) : (
+                    <div className="lw-table-wrap">
+                      <table className="lw-table lw-table-compact">
+                        <thead>
+                          <tr>
+                            <th>场景</th>
+                            <th>沿/步</th>
                             {level.outputPorts.slice(0, 5).map((p) => (
-                              <td key={`sexp-${p.id}`}>{s.expectedOutputs[p.id]}</td>
+                              <th key={`sexp-${p.id}`}>期望 {p.id}</th>
                             ))}
-                            <td>
-                              <button
-                                type="button"
-                                className="lw-icon-btn"
-                                onClick={() => {
-                                  setInputsByLevel((prev) => ({
-                                    ...prev,
-                                    [levelId]: { ...s.inputs },
-                                  }));
-                                  simulation.replay(s.scenarioId, s.stepIndex);
-                                }}
-                              >
-                                回放此步
-                              </button>
-                            </td>
+                            <th>操作</th>
                           </tr>
-                        );
-                      })}
-                  </tbody>
-                </table>
-                {totalPages > 1 ? (
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '6px 8px',
-                      borderTop: '1px solid var(--border-subtle)',
-                      fontSize: 'var(--text-xs)',
-                    }}
-                  >
-                    <span className="cw-mono">
-                      共 {sequenceSteps.length} 步 · 第 {safePage + 1} / {totalPages} 页
-                    </span>
-                    <div className="lw-tool-group">
-                      <button
-                        type="button"
-                        className="lw-icon-btn"
-                        disabled={safePage === 0}
-                        onClick={() => setPage((p) => Math.max(0, p - 1))}
-                      >
-                        上一页
-                      </button>
-                      <button
-                        type="button"
-                        className="lw-icon-btn"
-                        disabled={safePage >= totalPages - 1}
-                        onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-                      >
-                        下一页
-                      </button>
+                        </thead>
+                        <tbody>
+                          {sequenceSteps
+                            .slice(safePage * pageSize, safePage * pageSize + pageSize)
+                            .map((s, idx) => {
+                              const globalIdx = safePage * pageSize + idx;
+                              const judgeRow =
+                                judgeResult?.revision === circuit.revision
+                                  ? judgeResult.rows[globalIdx]
+                                  : undefined;
+                              return (
+                                <tr key={globalIdx} data-passed={judgeRow ? judgeRow.passed : undefined}>
+                                  <td>{s.scenarioLabel}</td>
+                                  <td>
+                                    {s.tick ? '↑' : '·'}#{s.stepIndex}
+                                  </td>
+                                  {level.outputPorts.slice(0, 5).map((p) => (
+                                    <td key={`sexp-${p.id}`}>{s.expectedOutputs[p.id]}</td>
+                                  ))}
+                                  <td>
+                                    <button
+                                      type="button"
+                                      className="lw-icon-btn"
+                                      onClick={() => {
+                                        setInputsByLevel((prev) => ({
+                                          ...prev,
+                                          [levelId]: { ...s.inputs },
+                                        }));
+                                        simulation.replay(s.scenarioId, s.stepIndex);
+                                      }}
+                                    >
+                                      回放此步
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                        </tbody>
+                      </table>
+                      {totalPages > 1 ? (
+                        <div className="lw-table-pager">
+                          <span className="cw-mono">
+                            共 {sequenceSteps.length} 步 · 第 {safePage + 1} / {totalPages} 页
+                          </span>
+                          <div className="lw-tool-group">
+                            <button
+                              type="button"
+                              className="lw-icon-btn"
+                              disabled={safePage === 0}
+                              onClick={() => setPage((p) => Math.max(0, p - 1))}
+                            >
+                              上一页
+                            </button>
+                            <button
+                              type="button"
+                              className="lw-icon-btn"
+                              disabled={safePage >= totalPages - 1}
+                              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+                            >
+                              下一页
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
-                  </div>
-                ) : null}
-              </div>
-            )}
-          </div>
-        </>
-      )}
+                  )}
+                </div>
+              ) : null}
+            </div>
+          </>
+        )}
+      </div>
     </>
   );
 
-  // RIGHT SLOT: Carry vs V Presets, Persistent Diagnostics, CourseContrastCard, Hints
+  // RIGHT SLOT: Pinned Live Diagnostics & Quick Inject Strip + Clean Tabbed Lower Pane (实时诊断 | 课程对照 | 思路提示)
   const rightSlot = (
     <>
-      {/* Quick Carry vs V Interactive Presets on L05 and L10 */}
-      {levelId === 'L05' || levelId === 'L10' ? (
-        <section className="lw-diag-card" aria-label="Carry 与溢出 V 快捷实验">
-          <div className="lw-section-title">
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-              <GitBranch size={13} aria-hidden="true" /> Carry vs V 经典边界一键注入
-            </span>
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-            {levelId === 'L05' ? (
-              <>
-                <button
-                  type="button"
-                  className="lw-icon-btn cw-mono"
-                  onClick={() => setInputsByLevel((p) => ({ ...p, L05: { A: 7, B: 15 } }))}
-                >
-                  7 − (−1) [C=0, V=1]
-                </button>
-                <button
-                  type="button"
-                  className="lw-icon-btn cw-mono"
-                  onClick={() => setInputsByLevel((p) => ({ ...p, L05: { A: 0, B: 1 } }))}
-                >
-                  0 − 1 [C=0, V=0]
-                </button>
-                <button
-                  type="button"
-                  className="lw-icon-btn cw-mono"
-                  onClick={() => setInputsByLevel((p) => ({ ...p, L05: { A: 8, B: 1 } }))}
-                >
-                  (−8) − 1 [C=1, V=1]
-                </button>
-                <button
-                  type="button"
-                  className="lw-icon-btn cw-mono"
-                  onClick={() => setInputsByLevel((p) => ({ ...p, L05: { A: 15, B: 15 } }))}
-                >
-                  (−1) − (−1) [C=1, V=0]
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="lw-icon-btn cw-mono"
-                  onClick={() => setInputsByLevel((p) => ({ ...p, L10: { A: 127, B: 1, Op: 0 } }))}
-                >
-                  127 + 1 [C=0, V=1]
-                </button>
-                <button
-                  type="button"
-                  className="lw-icon-btn cw-mono"
-                  onClick={() => setInputsByLevel((p) => ({ ...p, L10: { A: 255, B: 1, Op: 0 } }))}
-                >
-                  255 + 1 / −1+1 [C=1, V=0]
-                </button>
-                <button
-                  type="button"
-                  className="lw-icon-btn cw-mono"
-                  onClick={() =>
-                    setInputsByLevel((p) => ({ ...p, L10: { A: 128, B: 128, Op: 0 } }))
-                  }
-                >
-                  −128 + −128 [C=1, V=1]
-                </button>
-                <button
-                  type="button"
-                  className="lw-icon-btn cw-mono"
-                  onClick={() => setInputsByLevel((p) => ({ ...p, L10: { A: 0, B: 1, Op: 1 } }))}
-                >
-                  0 − 1 [C=1, V=0]
-                </button>
-              </>
-            )}
-          </div>
-        </section>
-      ) : null}
-
-      {/* P1 Persistent Diagnostics Panel */}
-      <DiagnosticsPanel
-        diagnostics={diagnostics}
-        onFocusNode={handleFocusNode}
-        onClearRejections={() => setRejectedByLevel((prev) => ({ ...prev, [levelId]: [] }))}
-      />
-
-      {/* P1 Course Contrast Card (L05, L06, L10, L11, L13, L14) */}
-      {level.courseContrast ? (
-        <CourseContrastCard
-          title={level.courseContrast.title}
-          courseRef={level.courseContrast.courseRef}
-          accent="computing"
-          leftTitle={level.courseContrast.leftTitle}
-          leftBody={
-            <ul
-              style={{
-                margin: 0,
-                paddingLeft: 16,
-                fontSize: 'var(--text-xs)',
-                color: 'var(--ink-secondary)',
-              }}
-            >
-              {level.courseContrast.leftPoints.map((pt, i) => (
-                <li key={i} style={{ marginBottom: 4 }}>
-                  {pt}
-                </li>
-              ))}
-            </ul>
-          }
-          rightTitle={level.courseContrast.rightTitle}
-          rightBody={
-            <ul
-              style={{
-                margin: 0,
-                paddingLeft: 16,
-                fontSize: 'var(--text-xs)',
-                color: 'var(--ink-secondary)',
-              }}
-            >
-              {level.courseContrast.rightPoints.map((pt, i) => (
-                <li key={i} style={{ marginBottom: 4 }}>
-                  {pt}
-                </li>
-              ))}
-            </ul>
-          }
-          takeaway={level.courseContrast.takeaway}
-        />
-      ) : null}
-
-      {/* Progressive Hints */}
-      <section className="lw-diag-card" aria-label="分级提示">
-        <div className="cw-card-header" style={{ alignItems: 'center' }}>
-          <h3
-            className="cw-card-title"
-            style={{ fontSize: 'var(--text-sm)', display: 'flex', alignItems: 'center', gap: 6 }}
-          >
-            <HelpCircle size={15} aria-hidden="true" /> 分级引导提示
-          </h3>
+      {/* Pinned Top Strip: Always-Visible Live Diagnostics Badges + Carry vs V 2×2 Quick Inject */}
+      <div className="lw-right-pinned">
+        <div className="lw-right-status-bar" aria-label="电路实时诊断摘要">
           <button
             type="button"
-            className="lw-icon-btn"
-            disabled={(hintsShown[levelId] ?? 0) >= level.hints.length}
-            onClick={() =>
-              setHintsShown((prev) => ({
-                ...prev,
-                [levelId]: Math.min(level.hints.length, (prev[levelId] ?? 0) + 1),
-              }))
-            }
+            className="lw-right-status-title"
+            onClick={() => setRightTab('diagnostics')}
+            title="点击查看实时诊断详情"
           >
-            展开提示 ({hintsShown[levelId] ?? 0}/{level.hints.length})
+            <Activity size={13} aria-hidden="true" />
+            <span>实时状态</span>
+          </button>
+          <div className="lw-right-status-badges">
+            <button
+              type="button"
+              className={`cw-badge cw-badge-compact lw-badge-btn ${
+                diagnostics.unconnectedInputs.length > 0 ? 'cw-badge-warning' : 'cw-badge-success'
+              }`}
+              data-testid="diag-unconnected-count"
+              onClick={() => setRightTab('diagnostics')}
+              title="点击定位未连接输入端口"
+            >
+              悬空 {diagnostics.unconnectedInputs.length}
+            </button>
+            <button
+              type="button"
+              className={`cw-badge cw-badge-compact lw-badge-btn ${
+                diagnostics.rejectedConnections.length > 0 ? 'cw-badge-warning' : ''
+              }`}
+              data-testid="diag-mismatch-count"
+              onClick={() => setRightTab('diagnostics')}
+              title="点击查看位宽不匹配拒绝日志"
+            >
+              位宽拒绝 {diagnostics.rejectedConnections.length}
+            </button>
+          </div>
+        </div>
+
+        {/* Quick Carry vs V Interactive Presets on L05 and L10 (Crisp 2×2 Grid) */}
+        {levelId === 'L05' || levelId === 'L10' ? (
+          <section className="lw-quick-inject-card" aria-label="Carry 与溢出 V 快捷实验">
+            <div className="lw-section-title">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <GitBranch size={12} aria-hidden="true" /> Carry vs V 经典边界注入
+              </span>
+            </div>
+            <div className="lw-preset-grid">
+              {levelId === 'L05' ? (
+                <>
+                  <button
+                    type="button"
+                    className="lw-preset-btn cw-mono"
+                    data-active={inputs.A === 7 && inputs.B === 15}
+                    onClick={() => setInputsByLevel((p) => ({ ...p, L05: { A: 7, B: 15 } }))}
+                  >
+                    <strong>7 − (−1)</strong>
+                    <span>C=0, V=1</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="lw-preset-btn cw-mono"
+                    data-active={inputs.A === 0 && inputs.B === 1}
+                    onClick={() => setInputsByLevel((p) => ({ ...p, L05: { A: 0, B: 1 } }))}
+                  >
+                    <strong>0 − 1</strong>
+                    <span>C=0, V=0</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="lw-preset-btn cw-mono"
+                    data-active={inputs.A === 8 && inputs.B === 1}
+                    onClick={() => setInputsByLevel((p) => ({ ...p, L05: { A: 8, B: 1 } }))}
+                  >
+                    <strong>(−8) − 1</strong>
+                    <span>C=1, V=1</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="lw-preset-btn cw-mono"
+                    data-active={inputs.A === 15 && inputs.B === 15}
+                    onClick={() => setInputsByLevel((p) => ({ ...p, L05: { A: 15, B: 15 } }))}
+                  >
+                    <strong>(−1) − (−1)</strong>
+                    <span>C=1, V=0</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="lw-preset-btn cw-mono"
+                    data-active={inputs.A === 127 && inputs.B === 1 && inputs.Op === 0}
+                    onClick={() => setInputsByLevel((p) => ({ ...p, L10: { A: 127, B: 1, Op: 0 } }))}
+                  >
+                    <strong>127 + 1</strong>
+                    <span>C=0, V=1</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="lw-preset-btn cw-mono"
+                    data-active={inputs.A === 255 && inputs.B === 1 && inputs.Op === 0}
+                    onClick={() => setInputsByLevel((p) => ({ ...p, L10: { A: 255, B: 1, Op: 0 } }))}
+                  >
+                    <strong>255+1 (−1+1)</strong>
+                    <span>C=1, V=0</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="lw-preset-btn cw-mono"
+                    data-active={inputs.A === 128 && inputs.B === 128 && inputs.Op === 0}
+                    onClick={() =>
+                      setInputsByLevel((p) => ({ ...p, L10: { A: 128, B: 128, Op: 0 } }))
+                    }
+                  >
+                    <strong>−128 + −128</strong>
+                    <span>C=1, V=1</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="lw-preset-btn cw-mono"
+                    data-active={inputs.A === 0 && inputs.B === 1 && inputs.Op === 1}
+                    onClick={() => setInputsByLevel((p) => ({ ...p, L10: { A: 0, B: 1, Op: 1 } }))}
+                  >
+                    <strong>0 − 1</strong>
+                    <span>C=1, V=0</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+        ) : null}
+      </div>
+
+      {/* Tabbed Lower Inspector Pane (flex: 1; min-height: 0; internal scroll only) */}
+      <div className="lw-right-tabs-shell">
+        <div className="lw-tabs lw-right-tablist" role="tablist" aria-label="右侧观察面板切换">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={rightTab === 'diagnostics'}
+            className="lw-tab"
+            data-active={rightTab === 'diagnostics'}
+            data-testid="right-tab-diagnostics"
+            onClick={() => setRightTab('diagnostics')}
+          >
+            实时诊断
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={rightTab === 'contrast'}
+            className="lw-tab"
+            data-active={rightTab === 'contrast'}
+            data-testid="right-tab-contrast"
+            onClick={() => setRightTab('contrast')}
+          >
+            课程对照
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={rightTab === 'hints'}
+            className="lw-tab"
+            data-active={rightTab === 'hints'}
+            data-testid="right-tab-hints"
+            onClick={() => setRightTab('hints')}
+          >
+            思路提示
           </button>
         </div>
-        {(hintsShown[levelId] ?? 0) === 0 ? (
-          <p className="cw-card-desc" style={{ fontSize: 'var(--text-xs)' }}>
-            独立思考遇到瓶颈时可逐条查看提示。
-          </p>
-        ) : (
-          <ol
-            style={{
-              margin: 0,
-              paddingLeft: 18,
-              fontSize: 'var(--text-xs)',
-              color: 'var(--ink-secondary)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-            }}
-          >
-            {level.hints.slice(0, hintsShown[levelId] ?? 0).map((hint, idx) => (
-              <li key={idx}>{hint}</li>
-            ))}
-          </ol>
-        )}
-      </section>
+
+        <div className="cw-pane-scroll lw-right-tab-body" role="tabpanel">
+          {rightTab === 'diagnostics' ? (
+            <DiagnosticsPanel
+              diagnostics={diagnostics}
+              onFocusNode={handleFocusNode}
+              onClearRejections={() => setRejectedByLevel((prev) => ({ ...prev, [levelId]: [] }))}
+              embedded
+            />
+          ) : rightTab === 'contrast' ? (
+            level.courseContrast ? (
+              <CourseContrastCard
+                title={level.courseContrast.title}
+                courseRef={level.courseContrast.courseRef}
+                accent="computing"
+                leftTitle={level.courseContrast.leftTitle}
+                leftBody={
+                  <ul
+                    style={{
+                      margin: 0,
+                      paddingLeft: 16,
+                      fontSize: 'var(--text-xs)',
+                      color: 'var(--ink-secondary)',
+                    }}
+                  >
+                    {level.courseContrast.leftPoints.map((pt, i) => (
+                      <li key={i} style={{ marginBottom: 4 }}>
+                        {pt}
+                      </li>
+                    ))}
+                  </ul>
+                }
+                rightTitle={level.courseContrast.rightTitle}
+                rightBody={
+                  <ul
+                    style={{
+                      margin: 0,
+                      paddingLeft: 16,
+                      fontSize: 'var(--text-xs)',
+                      color: 'var(--ink-secondary)',
+                    }}
+                  >
+                    {level.courseContrast.rightPoints.map((pt, i) => (
+                      <li key={i} style={{ marginBottom: 4 }}>
+                        {pt}
+                      </li>
+                    ))}
+                  </ul>
+                }
+                takeaway={level.courseContrast.takeaway}
+              />
+            ) : (
+              <section className="lw-diag-card" aria-label="课程规格与目标">
+                <div className="cw-card-header" style={{ alignItems: 'center' }}>
+                  <h3
+                    className="cw-card-title"
+                    style={{ fontSize: 'var(--text-sm)', display: 'flex', alignItems: 'center', gap: 6 }}
+                  >
+                    <BookOpen size={14} aria-hidden="true" /> {level.chapter}
+                  </h3>
+                  <span className="cw-badge cw-badge-compact cw-mono">{level.courseRef}</span>
+                </div>
+                <p className="cw-card-desc" style={{ fontSize: 'var(--text-xs)' }}>
+                  {level.goal}
+                </p>
+                <div className="lw-formula" style={{ width: '100%' }}>
+                  {level.formula}
+                </div>
+                <div className="lw-spec-ports">
+                  <div className="lw-section-title">固定端口规格</div>
+                  <div className="lw-port-chip-row">
+                    {level.inputPorts.map((p) => (
+                      <span key={`in-${p.id}`} className="cw-badge cw-badge-compact cw-mono">
+                        IN {p.id}:{p.bits}b
+                      </span>
+                    ))}
+                    {level.outputPorts.map((p) => (
+                      <span
+                        key={`out-${p.id}`}
+                        className="cw-badge cw-badge-compact cw-badge-computing cw-mono"
+                      >
+                        OUT {p.id}:{p.bits}b
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            )
+          ) : (
+            <section className="lw-diag-card" aria-label="分级提示">
+              <div className="cw-card-header" style={{ alignItems: 'center' }}>
+                <h3
+                  className="cw-card-title"
+                  style={{ fontSize: 'var(--text-sm)', display: 'flex', alignItems: 'center', gap: 6 }}
+                >
+                  <HelpCircle size={14} aria-hidden="true" /> 分级引导提示
+                </h3>
+                <button
+                  type="button"
+                  className="lw-icon-btn"
+                  disabled={(hintsShown[levelId] ?? 0) >= level.hints.length}
+                  onClick={() =>
+                    setHintsShown((prev) => ({
+                      ...prev,
+                      [levelId]: Math.min(level.hints.length, (prev[levelId] ?? 0) + 1),
+                    }))
+                  }
+                >
+                  展开提示 ({hintsShown[levelId] ?? 0}/{level.hints.length})
+                </button>
+              </div>
+              <p className="cw-card-desc" style={{ fontSize: 'var(--text-xs)' }}>
+                <strong>目标：</strong>
+                {level.goal}
+              </p>
+              {(hintsShown[levelId] ?? 0) === 0 ? (
+                <p className="cw-card-desc" style={{ fontSize: 'var(--text-xs)' }}>
+                  独立思考遇到瓶颈时可逐条查看提示。
+                </p>
+              ) : (
+                <ol
+                  style={{
+                    margin: 0,
+                    paddingLeft: 18,
+                    fontSize: 'var(--text-xs)',
+                    color: 'var(--ink-secondary)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                  }}
+                >
+                  {level.hints.slice(0, hintsShown[levelId] ?? 0).map((hint, idx) => (
+                    <li key={idx}>{hint}</li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          )}
+        </div>
+      </div>
     </>
   );
 

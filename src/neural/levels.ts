@@ -54,7 +54,7 @@ import {
   type ActivationName,
 } from './engine/tensor.ts';
 
-export type NeuralLevelId =
+export type GradedNeuralLevelId =
   | 'N01'
   | 'N02'
   | 'N03'
@@ -62,8 +62,20 @@ export type NeuralLevelId =
   | 'N05'
   | 'N06'
   | 'N07'
-  | 'N08'
-  | 'S-NEURAL';
+  | 'N08';
+
+export type NeuralLevelId = GradedNeuralLevelId | 'S-NEURAL';
+
+export const GRADED_NEURAL_LEVEL_IDS: readonly GradedNeuralLevelId[] = [
+  'N01',
+  'N02',
+  'N03',
+  'N04',
+  'N05',
+  'N06',
+  'N07',
+  'N08',
+];
 
 export interface CheckItem {
   readonly id: string;
@@ -1712,4 +1724,79 @@ export function gradeN08(state: N08State): GradeResult {
       topAttnToken: oracle.topToken,
     },
   };
+}
+
+/* ============================================================================
+ * Unified Typed Dispatcher for Graded Neural Levels (N01..N08)
+ * ============================================================================ */
+
+export interface NeuralStateMap {
+  readonly N01: N01State;
+  readonly N02: N02State;
+  readonly N03: N03State;
+  readonly N04: N04State;
+  readonly N05: N05State;
+  readonly N06: N06State;
+  readonly N07: N07State;
+  readonly N08: N08State;
+}
+
+export function isGradedNeuralLevelId(id: string): id is GradedNeuralLevelId {
+  return (
+    id === 'N01' ||
+    id === 'N02' ||
+    id === 'N03' ||
+    id === 'N04' ||
+    id === 'N05' ||
+    id === 'N06' ||
+    id === 'N07' ||
+    id === 'N08'
+  );
+}
+
+export function createNeuralInitialState<K extends GradedNeuralLevelId>(
+  lessonId: K
+): NeuralStateMap[K] {
+  switch (lessonId) {
+    case 'N01':
+      return createN01InitialState() as NeuralStateMap[K];
+    case 'N02':
+      return createN02InitialState() as NeuralStateMap[K];
+    case 'N03':
+      return createN03InitialState() as NeuralStateMap[K];
+    case 'N04':
+      return createN04InitialState() as NeuralStateMap[K];
+    case 'N05':
+      return createN05InitialState() as NeuralStateMap[K];
+    case 'N06':
+      return createN06InitialState() as NeuralStateMap[K];
+    case 'N07':
+      return createN07InitialState() as NeuralStateMap[K];
+    case 'N08':
+      return createN08InitialState() as NeuralStateMap[K];
+  }
+}
+
+export function gradeNeuralLevel<K extends GradedNeuralLevelId>(
+  lessonId: K,
+  state: NeuralStateMap[K]
+): GradeResult {
+  switch (lessonId) {
+    case 'N01':
+      return gradeN01(state as N01State);
+    case 'N02':
+      return gradeN02(state as N02State);
+    case 'N03':
+      return gradeN03(state as N03State);
+    case 'N04':
+      return gradeN04(state as N04State);
+    case 'N05':
+      return gradeN05(state as N05State);
+    case 'N06':
+      return gradeN06(state as N06State);
+    case 'N07':
+      return gradeN07(state as N07State);
+    case 'N08':
+      return gradeN08(state as N08State);
+  }
 }

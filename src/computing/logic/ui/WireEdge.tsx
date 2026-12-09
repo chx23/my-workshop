@@ -1,7 +1,10 @@
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type Edge, type EdgeProps } from '@xyflow/react';
 import type { Signal } from '../engine/contracts.ts';
 
-export type FlowEdge = Edge<{ value: Signal; failed: boolean; bits?: number }, 'wire'>;
+export type FlowEdge = Edge<
+  { value: Signal; failed: boolean; bits?: number; appearing?: boolean },
+  'wire'
+>;
 
 export function WireEdge({
   id,
@@ -26,6 +29,15 @@ export function WireEdge({
   });
 
   const val = data?.value ?? 'X';
+  const appearing = Boolean(data?.appearing);
+  const signalState = data?.failed
+    ? 'failed'
+    : typeof val === 'string'
+      ? 'unknown'
+      : val > 0
+        ? 'high'
+        : 'low';
+
   const strokeColor = data?.failed
     ? 'var(--status-danger)'
     : typeof val === 'string'
@@ -46,16 +58,34 @@ export function WireEdge({
       <BaseEdge
         id={id}
         path={path}
-        style={{ stroke: strokeColor, strokeWidth }}
+        className={`lw-wire-path${appearing ? ' lw-wire-appearing' : ''}`}
+        style={{
+          stroke: appearing ? 'var(--autosolve-accent)' : strokeColor,
+          strokeWidth: appearing ? strokeWidth + 0.8 : strokeWidth,
+        }}
         interactionWidth={22}
       />
+      {appearing ? (
+        <path
+          d={path}
+          fill="none"
+          className="lw-wire-pulse-overlay"
+          data-appearing="true"
+        />
+      ) : null}
       <EdgeLabelRenderer>
         <span
           className="lw-wire-badge"
+          data-state={signalState}
+          data-appearing={appearing ? 'true' : undefined}
           style={{
             transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-            color: strokeColor,
-            borderColor: selected ? 'var(--computing-secondary)' : undefined,
+            color: appearing ? 'var(--autosolve-accent)' : strokeColor,
+            borderColor: selected
+              ? 'var(--computing-secondary)'
+              : appearing
+                ? 'var(--autosolve-accent-border)'
+                : undefined,
           }}
         >
           {formatted}

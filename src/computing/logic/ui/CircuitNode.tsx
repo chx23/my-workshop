@@ -17,6 +17,7 @@ export interface CircuitNodeData extends Record<string, unknown> {
   pending: string | null;
   focused: boolean;
   failed: boolean;
+  appearing?: boolean;
   readOnly?: boolean;
   fixed?: boolean;
   onToggle: (id: string) => void;
@@ -183,6 +184,8 @@ export function CircuitNodeView({ id, data, selected }: NodeProps<FlowNode>) {
       style={dimensions}
       className={`lw-node ${selected ? 'lw-selected' : ''} ${data.focused ? 'lw-focused' : ''} ${data.failed ? 'lw-failed' : ''} ${state === 'high' ? 'lw-signal-high' : ''}`}
       data-node-id={id}
+      data-kind={data.kind}
+      data-appearing={data.appearing ? 'true' : undefined}
     >
       <div className="lw-node-header">
         <span className="lw-node-title" title={data.label}>

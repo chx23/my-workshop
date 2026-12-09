@@ -1,5 +1,5 @@
-import { ArrowRight, CircleDot, Cpu, Play, Pause, RotateCcw, StepForward, Wrench } from 'lucide-react';
-import { useMemo } from 'react';
+import { ArrowRight, CircleDot, Cpu, Play, Pause, RotateCcw, Sparkles, StepForward, Wrench } from 'lucide-react';
+import { useEffect, useMemo, useRef } from 'react';
 import { instructionLabel, instructionSet } from '../engine/architectureSpec.ts';
 import { assemble } from '../engine/assembler.ts';
 import type { Signal, Simulation, TestResult } from '../engine/contracts.ts';
@@ -22,6 +22,7 @@ export interface ProgrammingEditorPanelProps {
   readonly onSelectCase: (caseId: string) => void;
   readonly judgeResult: TestResult | null;
   readonly onNavigateRisc: () => void;
+  readonly streamingLine?: number;
 }
 
 const TELEMETRY_KEYS = ['PC', 'IR', 'Phase', 'A', 'B', 'Z', 'Out', 'Halt', 'Fault'] as const;
@@ -43,11 +44,19 @@ export function ProgrammingEditorPanel({
   onSelectCase,
   judgeResult,
   onNavigateRisc,
+  streamingLine = 0,
 }: ProgrammingEditorPanelProps) {
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const cases = useMemo(() => programmingCases('L14'), []);
   const activeCaseId = simulation.program?.caseId ?? cases[0]?.id ?? '';
   const activeCase = cases.find((c) => c.id === activeCaseId) ?? cases[0];
   const pc = typeof simulation.values.PC === 'number' ? simulation.values.PC : -1;
+
+  useEffect(() => {
+    if (streamingLine > 0 && textareaRef.current) {
+      textareaRef.current.scrollTop = textareaRef.current.scrollHeight;
+    }
+  }, [streamingLine, source]);
 
   const listingPreview = useMemo(() => {
     try {
@@ -78,13 +87,23 @@ export function ProgrammingEditorPanel({
           <h3 className="cw-card-title" style={{ fontSize: 'var(--text-base)' }}>
             门级 8 位 CPU 汇编编辑器
           </h3>
-          <button type="button" className="cw-btn cw-btn-computing" onClick={onAssembleAndLoad}>
-            <Wrench size={14} /> 汇编并写入 ROM
-          </button>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            {streamingLine > 0 ? (
+              <span className="cw-badge cw-badge-autosolve cw-mono" data-testid="l14-streaming-badge">
+                <Sparkles size={11} aria-hidden="true" />
+                正在写入第 {streamingLine} 行
+              </span>
+            ) : null}
+            <button type="button" className="cw-btn cw-btn-computing" onClick={onAssembleAndLoad}>
+              <Wrench size={14} /> 汇编并写入 ROM
+            </button>
+          </div>
         </div>
 
         <textarea
+          ref={textareaRef}
           className="lw-asm-textarea"
+          data-streaming={streamingLine > 0 ? 'true' : undefined}
           aria-label="L14 门级 CPU 汇编源码"
           spellCheck={false}
           value={source}

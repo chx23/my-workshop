@@ -727,7 +727,7 @@ describe('CS-RISC-16 Levels (R01..R06 + S-RISC) Independent Grader', () => {
 });
 
 describe('CS-RISC-16 Smooth Auto-Solve Plans (R01..R06)', () => {
-  it('builds contiguous narrated sections and animation timing budgets for all R01..R06', () => {
+  it('builds contiguous narrated sections with human-readable 1x pacing budgets for all R01..R06', () => {
     expect(RISC_GRADED_LEVEL_IDS).toEqual(['R01', 'R02', 'R03', 'R04', 'R05', 'R06']);
 
     for (const id of RISC_GRADED_LEVEL_IDS) {
@@ -745,18 +745,25 @@ describe('CS-RISC-16 Smooth Auto-Solve Plans (R01..R06)', () => {
         expect(section.lines.length).toBeGreaterThan(0);
         expect(section.startLine).toBe(expectedStart);
         expect(section.endLine).toBe(expectedStart + section.lines.length - 1);
-        expect(section.durationMs).toBeGreaterThan(0);
+        expect(section.streamDurationMs).toBeGreaterThan(0);
+        expect(section.dwellMs).toBeGreaterThan(0);
+        expect(section.durationMs).toBe(section.streamDurationMs + section.dwellMs);
         expectedStart = section.endLine + 1;
       }
       expect(plan.sections.flatMap((s) => s.lines).join('\n')).toBe(level.referenceSource);
 
-      // Stream & preview timing budgets match DESIGN.md v2 smooth playback window
-      expect(plan.estimatedStreamMs).toBeGreaterThanOrEqual(1400);
-      expect(plan.estimatedStreamMs).toBeLessThanOrEqual(2100);
-      expect(plan.preview.totalBudgetMs).toBeGreaterThanOrEqual(1200);
-      expect(plan.preview.totalBudgetMs).toBeLessThanOrEqual(1800);
-      expect(plan.estimatedTotalMs).toBeGreaterThanOrEqual(2200);
-      expect(plan.estimatedTotalMs).toBeLessThanOrEqual(4500);
+      // Human-readable 1x teaching pacing (~8.5s–12.0s total; >= 7500ms floor)
+      expect(plan.estimatedStreamMs).toBeGreaterThanOrEqual(4400);
+      expect(plan.estimatedStreamMs).toBeLessThanOrEqual(6200);
+      expect(plan.assembleDurationMs).toBe(900);
+      expect(plan.preview.maxTicks).toBeGreaterThanOrEqual(12);
+      expect(plan.preview.maxTicks).toBeLessThanOrEqual(16);
+      expect(plan.preview.tickIntervalMs).toBeGreaterThanOrEqual(250);
+      expect(plan.preview.tickIntervalMs).toBeLessThanOrEqual(320);
+      expect(plan.preview.totalBudgetMs).toBeGreaterThanOrEqual(3200);
+      expect(plan.preview.totalBudgetMs).toBeLessThanOrEqual(4500);
+      expect(plan.estimatedTotalMs).toBeGreaterThanOrEqual(8500);
+      expect(plan.estimatedTotalMs).toBeLessThanOrEqual(12000);
     }
 
     expect(buildRiscAutoSolvePlan('R04').preview.preferredTab).toBe('stack');
@@ -807,7 +814,8 @@ describe('CS-RISC-16 Smooth Auto-Solve Plans (R01..R06)', () => {
         {
           onStepStart: (_idx, step) => startedLabels.push(step.label),
         },
-        controller.signal
+        controller.signal,
+        { getSpeed: () => 2 }
       );
 
       expect(finished).toBe(true);
@@ -821,7 +829,7 @@ describe('CS-RISC-16 Smooth Auto-Solve Plans (R01..R06)', () => {
       expect(readyMachine).not.toBeNull();
       expect(readyMachine!.halted).toBe(true);
       expect(readyMachine!.fault).toBeNull();
-      expect(machineFrames.length).toBeGreaterThanOrEqual(5);
+      expect(machineFrames.length).toBeGreaterThanOrEqual(12);
 
       // Track-specific live visual telemetry assertions
       if (id === 'R02') {
@@ -854,6 +862,80 @@ describe('CS-RISC-16 Smooth Auto-Solve Plans (R01..R06)', () => {
     }
   });
 
+  it('honors live Pause/Resume and speed changes mid-step inside RISC Auto-Solve steps', async () => {
+    const plan = buildRiscAutoSolvePlan('R01');
+    const controller = new AbortController();
+
+    let paused = false;
+    const wakeRef: { current: (() => void) | null } = { current: null };
+    let currentSpeed: 0.5 | 1 | 2 = 2;
+    let framesSeen = 0;
+    let assembledCount = 0;
+    let readySource: string | null = null;
+
+    const steps = createRiscAutoSolveSteps(
+      plan,
+      {
+        onStreamCode: (_src, activeLine) => {
+          if (activeLine === 3) {
+            paused = true;
+          }
+        },
+        onAssembleReady: () => {
+          assembledCount += 1;
+        },
+        onMachineFrame: () => {
+          framesSeen += 1;
+        },
+        onReadyToSubmit: (src) => {
+          readySource = src;
+        },
+      },
+      { timeScale: 0.015 }
+    );
+
+    const runPromise = runAutoSolveSequence(
+      steps,
+      {},
+      controller.signal,
+      {
+        getSpeed: () => currentSpeed,
+        isPaused: () => paused,
+        waitWhilePaused: (sig) =>
+          new Promise<void>((resolve) => {
+            if (sig.aborted || !paused) {
+              resolve();
+              return;
+            }
+            const done = () => {
+              wakeRef.current = null;
+              sig.removeEventListener('abort', done);
+              resolve();
+            };
+            wakeRef.current = done;
+            sig.addEventListener('abort', done, { once: true });
+          }),
+      }
+    );
+
+    // Wait briefly so execution reaches the pause point on line 3
+    await new Promise((r) => setTimeout(r, 80));
+    expect(paused).toBe(true);
+    expect(assembledCount).toBe(0);
+    expect(framesSeen).toBe(0);
+
+    // Resume at 2x speed and verify clean completion
+    currentSpeed = 2;
+    paused = false;
+    wakeRef.current?.();
+
+    const finished = await runPromise;
+    expect(finished).toBe(true);
+    expect(assembledCount).toBe(1);
+    expect(framesSeen).toBeGreaterThanOrEqual(12);
+    expect(readySource).toBe(plan.referenceSource);
+  });
+
   it('aborts auto-solve cleanly mid-playback without assembling or firing onReadyToSubmit', async () => {
     const plan = buildRiscAutoSolvePlan('R06');
     const controller = new AbortController();
@@ -879,7 +961,7 @@ describe('CS-RISC-16 Smooth Auto-Solve Plans (R01..R06)', () => {
           readyCount += 1;
         },
       },
-      { timeScale: 0.05 }
+      { timeScale: 0.02 }
     );
 
     const finished = await runAutoSolveSequence(
@@ -889,7 +971,8 @@ describe('CS-RISC-16 Smooth Auto-Solve Plans (R01..R06)', () => {
           cancelCount += 1;
         },
       },
-      controller.signal
+      controller.signal,
+      { getSpeed: () => 2 }
     );
 
     expect(finished).toBe(false);

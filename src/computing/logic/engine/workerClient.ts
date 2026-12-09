@@ -130,7 +130,8 @@ export function useSimulation(
   circuit: Circuit,
   inputs: Inputs,
   library: ComponentLibrary,
-  epoch = 0
+  epoch = 0,
+  paused = false
 ): SimulationController {
   const [state, setState] = useState<{
     sim: Simulation;
@@ -297,9 +298,9 @@ export function useSimulation(
   }, [workerEpoch, clearPendingTimer]);
 
   useEffect(() => {
-    if (!workerRef.current) return;
+    if (!workerRef.current || paused) return;
     send('simulate');
-  }, [graphKey, inputKey, workerEpoch, send]);
+  }, [graphKey, inputKey, workerEpoch, paused, send]);
 
   const retryWorker = useCallback(() => {
     clearPendingTimer();

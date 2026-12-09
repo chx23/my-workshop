@@ -1,24 +1,23 @@
 # HANDOFF.md — 最新会话交接快照
 
-- **阶段**：Stage B（发布精修、文档收口与最终交接）✅ 已完成（待 `verifier-e2e` 终验签收）
-- **分支 / 源码基线 SHA**：`main` / `186e01e`（`186e01e71d820332a7a433962667dbe9f0da9b44`）
+- **阶段**：Wave C（UI v2 全站统一、34 关平滑自动通关与端到端收口）✅ 已完成（待 `verifier-ui` 终验签收）
+- **分支 / 源码基线 SHA**：`main` / `06bd7ba`（`06bd7baaa66a46d579792b066de3bdf546cf00fb`）
 - **交付摘要**：
-  - 清华大学《计算机科学基础》双主线交互工坊（34 关 + 4 自由沙盒）已完成全量实现、合入 `main` 与发布前视觉精修，全部电路仿真、CPU 运行、编译执行与神经网络推理均在浏览器本地真实计算。
-  - 计算系统主线贯通真门级电路 14 关（`L01`–`L14` + `S-LOGIC`，DigitalJS 与自研编译求值器双核等价校验）、CS-RISC-16 周期精确 CPU 与 16×16 MMIO 显存 6 关（`R01`–`R06` + `S-RISC`），以及 Mini-C 四段可视化编译器 6 关（`C01`–`C06` + `S-COMPILER`，真实编译生成 CS-RISC 汇编并可视化 `ref int` 引用传递与递归调用栈帧）。
-  - 智能计算主线交付 8 关（`N01`–`N08` + `S-NEURAL`），涵盖纯 TS 张量/自动微分、QKV 双头因果自注意力、残差 Transformer Block 与 2 层 2 头 Mini-GPT 采样推理实验室。
-  - 平台壳层支持「学术浅色 / 暗室深色」双主题、「闯关学习 / 演示全解锁」双模式、严格校验的 JSON 存档导入导出与 4 工作台按需懒加载；Stage B 修复了暗色下选中 Token 芯片对比度与 N06 自注意力弧 `%` 标签偏移。
-- **直接验证证据（于源码 SHA `186e01e` 与发布文档收口实跑，零跳过）**：
-  - `npm run check:hygiene` → EXIT 0（`AGENTS.md=63/150L, HANDOFF.md=24/35L, mdFiles=14, links=48, srcFiles=59, imports=171`）
-  - `npm test` → EXIT 0（`5 passed (5), 122 passed (122)`, `3.63s`：`platform=9, compiler=21, neural=24, risc=18, logic=50`）
-  - `npm run build` → EXIT 0（`tsc -b && vite build`, `1663 modules`, `7.42s`，主入口 `271.99 kB / 85.50 kB gzip` + 4 懒加载工作台 + 共享 `machine 33.09 kB`）
-  - `npm run test:e2e` → EXIT 0（`9 passed (15.6s)`：`compiler.spec.ts=4/4`, `workshop.spec.ts=5/5`）
+  - **DESIGN v2 精密仪器视觉升级**：全面落地「白昼蓝图纸墨 `#F3F6FA` / 示波器暗室 `#0A0F16`」双主题三层表面纵深、分段式顶栏导航、不对称双主线首屏，以及 4 大工作台统一的 `WorkbenchLayout` + `LessonRail` + `LessonActionHeader` 三栏操作骨架。
+  - **34 关真实引擎驱动平滑「自动通关」**：在默认闯关与演示双模式下均支持可随时「停止」的 2.2s–4.5s 分步可视化演示（门级拓扑搭门连线、CS-RISC 逐行流式汇编与微拍/显存演进、Mini-C 三阶段四段联动、Neural 张量缓动与 Mini-GPT 采样）；严守防假通过红线——演示结束仅停留在 `ready_to_submit` 引导点击「提交判题」，由真实引擎判题并独立记录 `'auto'` 来源（不覆盖 `'user'` 独立通关证明），随后通过「下一关」平滑衔接全站 34 关及跨阶段跳转。
+  - **集成 E2E 验收升级**：`tests/e2e/workshop.spec.ts` 与 `tests/e2e/compiler.spec.ts` 现全面覆盖双主题切换与持久化、`'auto'` 存档导出/重置/导入往返，以及四大工作台默认闯关模式下的「自动通关 → 确认未自动完成 → 提交判题 → 下一关」真实闭环。
+- **直接验证证据（于源码 SHA `06bd7ba` 与发布文档收口实跑，零跳过）**：
+  - `npm run check:hygiene` → EXIT 0（`AGENTS.md=63/150L, HANDOFF.md=23/35L, mdFiles=15, links=52, srcFiles=67, imports=221`）
+  - `npm test` → EXIT 0（`5 passed (5), 161 passed (161)`, `4.13s`：`platform=17, compiler=30, risc=22, neural=27, logic=65`）
+  - `npm run build` → EXIT 0（`tsc -b && vite build`, `1671 modules`, `7.67s`，主入口 `275.97 kB / 86.35 kB gzip` + 4 懒加载工作台 + `WorkbenchLayout 15.70 kB` + `machine 33.16 kB`）
+  - `npm run test:e2e` → EXIT 0（`10 passed (51.2s)`：`compiler.spec.ts=5/5`, `workshop.spec.ts=5/5`，零 console/page error）
 - **分支与工作区状态**：
   - 活动 worktree：0（仅主仓库 `my-workshop`）；只读参考仓库 `../logic-workshop` 零修改。
-  - 保留 7 天观察期的 Wave 1/2 分支：`swarm/logic`（`3245d6b`）、`swarm/cpu`（`805690d`）、`swarm/neural`（`f735733`）、`swarm/compiler`（`ed63d2b`）、`swarm/ux`（`af8b375`）。
+  - 保留观察期的 Wave B 分支：`swarm/ui-logic`（`f8eccfc`）、`swarm/ui-risc`（`e9645f9`）、`swarm/ui-compiler`（`4e92ce1`）、`swarm/ui-neural`（`cf806e4`）；Wave 1/2 历史分支亦仍保留。
 - **未验证项**：
-  - 未执行公网静态托管（如 GitHub Pages / Vercel）实际部署冒烟；未在真机移动端浏览器（iOS Safari / Android Chrome）进行触控手势与小屏实测。
+  - 未在公网静态托管平台（GitHub Pages / Vercel）执行真实部署冒烟；未在真机移动端触控屏幕（iOS Safari / Android Chrome）进行小屏交互实测。
 - **既有基线失败**：无。
 - **需要用户决定**：无。
 - **后续建议**：
-  - 由 `verifier-e2e` 在最终发布 `HEAD` 上复跑全部 4 项门禁完成签收；7 天观察期满且无回退需求后可清理上述 5 个 `swarm/*` 分支。
-  - 若需对外发布，可在 `playwright.config.ts` 中集中封装本地 Chrome 探测逻辑，并补充静态托管部署流程与移动端触控验收。
+  - 由 `verifier-ui` 在最终发布 `HEAD` 上复跑全部 4 项硬门禁并完成 8 视角 `vite preview`（1440×900）视觉签收。
+  - 观察期满且无回退需求后可按需清理 `swarm/*` 历史分支，并视发布计划补充静态站点部署流水线与移动端触控验收。

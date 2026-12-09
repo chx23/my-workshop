@@ -6,8 +6,8 @@
 
 - **仓库**：`/Users/chenhongxuan/Downloads/计算机科学基础/my-workshop`
 - **默认分支**：`main`
-- **当前阶段**：Stage B 发布精修与文档收口已完成（待 `verifier-e2e` 终验签收）
-- **最新源码基线 SHA**：`186e01e71d820332a7a433962667dbe9f0da9b44`（`186e01e`）
+- **当前阶段**：Wave C（UI v2 集成 Playwright E2E 升级与最终发布交接）✅ 已完成（待 `verifier-ui` 终验签收）
+- **最新源码基线 SHA**：`06bd7baaa66a46d579792b066de3bdf546cf00fb`（`06bd7ba`）
 - **活动 Worktree**：`0`（`git worktree list` 仅剩主仓库 `my-workshop`，全部并行工作树已清理）
 - **只读参考边界**：`../logic-workshop` 零修改
 
@@ -22,22 +22,38 @@
 | Wave 1 `verifier-core` | `inherit`（只读） | 无（独立复核 Wave 1 三轨引擎与单测） | 全部源码与测试 | 验收 `6613724` | `done` |
 | Wave 2 `author-compiler` | `share`（分支 `swarm/compiler`） | `src/computing/compiler/**`、`tests/unit/compiler.test.ts` | `src/computing/logic/**`、`src/neural/**`、`docs/HANDOFF.md` | `ed63d2b` → 合入 `eb170c0` | `done` |
 | Wave 2 `author-ux` | `share`（分支 `swarm/ux`） | `src/platform/**`、`src/App.tsx`、`src/main.tsx`、`tests/unit/platform.test.ts`、`tests/e2e/**` | `src/computing/*/engine*`、`src/neural/engine/**` | `af8b375` → 合入 `86953ae` | `done` |
-| Wave 2 `verifier-e2e` | `inherit`（只读） | 无（Wave 2 四门禁复跑与 7 视角真浏览器视觉验收） | 全部业务源码 | 验收 `86953ae`（待终验 Stage B） | `done` |
-| Stage B `author-release` | `main`（单轨收口） | 2 项视觉精修（`compiler.css`、`Visualizations.tsx`）、`docs/HANDOFF.md`、`docs/archive/HANDOFF_HISTORY.md`、`docs/BOARD.md`、`README.md` | 核心引擎语义、单测断言、`../logic-workshop/**` | `186e01e`（视觉精修）+ 发布文档收口 | `done` |
+| Wave 2 `verifier-e2e` | `inherit`（只读） | 无（Wave 2 四门禁复跑与 7 视角真浏览器视觉验收） | 全部业务源码 | 验收 `86953ae` / `1c6a7ef` | `done` |
+| Stage B `author-release` | `main`（单轨收口） | 2 项视觉精修（`compiler.css`、`Visualizations.tsx`）、`docs/HANDOFF.md`、`docs/archive/HANDOFF_HISTORY.md`、`docs/BOARD.md`、`README.md` | 核心引擎语义、单测断言、`../logic-workshop/**` | `186e01e` + `1c6a7ef` | `done` |
+| Wave A `platform-v2` | `main`（串行升级） | `DESIGN.md`、`src/platform/**`（v2 双主题 Token、统一三栏壳层组件、通用 `autoSolve` 调度器、`'auto'` 来源支持）、`tests/unit/platform.test.ts` | 四工作台核心仿真引擎、`../logic-workshop/**` | `18fc6fc` | `done` |
+| Wave B `author-ui-logic` | `share`（分支 `swarm/ui-logic`） | `src/computing/logic/**`、`tests/unit/logic.test.ts` | `src/platform/**`、`src/computing/risc/**`、`src/computing/compiler/**`、`src/neural/**` | `f8eccfc` → 合入 `eb869eb` | `done` |
+| Wave B `author-ui-risc` | `share`（分支 `swarm/ui-risc`） | `src/computing/risc/**`、`tests/unit/risc.test.ts` | `src/platform/**`、`src/computing/logic/**`、`src/computing/compiler/**`、`src/neural/**` | `e9645f9` → 合入 `df10e7f` | `done` |
+| Wave B `author-ui-compiler` | `share`（分支 `swarm/ui-compiler`） | `src/computing/compiler/**`、`tests/unit/compiler.test.ts`、`tests/e2e/compiler.spec.ts` | `src/platform/**`、`src/computing/logic/**`、`src/neural/**` | `4e92ce1` → 合入 `d37fca8` | `done` |
+| Wave B `author-ui-neural` | `share`（分支 `swarm/ui-neural`） | `src/neural/**`、`tests/unit/neural.test.ts` | `src/platform/**`、`src/computing/**` | `cf806e4` → 合入 `222b6f8` | `done` |
+| Wave C `author-e2e-polish` | `main`（单轨收口） | `tests/e2e/workshop.spec.ts`、`docs/HANDOFF.md`、`docs/archive/HANDOFF_HISTORY.md`、`docs/BOARD.md`、`README.md` | 核心仿真语义、单测断言、`../logic-workshop/**` | `06bd7ba` + 发布文档收口 | `done` |
+| Wave C `verifier-ui` | `inherit`（只读） | 无（最终四门禁零跳过复跑 + `vite preview` 8 视角 1440×900 视觉审计） | 全部源码与测试 | 待终验签收 | `pending` |
 
-## 保留 7 天观察期的开发分支
+## 保留观察期的开发分支
 
-以下 Wave 1/2 分支已全部合入 `main`，对应工作树已移除，分支本身按策略保留 7 天以便回溯核查：
+以下分支已全部合入 `main`，对应工作树已移除（当前活动 worktree = `0`），分支按策略保留以便回溯核查：
 
-- `swarm/logic` → `3245d6b`
-- `swarm/cpu` → `805690d`
-- `swarm/neural` → `f735733`
-- `swarm/compiler` → `ed63d2b`
-- `swarm/ux` → `af8b375`
+- **Wave B（UI v2 & Smooth Auto-Solve）**：
+  - `swarm/ui-logic` → `f8eccfc`（合入 `eb869eb`）
+  - `swarm/ui-risc` → `e9645f9`（合入 `df10e7f`）
+  - `swarm/ui-compiler` → `4e92ce1`（合入 `d37fca8`）
+  - `swarm/ui-neural` → `cf806e4`（合入 `222b6f8`）
+- **Wave 1 / Wave 2 历史分支**：
+  - `swarm/logic` → `3245d6b`
+  - `swarm/cpu` → `805690d`
+  - `swarm/neural` → `f735733`
+  - `swarm/compiler` → `ed63d2b`
+  - `swarm/ux` → `af8b375`
 
 ## 合入顺序回溯（已完成）
 
 1. ✅ Stage 0 冻结基线与共享契约（`2f50f48`、`45717dc`）。
 2. ✅ Wave 1 三轨经 `verifier-core` 审查后按 `author-logic`（`fde4ed8`）→ `author-cpu`（`430f494`）→ `author-neural`（`6613724`）依次合入 `main`。
-3. ✅ Wave 2 基于 `6613724` 并行推进，按 `author-compiler`（`eb170c0`）→ `author-ux`（`86953ae`）合入并通过 `verifier-e2e` 实跑四门禁与 7 视角真浏览器验收。
-4. ✅ Stage B 单轨完成 2 项视觉精修（`186e01e`）并滚动归档 `HANDOFF.md`、同步 `BOARD.md` 与 `README.md`。
+3. ✅ Wave 2 基于 `6613724` 并行推进，按 `author-compiler`（`eb170c0`）→ `author-ux`（`86953ae`）合入并通过 `verifier-e2e` 四门禁与 7 视角真浏览器验收。
+4. ✅ Stage B 单轨完成 2 项视觉精修（`186e01e`）并发布收口（`1c6a7ef`）。
+5. ✅ Wave A 升级 DESIGN v2 双主题精密仪器表面、共享三栏工作台组件与通用 `AutoSolve` 调度器（`18fc6fc`）。
+6. ✅ Wave B 四轨并行落地全站统一骨架与 34 关平滑自动通关，依次合入 `swarm/ui-logic`（`eb869eb`）→ `swarm/ui-risc`（`df10e7f`）→ `swarm/ui-compiler`（`d37fca8`）→ `swarm/ui-neural`（`222b6f8`）并清理全部工作树。
+7. ✅ Wave C 单轨升级集成 Playwright E2E（`06bd7ba`），滚动归档 `HANDOFF.md`、同步 `BOARD.md` 与 `README.md`，交由 `verifier-ui` 执行最终 4 门禁与 8 视角视觉签收。

@@ -2,7 +2,17 @@
 
 清华大学《计算机科学基础》（10240022-90）双主线交互式实验工坊：面向计算机系统与智能计算两大核心脉络，提供 **34 个递进式实验关卡 + 4 个自由探索沙盒**。
 
-全站采用纯前端本地真实执行（零服务端依赖、零伪造结果）：数字电路在真门级仿真器中逐周期演进，汇编与 Mini-C 经真实编译后在 CS-RISC-16 周期精确处理器上执行，神经网络与 Mini-GPT 在纯 TypeScript 张量与自动微分引擎中实时前向/反向传播与自回归采样。平台原生提供「学术白昼纸墨 / 工程深色暗室」双主题、「闯关学习 / 演示全解锁」双模式与严格 Schema 校验的 JSON 存档导出/导入。
+全站采用纯前端本地真实执行（零服务端依赖、零伪造结果）：数字电路在真门级仿真器中逐周期演进，汇编与 Mini-C 经真实编译后在 CS-RISC-16 周期精确处理器上执行，神经网络与 Mini-GPT 在纯 TypeScript 张量与自动微分引擎中实时前向/反向传播与自回归采样。
+
+## 统一 DESIGN v2 交互体验与全站平滑「自动通关」
+
+- **精密仪器双主题与三层表面纵深**：默认「白昼蓝图纸墨（`#F3F6FA`）」与一键切换的「示波器暗室（`#0A0F16`）」双主题持久化保存；顶部采用分段式导航轨与总进度胶囊，四个实验工坊全面统一为 `268px / 1fr / 352px` 三栏骨架（`WorkbenchLayout` + `LessonRail` + `LessonActionHeader`），保证零割裂的操作心智。
+- **34 关真实引擎驱动平滑「自动通关」**：在默认「闯关学习」与「演示全解锁」模式下，每一道里程碑关卡顶部操作区均提供可随时「停止」的 **「自动通关」** 按钮（2.2s–4.5s 分步可视化，并自动适配 `prefers-reduced-motion`）：
+  - **真门级电路（`L01`–`L14`）**：按拓扑层次分批放门、按信号流连线并点亮实时 0/1 电平（`L14` 逐行流式编写汇编并烧录门级 CPU ROM）。
+  - **CS-RISC-16（`R01`–`R06`）**：逐段流式编写汇编、汇编复位后推进微拍/指令，实时观测 Datapath SVG 总线脉动、栈帧与 16×16 MMIO 显存绘制。
+  - **Mini-C 编译器（`C01`–`C06`）**：三阶段逐行输入源码、高亮 AST ↔ 汇编四段联动并预览真实 CS-RISC 执行与调用栈/显存。
+  - **智能计算与 Mini-GPT（`N01`–`N08`）**：基于 `requestAnimationFrame` 真实张量/梯度缓动、多头因果注意力检验与 Mini-GPT 自回归续写演示。
+- **防假通过与透明进度溯源**：自动演示完成后停留在「待提交验证」状态并柔和提示点击 **「提交判题」**，绝不绕过或代点判题；经真实引擎判题通过后，存档独立标记为 `自动通关`（`'auto'`，与 `独立通关` `'user'`、`演示参考` `'demo'` 严格区分且永不覆盖已有独立通关证明），同时解锁 **「下一关」** 无缝贯通全部 34 关及跨阶段衔接（`L14→R01→C01→N01→S-NEURAL`）。
 
 ## 快速开始
 
@@ -40,9 +50,9 @@ npm run preview
 
 ```bash
 npm run check:hygiene   # 文档行数、薄指针校验、Markdown 零死链与架构导入边界检查
-npm test                # Vitest 单元测试（tests/unit/**/*.test.ts，5 套 122 项）
+npm test                # Vitest 单元测试（tests/unit/**/*.test.ts，5 套 161 项）
 npm run build           # TypeScript 严格检查（tsc -b）+ Vite 生产按需分包构建
-npm run test:e2e        # Playwright 真浏览器端到端验收（tests/e2e/*.spec.ts，9 项）
+npm run test:e2e        # Playwright 真浏览器端到端验收（tests/e2e/*.spec.ts，10 项）
 ```
 
 ## 目录架构与模块边界
@@ -50,15 +60,15 @@ npm run test:e2e        # Playwright 真浏览器端到端验收（tests/e2e/*.s
 ```text
 src/
 ├── App.tsx                     # 顶层壳层与 4 大工作台按需懒加载入口
-├── platform/                   # 冻结平台契约、34+4 注册表、严格 JSON 存档、双主题 Token 与通用组件
+├── platform/                   # 冻结平台契约、34+4 注册表、严格 JSON 存档、v2 双主题 Token、统一三栏壳层与 Auto-Solve 调度器
 ├── computing/
-│   ├── logic/                  # 真门级 14 关引擎（DigitalJS + 编译求值器 + Worker）与工作台 UI
-│   ├── risc/                   # CS-RISC-16 周期精确 CPU、汇编器、6 关判题与数据通路/显存 UI
-│   └── compiler/               # Mini-C Lexer/Parser/CodeGen（下推 CS-RISC-16）、6 关与四段联动 UI
-└── neural/                     # 纯 TS Tensor/Autograd/Attention/Mini-GPT 引擎、8 关与可视化 UI
+│   ├── logic/                  # 真门级 14 关引擎（DigitalJS + 编译求值器 + Worker + 拓扑自动通关）与工作台 UI
+│   ├── risc/                   # CS-RISC-16 周期精确 CPU、汇编器、6 关判题与数据通路/显存/流式自动通关 UI
+│   └── compiler/               # Mini-C Lexer/Parser/CodeGen（下推 CS-RISC-16）、6 关与四段联动/三阶段自动通关 UI
+└── neural/                     # 纯 TS Tensor/Autograd/Attention/Mini-GPT 引擎、8 关与张量缓动自动通关 UI
 tests/
-├── unit/                       # platform / logic / risc / compiler / neural 单元测试
-└── e2e/                        # compiler.spec.ts + workshop.spec.ts 端到端真浏览器测试
+├── unit/                       # platform / logic / risc / compiler / neural 单元测试（161 项）
+└── e2e/                        # compiler.spec.ts + workshop.spec.ts 端到端真浏览器测试（10 项）
 scripts/repo-hygiene.mjs        # 跨模块导入隔离与治理文档确定性静态门禁
 ```
 
@@ -68,7 +78,7 @@ scripts/repo-hygiene.mjs        # 跨模块导入隔离与治理文档确定性�
 - **最新会话交接快照（≤35 行）**：[docs/HANDOFF.md](./docs/HANDOFF.md)
 - **滚动交接历史归档**：[docs/archive/HANDOFF_HISTORY.md](./docs/archive/HANDOFF_HISTORY.md)
 - **多 Agent 协作看板与波次状态**：[docs/BOARD.md](./docs/BOARD.md)
-- **视觉 Token 与组件规范**：[DESIGN.md](./DESIGN.md)
+- **视觉 Token 与组件规范（v2）**：[DESIGN.md](./DESIGN.md)
 - **五维对抗审查与防假通过清单**：[REVIEW.md](./REVIEW.md)
 - **冻结架构与技术规格**：
   - 平台契约与存档格式：[docs/specs/platform-contracts.md](./docs/specs/platform-contracts.md)

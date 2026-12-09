@@ -1,17 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
-  Cpu,
+  ChevronDown,
   FastForward,
+  FileCode2,
   Pause,
   Play,
   RotateCcw,
-  Sparkles,
   StepForward,
 } from 'lucide-react';
+import { useAutoSolveRunner } from '../../../platform/autoSolve.ts';
 import { CourseContrastCard } from '../../../platform/components/CourseContrastCard.tsx';
-import { isLessonUnlocked, type TrackWorkbenchProps } from '../../../platform/contracts.ts';
+import {
+  LessonActionHeader,
+  type SubmissionBannerState,
+} from '../../../platform/components/LessonActionHeader.tsx';
+import { LessonRail } from '../../../platform/components/LessonRail.tsx';
+import { WorkbenchLayout } from '../../../platform/components/WorkbenchLayout.tsx';
+import type { CompletionOrigin, TrackWorkbenchProps } from '../../../platform/contracts.ts';
 import { assemble } from '../assembler.ts';
+import {
+  buildRiscAutoSolvePlan,
+  createRiscAutoSolveSteps,
+  type RiscInspectorTabId,
+} from '../autoSolvePlan.ts';
 import {
   formatHex12,
   formatHex16,
@@ -29,6 +41,7 @@ import {
   getRiscLevel,
   gradeRiscLevel,
   parseRiscDraft,
+  resolveRiscDraftOrigin,
   type RiscDraftPayload,
   type RiscGradeResult,
 } from '../levels.ts';
@@ -44,7 +57,6 @@ import {
 import { DatapathDiagram } from './DatapathDiagram.tsx';
 import './risc.css';
 
-type InspectorTab = 'mmio' | 'stack' | 'memory';
 type MemoryTab = 'code' | 'data' | 'stack';
 
 function draftKey(lessonId: string): string {
@@ -88,6 +100,7 @@ export function RiscWorkbench({
   activeLessonId,
   onSelectLesson,
   unlockMode,
+  theme,
   completions,
   onCompleteLesson,
   getDraft,
@@ -96,6 +109,8 @@ export function RiscWorkbench({
 }: TrackWorkbenchProps) {
   const activeLesson = lessons.find((item) => item.id === activeLessonId) ?? lessons[0];
   const level = useMemo(() => getRiscLevel(activeLesson?.id ?? 'R01'), [activeLesson?.id]);
+
+  const autoSolve = useAutoSolveRunner([level.id]);
 
   const loadInitialDraft = useCallback(
     (lessonId: string): RiscDraftPayload => {
@@ -106,6 +121,7 @@ export function RiscWorkbench({
       return {
         source: getRiscLevel(lessonId).starterSource,
         loadedFromDemo: false,
+        solvedBy: 'user',
       };
     },
     [getDraft]
@@ -115,11 +131,14 @@ export function RiscWorkbench({
 
   const [source, setSource] = useState<string>(() => initialDraft.source);
   const [inputText, setInputText] = useState<string>(() => level.defaultInputs.join(', '));
-  const [loadedFromDemo, setLoadedFromDemo] = useState<boolean>(() => initialDraft.loadedFromDemo);
+  const [solvedBy, setSolvedBy] = useState<CompletionOrigin>(() =>
+    resolveRiscDraftOrigin(initialDraft)
+  );
+  const [streamingLine, setStreamingLine] = useState<number | null>(null);
   const [revealedHints, setRevealedHints] = useState<number>(0);
   const [signedView, setSignedView] = useState<boolean>(false);
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>(
-    level.id === 'R05' ? 'stack' : 'mmio'
+  const [inspectorTab, setInspectorTab] = useState<RiscInspectorTabId>(
+    level.id === 'R05' || level.id === 'R04' ? 'stack' : 'mmio'
   );
   const [memoryTab, setMemoryTab] = useState<MemoryTab>('code');
   const [breakpoints, setBreakpoints] = useState<ReadonlySet<number>>(() => new Set());
@@ -148,8 +167,9 @@ export function RiscWorkbench({
   );
   const [machineDirty, setMachineDirty] = useState<boolean>(false);
   const fbCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const editorBodyRef = useRef<HTMLDivElement | null>(null);
 
-  // Sync state when activeLessonId changes
+  // Sync state when activeLessonId changes (useAutoSolveRunner auto-aborts via [level.id])
   const prevLessonIdRef = useRef<string>(level.id);
   useEffect(() => {
     if (prevLessonIdRef.current === level.id) return;
@@ -158,7 +178,8 @@ export function RiscWorkbench({
     const nextInputs = level.defaultInputs.join(', ');
     setSource(nextDraft.source);
     setInputText(nextInputs);
-    setLoadedFromDemo(nextDraft.loadedFromDemo);
+    setSolvedBy(resolveRiscDraftOrigin(nextDraft));
+    setStreamingLine(null);
     setRevealedHints(0);
     setGradeResult(null);
     setBreakpoints(new Set());
@@ -168,7 +189,28 @@ export function RiscWorkbench({
     setMachine(buildFreshMachine(nextDraft.source, nextInputs));
   }, [level, loadInitialDraft, buildFreshMachine]);
 
-  // Draw 16x16 MMIO Framebuffer onto canvas whenever framebuffer changes
+  // Clear streaming indicator if auto-solve is no longer running
+  useEffect(() => {
+    if (autoSolve.status !== 'running' && streamingLine !== null) {
+      setStreamingLine(null);
+    }
+  }, [autoSolve.status, streamingLine]);
+
+  // Keep streaming active line scrolled comfortably in view
+  useEffect(() => {
+    if (streamingLine === null) return;
+    const container = editorBodyRef.current;
+    if (!container) return;
+    const lineBottom = 10 + streamingLine * 22;
+    const visibleBottom = container.scrollTop + container.clientHeight - 36;
+    if (lineBottom > visibleBottom) {
+      container.scrollTop = Math.max(0, lineBottom - container.clientHeight + 56);
+    } else if (streamingLine <= 2 && container.scrollTop > 0) {
+      container.scrollTop = 0;
+    }
+  }, [streamingLine]);
+
+  // Draw 16x16 MMIO Framebuffer onto canvas whenever framebuffer or active tab changes
   useEffect(() => {
     const canvas = fbCanvasRef.current;
     if (!canvas) return;
@@ -182,8 +224,11 @@ export function RiscWorkbench({
         ctx.fillRect(x * scale, y * scale, scale, scale);
       }
     }
-    // Subtle pixel grid overlay
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+    // Subtle pixel grid overlay driven by DESIGN.md --grid-dot token
+    const gridToken = getComputedStyle(canvas).getPropertyValue('--grid-dot').trim();
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    ctx.strokeStyle = gridToken || 'currentColor';
     ctx.lineWidth = 1;
     for (let i = 1; i < 16; i += 1) {
       ctx.beginPath();
@@ -195,7 +240,8 @@ export function RiscWorkbench({
       ctx.lineTo(16 * scale, i * scale + 0.5);
       ctx.stroke();
     }
-  }, [machine, inspectorTab]);
+    ctx.restore();
+  }, [machine, inspectorTab, theme]);
 
   // Stop playback cleanly if machine halts or pauses at a breakpoint
   useEffect(() => {
@@ -223,15 +269,25 @@ export function RiscWorkbench({
     return () => window.clearInterval(timer);
   }, [isPlaying, breakpoints]);
 
+  const cancelRunningAutoSolve = useCallback(() => {
+    if (autoSolve.status === 'running') {
+      autoSolve.cancel();
+      setStreamingLine(null);
+    }
+  }, [autoSolve]);
+
   const handleSourceChange = (next: string) => {
+    autoSolve.markManualEdit();
+    setStreamingLine(null);
     setSource(next);
-    setLoadedFromDemo(false);
+    setSolvedBy('user');
     setGradeResult(null);
     setIsPlaying(false);
     setMachineDirty(true);
     onSaveDraft(draftKey(level.id), {
       source: next,
       loadedFromDemo: false,
+      solvedBy: 'user',
     } satisfies RiscDraftPayload);
   };
 
@@ -247,13 +303,36 @@ export function RiscWorkbench({
     [assembled.ok, machineDirty, buildFreshMachine, source, inputText]
   );
 
-  const handleReset = () => {
+  // Header Reset: restores the lesson's clean starter state and cancels any Auto-Solve
+  const handleResetLesson = () => {
+    autoSolve.reset();
+    setStreamingLine(null);
+    setIsPlaying(false);
+    const defaultInputs = level.defaultInputs.join(', ');
+    setSource(level.starterSource);
+    setInputText(defaultInputs);
+    setSolvedBy('user');
+    setGradeResult(null);
+    setBreakpoints(new Set());
+    setMachineDirty(false);
+    setMachine(buildFreshMachine(level.starterSource, defaultInputs));
+    onSaveDraft(draftKey(level.id), {
+      source: level.starterSource,
+      loadedFromDemo: false,
+      solvedBy: 'user',
+    } satisfies RiscDraftPayload);
+  };
+
+  // Execution Toolbar CPU Reset: re-assembles current code & resets PC/SP/registers without erasing edits
+  const handleResetCpu = () => {
+    cancelRunningAutoSolve();
     setIsPlaying(false);
     setMachineDirty(false);
     setMachine(buildFreshMachine(source, inputText));
   };
 
   const handleStepPhase = () => {
+    cancelRunningAutoSolve();
     setIsPlaying(false);
     const next = ensureReadyMachine(machine);
     if (!next) return;
@@ -262,6 +341,7 @@ export function RiscWorkbench({
   };
 
   const handleStepInstruction = () => {
+    cancelRunningAutoSolve();
     setIsPlaying(false);
     const next = ensureReadyMachine(machine);
     if (!next) return;
@@ -270,6 +350,7 @@ export function RiscWorkbench({
   };
 
   const handleRunAll = () => {
+    cancelRunningAutoSolve();
     setIsPlaying(false);
     const next = ensureReadyMachine(machine);
     if (!next) return;
@@ -278,6 +359,7 @@ export function RiscWorkbench({
   };
 
   const handleTogglePlay = () => {
+    cancelRunningAutoSolve();
     if (isPlaying) {
       setIsPlaying(false);
       return;
@@ -290,41 +372,97 @@ export function RiscWorkbench({
     setIsPlaying(true);
   };
 
-  const handleLoadReference = () => {
+  const handleStartAutoSolve = () => {
+    if (level.isSandbox) return;
     setIsPlaying(false);
-    setSource(level.referenceSource);
-    setLoadedFromDemo(true);
     setGradeResult(null);
-    setMachineDirty(false);
-    onSaveDraft(draftKey(level.id), {
-      source: level.referenceSource,
-      loadedFromDemo: true,
-    } satisfies RiscDraftPayload);
-    setMachine(buildFreshMachine(level.referenceSource, inputText));
+    setStreamingLine(1);
+
+    const plan = buildRiscAutoSolvePlan(level.id);
+    const targetLessonId = level.id;
+
+    const steps = createRiscAutoSolveSteps(plan, {
+      onStreamCode: (streamedText, activeLine) => {
+        setSource(streamedText);
+        setStreamingLine(activeLine);
+        setMachineDirty(true);
+      },
+      onAssembleReady: (fullSource, freshMachine, preferredTab, defaultInputsText) => {
+        setSource(fullSource);
+        setStreamingLine(null);
+        setInputText(defaultInputsText);
+        setInspectorTab(preferredTab);
+        setMachineDirty(false);
+        setMachine(freshMachine);
+      },
+      onMachineFrame: (frameMachine) => {
+        setMachine(frameMachine);
+      },
+      onReadyToSubmit: (fullSource, finalMachine) => {
+        setSource(fullSource);
+        setStreamingLine(null);
+        setSolvedBy('auto');
+        setMachineDirty(false);
+        setMachine(finalMachine);
+        onSaveDraft(draftKey(targetLessonId), {
+          source: fullSource,
+          loadedFromDemo: false,
+          solvedBy: 'auto',
+        } satisfies RiscDraftPayload);
+      },
+    });
+
+    autoSolve.start(steps);
+  };
+
+  const handleStopAutoSolve = () => {
+    autoSolve.cancel();
+    setStreamingLine(null);
+    setSolvedBy('user');
+    if (source.trim().length > 0) {
+      onSaveDraft(draftKey(level.id), {
+        source,
+        loadedFromDemo: false,
+        solvedBy: 'user',
+      } satisfies RiscDraftPayload);
+    }
   };
 
   const handleGrade = () => {
+    cancelRunningAutoSolve();
     setIsPlaying(false);
+    setStreamingLine(null);
+
     const result = gradeRiscLevel(level.id, source);
     setGradeResult(result);
+
     if (assembled.ok) {
       setMachineDirty(false);
       const preview = buildFreshMachine(source, inputText);
       runMachine(preview, 50000);
       setMachine(preview);
     }
-    if (result.passed && !level.isSandbox) {
-      onCompleteLesson({
-        lessonId: level.id,
-        completedAt: new Date().toISOString(),
-        origin: loadedFromDemo ? 'demo' : 'user',
-        hintsUsed: revealedHints,
-        summary: result.summary,
-      });
+
+    if (result.passed) {
+      if (autoSolve.status === 'ready_to_submit' || autoSolve.status === 'cancelled') {
+        autoSolve.reset();
+      }
+      if (!level.isSandbox) {
+        const origin: CompletionOrigin =
+          solvedBy === 'auto' ? 'auto' : solvedBy === 'demo' ? 'demo' : 'user';
+        onCompleteLesson({
+          lessonId: level.id,
+          completedAt: new Date().toISOString(),
+          origin,
+          hintsUsed: revealedHints,
+          summary: result.summary,
+        });
+      }
     }
   };
 
-  const stepDisabled = !assembled.ok || (machine.halted && !machineDirty);
+  const isAutoRunning = autoSolve.status === 'running';
+  const stepDisabled = isAutoRunning || !assembled.ok || (machine.halted && !machineDirty);
 
   const toggleBreakpoint = (addr: number) => {
     setBreakpoints((prev) => {
@@ -345,6 +483,73 @@ export function RiscWorkbench({
   const activePcAddr =
     machine.phase === 'FETCH' ? machine.pc : (machine.fetchedPc ?? machine.pc);
   const activePcLine = assembled.ok ? (assembled.addrToLine[activePcAddr] ?? null) : null;
+  const highlightedLine = streamingLine ?? activePcLine;
+  const highlightMode: 'streaming' | 'pc' = streamingLine !== null ? 'streaming' : 'pc';
+
+  const submissionBanner = useMemo<SubmissionBannerState | null>(() => {
+    if (!gradeResult) return null;
+    if (gradeResult.passed) {
+      const firstCase = gradeResult.cases[0];
+      const totalInstructions = gradeResult.cases.reduce((acc, c) => acc + c.instructions, 0);
+      const totalCycles = gradeResult.cases.reduce((acc, c) => acc + c.cycles, 0);
+      const metrics: string[] = [
+        `${gradeResult.passedCount}/${gradeResult.totalCount} 用例通过`,
+      ];
+      if (firstCase) {
+        metrics.push(
+          gradeResult.cases.length === 1
+            ? `${firstCase.instructions} 指令 · ${firstCase.cycles} 周期`
+            : `首例 ${firstCase.instructions}i/${firstCase.cycles}c · 合计 ${totalInstructions}i/${totalCycles}c`
+        );
+      }
+      return {
+        kind: 'pass',
+        title: level.isSandbox ? '沙盒校验通过' : '判题通过',
+        detail: gradeResult.summary,
+        metrics,
+      };
+    }
+
+    return {
+      kind: 'fail',
+      title: gradeResult.diagnostics.length > 0 ? '汇编存在语法错误' : '判题未通过',
+      detail: gradeResult.summary,
+      metrics:
+        gradeResult.diagnostics.length > 0
+          ? [`${gradeResult.diagnostics.length} 处汇编错误`]
+          : [`${gradeResult.passedCount}/${gradeResult.totalCount} 用例通过`],
+    };
+  }, [gradeResult, level.isSandbox]);
+
+  const headerStatusBadge = useMemo(() => {
+    if (isAutoRunning) {
+      return <span className="cw-badge cw-badge-autosolve cw-mono">自动演示中</span>;
+    }
+    if (!assembled.ok) {
+      return (
+        <span className="cw-badge cw-badge-warning cw-mono">
+          汇编错误 · {assembled.diagnostics.length}
+        </span>
+      );
+    }
+    if (machine.fault) {
+      return (
+        <span className="cw-badge cw-badge-warning cw-mono">FAULT · {machine.fault.code}</span>
+      );
+    }
+    if (machine.halted) {
+      return (
+        <span className="cw-badge cw-badge-success cw-mono">
+          HLT · {machine.instructionCount}i / {machine.cycle}c
+        </span>
+      );
+    }
+    return (
+      <span className="cw-badge cw-badge-computing-secondary cw-mono">
+        {assembled.instructions.length} 条指令
+      </span>
+    );
+  }, [isAutoRunning, assembled.ok, assembled.diagnostics.length, assembled.instructions.length, machine.fault, machine.halted, machine.instructionCount, machine.cycle]);
 
   // Memory rows for active sub-tab
   const memoryRows = useMemo(() => {
@@ -408,184 +613,146 @@ export function RiscWorkbench({
     }
   };
 
-  return (
-    <div className="cw-workbench" data-workbench="risc">
-      {/* Left Pane: Lesson Navigation & Mission */}
-      <aside className="cw-pane" aria-label="CS-RISC-16 关卡导航与任务">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <span className="cw-badge cw-badge-computing">Computing · Stage 2</span>
-          <button
-            type="button"
-            className="cw-btn"
-            style={{ padding: '3px 8px', fontSize: 'var(--text-xs)' }}
-            onClick={() => onNavigateStage('compiler')}
-          >
-            前往 Mini-C →
-          </button>
-        </div>
+  const sandboxExtraActions = level.isSandbox ? (
+    <>
+      <button
+        type="button"
+        className="cw-btn cw-btn-sm"
+        onClick={handleResetLesson}
+        title="载入沙盒综合示例（OutChar + 斐波那契 + 16×16 像素外框）"
+      >
+        <FileCode2 size={14} aria-hidden="true" />
+        <span>载入示例</span>
+      </button>
+      <button
+        type="button"
+        className="cw-btn cw-btn-computing cw-btn-sm"
+        data-testid="risc-sandbox-check-btn"
+        onClick={handleGrade}
+      >
+        <CheckCircle2 size={14} aria-hidden="true" />
+        <span>校验运行</span>
+      </button>
+    </>
+  ) : null;
 
-        <h2 className="cw-card-title" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <Cpu size={18} />
-          CS-RISC-16 微架构与汇编
-        </h2>
+  const leftRail = (
+    <LessonRail
+      stage="risc"
+      lessons={lessons}
+      activeLessonId={activeLesson?.id ?? level.id}
+      completions={completions}
+      unlockMode={unlockMode}
+      onSelectLesson={onSelectLesson}
+    />
+  );
 
-        <div className="cw-lesson-list" role="list">
-          {lessons.map((lesson) => {
-            const unlocked = isLessonUnlocked(lesson, completions, unlockMode);
-            const rec = completions[lesson.id];
-            return (
-              <button
-                key={lesson.id}
-                type="button"
-                className="cw-lesson-item"
-                disabled={!unlocked}
-                data-active={lesson.id === activeLesson?.id}
-                data-track="computing"
-                onClick={() => onSelectLesson(lesson.id)}
-              >
-                <span>
-                  <strong className="cw-mono">{lesson.id}</strong> {lesson.title}
-                </span>
-                {rec ? (
-                  <span
-                    className={`cw-badge ${
-                      rec.origin === 'user' ? 'cw-badge-success' : 'cw-badge-warning'
-                    }`}
-                  >
-                    {rec.origin === 'user' ? '已通' : '演示'}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
+  const centerWorkspace = (
+    <>
+      {activeLesson ? (
+        <LessonActionHeader
+          lesson={activeLesson}
+          completions={completions}
+          unlockMode={unlockMode}
+          autoSolve={level.isSandbox ? undefined : autoSolve}
+          onAutoSolve={level.isSandbox ? undefined : handleStartAutoSolve}
+          onStopAutoSolve={level.isSandbox ? undefined : handleStopAutoSolve}
+          onReset={handleResetLesson}
+          onSubmit={level.isSandbox ? undefined : handleGrade}
+          onNextLesson={(target) => onNavigateStage(target.stage, target.lesson.id)}
+          statusBadge={headerStatusBadge}
+          submission={submissionBanner}
+          extraActions={sandboxExtraActions}
+        />
+      ) : null}
 
-        <div className="risc-subtle-box">
-          <div className="risc-section-title">
-            <span>关卡目标</span>
-            <span className="cw-badge">{activeLesson?.courseRef}</span>
-          </div>
-          <p className="cw-card-desc" style={{ color: 'var(--ink-primary)' }}>
-            {level.goalSummary}
-          </p>
-          <ul className="risc-contract-list">
-            {level.ioContract.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="risc-subtle-box">
-          <div className="risc-section-title">
-            <span>渐进提示 ({revealedHints}/{level.hints.length})</span>
-            {revealedHints < level.hints.length ? (
-              <button
-                type="button"
-                className="cw-btn"
-                style={{ padding: '2px 8px', fontSize: 'var(--text-xs)' }}
-                onClick={() => setRevealedHints((h) => Math.min(level.hints.length, h + 1))}
-              >
-                查看提示
-              </button>
-            ) : null}
-          </div>
-          {revealedHints === 0 ? (
-            <p className="cw-card-desc" style={{ fontSize: 'var(--text-xs)' }}>
-              遇到困难时可逐条展开提示；也可按微拍单步观察总线与标志位。
-            </p>
-          ) : (
-            <ul className="risc-contract-list">
-              {level.hints.slice(0, revealedHints).map((hint, idx) => (
-                <li key={idx}>{hint}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </aside>
-
-      {/* Center Pane: Toolbar + Datapath SVG + Assembly Editor + Grade Output */}
-      <section className="cw-canvas-pane cw-dot-grid" aria-label="CS-RISC-16 核心实验区">
-        <div className="risc-toolbar">
+      <div className="risc-center-body cw-dot-grid" aria-label="CS-RISC-16 核心实验区">
+        {/* Compact, calm CPU execution control toolbar underneath LessonActionHeader */}
+        <div className="risc-exec-bar" role="toolbar" aria-label="CPU 执行与调试控制">
           <div className="risc-toolbar-group">
             <button
               type="button"
-              className="cw-btn"
+              className="cw-btn cw-btn-sm"
               onClick={handleStepPhase}
               disabled={stepDisabled}
               title="推进一个微架构阶段：FETCH → DECODE → EXECUTE"
             >
-              <StepForward size={15} />
-              微拍 (Phase)
+              <StepForward size={14} aria-hidden="true" />
+              <span>微拍 (Phase)</span>
             </button>
             <button
               type="button"
-              className="cw-btn"
+              className="cw-btn cw-btn-sm"
               onClick={handleStepInstruction}
               disabled={stepDisabled}
               title="完整执行 1 条指令（3 个微拍）"
             >
-              <FastForward size={15} />
-              单步 (Step)
+              <FastForward size={14} aria-hidden="true" />
+              <span>单步 (Step)</span>
             </button>
             <button
               type="button"
-              className="cw-btn"
+              className="cw-btn cw-btn-sm"
               onClick={handleTogglePlay}
-              disabled={!assembled.ok}
+              disabled={isAutoRunning || !assembled.ok}
               title="按微拍动画连续播放"
             >
-              {isPlaying ? <Pause size={15} /> : <Play size={15} />}
-              {isPlaying ? '暂停' : '动画'}
+              {isPlaying ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+              <span>{isPlaying ? '暂停' : '动画'}</span>
             </button>
             <button
               type="button"
-              className="cw-btn cw-btn-computing"
+              className="cw-btn cw-btn-sm cw-btn-computing"
               onClick={handleRunAll}
               disabled={stepDisabled}
               title="全速执行至 HLT、故障或命中断点"
             >
-              <Play size={15} />
-              运行
+              <Play size={14} aria-hidden="true" />
+              <span>运行</span>
             </button>
-            <button type="button" className="cw-btn" onClick={handleReset} title="重新汇编并复位 CPU">
-              <RotateCcw size={15} />
-              重置
+            <button
+              type="button"
+              className="cw-btn cw-btn-sm"
+              onClick={handleResetCpu}
+              disabled={isAutoRunning}
+              title="保留当前代码，重新汇编并复位处理器寄存器与内存"
+            >
+              <RotateCcw size={14} aria-hidden="true" />
+              <span>复位 CPU</span>
             </button>
           </div>
 
-          <div className="risc-toolbar-group">
-            {unlockMode === 'demo' && !level.isSandbox ? (
-              <button
-                type="button"
-                className="cw-btn cw-btn-demo"
-                onClick={handleLoadReference}
-                title="演示模式：载入官方参考汇编（判题后记为演示参考，不覆盖个人独立通关证明）"
-              >
-                <Sparkles size={15} />
-                载入官方参考汇编
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="cw-btn cw-btn-computing"
-              onClick={handleGrade}
-              data-testid="risc-grade-btn"
-            >
-              <CheckCircle2 size={15} />
-              {level.isSandbox ? '校验运行' : '提交判题'}
-            </button>
+          <div className="risc-exec-telemetry cw-mono" aria-label="处理器运行状态摘要">
+            <span>
+              PC <strong>{formatHex12(machine.pc)}</strong>
+            </span>
+            <span className="risc-exec-divider" aria-hidden="true">
+              |
+            </span>
+            <span>
+              阶段 <strong>{machine.halted ? (machine.fault ? 'FAULT' : 'HLT') : machine.phase}</strong>
+            </span>
+            <span className="risc-exec-divider" aria-hidden="true">
+              |
+            </span>
+            <span>
+              {machine.cycle}c · {machine.instructionCount}i
+            </span>
           </div>
         </div>
 
+        {/* Datapath Diagram Instrument */}
         <DatapathDiagram machine={machine} />
 
-        {/* Assembly Editor with PC Highlight & Breakpoints */}
+        {/* Assembly Editor with Streaming Glow, PC Highlight & Breakpoints */}
         <section className="risc-editor-card" aria-label="CS-RISC-16 汇编编辑器">
           <div className="risc-editor-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div className="risc-editor-header-left">
               <strong>汇编代码（{level.id}）</strong>
-              {loadedFromDemo ? (
-                <span className="cw-badge cw-badge-warning">官方参考演示</span>
+              {solvedBy === 'auto' ? (
+                <span className="cw-badge cw-badge-autosolve">✦ 自动通关演示</span>
+              ) : solvedBy === 'demo' ? (
+                <span className="cw-badge cw-badge-warning">◈ 官方参考演示</span>
               ) : null}
               <span className="cw-badge cw-mono">
                 {assembled.ok
@@ -593,26 +760,28 @@ export function RiscWorkbench({
                   : `${assembled.diagnostics.length} 处汇编错误`}
               </span>
             </div>
-            <span style={{ color: 'var(--ink-muted)' }}>
-              点击行号/地址可设断点（红点） · 当前 PC 行高亮
+            <span className="risc-editor-tip">
+              点击行号/地址切换断点（红点） · 当前执行行自动高亮
             </span>
           </div>
 
-          <div className="risc-editor-body">
+          <div className="risc-editor-body" ref={editorBodyRef}>
             <div className="risc-gutter" aria-label="行号与断点槽">
               {lines.map((_, idx) => {
                 const lineNum = idx + 1;
                 const mappedAddr = assembled.ok ? assembled.lineToAddr[lineNum] : undefined;
                 const hasAddr = mappedAddr !== undefined;
                 const isBp = hasAddr && breakpoints.has(mappedAddr);
-                const isPc = activePcLine === lineNum;
-                const isErr = errorLines.has(lineNum);
+                const isStreaming = streamingLine === lineNum;
+                const isPc = !isStreaming && activePcLine === lineNum;
+                const isErr = !isAutoRunning && errorLines.has(lineNum);
                 return (
                   <button
                     key={lineNum}
                     type="button"
                     className="risc-gutter-row"
                     data-clickable={hasAddr}
+                    data-streaming={isStreaming}
                     data-pc={isPc}
                     data-error={isErr}
                     onClick={() => {
@@ -636,10 +805,11 @@ export function RiscWorkbench({
             </div>
 
             <div className="risc-textarea-wrap">
-              {activePcLine !== null ? (
+              {highlightedLine !== null ? (
                 <div
                   className="risc-pc-highlight-bar"
-                  style={{ top: `${10 + (activePcLine - 1) * 22}px` }}
+                  data-mode={highlightMode}
+                  style={{ top: `${10 + (highlightedLine - 1) * 22}px` }}
                   aria-hidden="true"
                 />
               ) : null}
@@ -654,7 +824,7 @@ export function RiscWorkbench({
             </div>
           </div>
 
-          {!assembled.ok ? (
+          {!assembled.ok && !isAutoRunning ? (
             <div className="risc-diag-list" role="alert">
               {assembled.diagnostics.map((diag, idx) => (
                 <div key={idx} className="risc-diag-item">
@@ -665,7 +835,7 @@ export function RiscWorkbench({
           ) : null}
         </section>
 
-        {/* Grading Result Panel */}
+        {/* Detailed Per-Case Grading Breakdown */}
         {gradeResult ? (
           <section
             className="risc-grade-card"
@@ -676,7 +846,7 @@ export function RiscWorkbench({
             <div className="risc-section-title">
               <span>{gradeResult.summary}</span>
               <span
-                className={`cw-badge ${
+                className={`cw-badge cw-mono ${
                   gradeResult.passed ? 'cw-badge-success' : 'cw-badge-warning'
                 }`}
               >
@@ -687,8 +857,12 @@ export function RiscWorkbench({
               <div key={c.id} className="risc-case-row">
                 <div>
                   <strong className="cw-mono">{c.label}</strong>
-                  {c.hidden ? <span className="cw-badge" style={{ marginLeft: '6px' }}>隐藏</span> : null}
-                  <div style={{ color: 'var(--ink-secondary)', marginTop: '2px' }}>{c.detail}</div>
+                  {c.hidden ? (
+                    <span className="cw-badge" style={{ marginLeft: '6px' }}>
+                      隐藏
+                    </span>
+                  ) : null}
+                  <div className="risc-case-detail">{c.detail}</div>
                 </div>
                 <span
                   className={`cw-badge cw-mono ${
@@ -701,159 +875,179 @@ export function RiscWorkbench({
             ))}
           </section>
         ) : null}
+      </div>
+    </>
+  );
+
+  const rightInspector = (
+    <>
+      {/* 1. Registers & Flags Instrument */}
+      <section className="risc-panel" aria-label="寄存器组与标志位">
+        <div className="risc-section-title">
+          <span>寄存器组与标志位</span>
+          <button
+            type="button"
+            className="cw-btn cw-btn-xs"
+            onClick={() => setSignedView((v) => !v)}
+          >
+            {signedView ? '有符号 I16' : '无符号 U16'}
+          </button>
+        </div>
+
+        <div className="risc-reg-grid">
+          {([
+            REG.R0,
+            REG.R1,
+            REG.R2,
+            REG.R3,
+            REG.R4,
+            REG.R5,
+            REG.R6,
+            REG.R7,
+          ] as const).map((regId) => (
+            <div
+              key={regId}
+              className="risc-reg-cell"
+              data-written={machine.trace.lastWrittenReg === regId}
+              data-read={machine.trace.lastReadRegs.includes(regId)}
+            >
+              <strong>{REG_NAMES[regId]}</strong>
+              <span>{formatRegValue(machine.regs[regId], regId, signedView)}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="risc-ptr-grid" aria-label="栈指针与程序计数器">
+          {([REG.SP, REG.FP, REG.PC] as const).map((regId) => (
+            <div
+              key={regId}
+              className="risc-reg-cell"
+              data-written={machine.trace.lastWrittenReg === regId}
+              data-read={machine.trace.lastReadRegs.includes(regId)}
+            >
+              <strong>{REG_NAMES[regId]}</strong>
+              <span>{formatRegValue(machine.regs[regId], regId, signedView)}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="risc-flags-row" aria-label="标志寄存器 FLAGS">
+          {(
+            [
+              ['Z', 'Zero (结果=0)', machine.flags.Z],
+              ['C', 'Carry/Borrow', machine.flags.C],
+              ['N', 'Negative (bit15)', machine.flags.N],
+              ['V', 'Signed Overflow', machine.flags.V],
+            ] as const
+          ).map(([name, tip, val]) => (
+            <div
+              key={name}
+              className="risc-flag-pill"
+              data-flag={name}
+              data-on={val}
+              title={tip}
+            >
+              <span>{name}</span>
+              <strong>{val ? '1' : '0'}</strong>
+            </div>
+          ))}
+        </div>
+
+        <div className="risc-signed-hint cw-mono">
+          有符号判据：JL (N≠V = {String(machine.flags.N !== machine.flags.V)}) · JGE (N=V ={' '}
+          {String(machine.flags.N === machine.flags.V)})
+        </div>
       </section>
 
-      {/* Right Pane: Registers/FLAGS, Inspector Tabs (MMIO/Framebuffer, Call Frames, Memory), Appendix C Contrast */}
-      <aside className="cw-pane cw-pane-right" aria-label="寄存器、内存与外设观测面板">
-        {/* Registers & Flags */}
-        <div className="risc-subtle-box">
-          <div className="risc-section-title">
-            <span>寄存器组与标志位</span>
-            <button
-              type="button"
-              className="cw-btn"
-              style={{ padding: '2px 8px', fontSize: 'var(--text-xs)' }}
-              onClick={() => setSignedView((v) => !v)}
-            >
-              {signedView ? '显示：有符号 (I16)' : '显示：无符号 (U16)'}
-            </button>
-          </div>
+      {/* 2. Live Inspector Tabs: MMIO/Framebuffer, Call Frames, Unified Memory */}
+      <div className="risc-tabs" role="tablist" aria-label="观测面板切换">
+        <button
+          type="button"
+          role="tab"
+          className="risc-tab-btn"
+          aria-selected={inspectorTab === 'mmio'}
+          data-active={inspectorTab === 'mmio'}
+          onClick={() => setInspectorTab('mmio')}
+        >
+          MMIO 与显存
+        </button>
+        <button
+          type="button"
+          role="tab"
+          className="risc-tab-btn"
+          aria-selected={inspectorTab === 'stack'}
+          data-active={inspectorTab === 'stack'}
+          onClick={() => setInspectorTab('stack')}
+        >
+          调用栈帧 ({machine.callFrames.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          className="risc-tab-btn"
+          aria-selected={inspectorTab === 'memory'}
+          data-active={inspectorTab === 'memory'}
+          onClick={() => setInspectorTab('memory')}
+        >
+          统一内存
+        </button>
+      </div>
 
-          <div className="risc-reg-grid">
-            {([
-              REG.R0,
-              REG.R1,
-              REG.R2,
-              REG.R3,
-              REG.R4,
-              REG.R5,
-              REG.R6,
-              REG.R7,
-              REG.SP,
-              REG.FP,
-              REG.PC,
-            ] as const).map((regId) => (
-              <div
-                key={regId}
-                className="risc-reg-cell"
-                data-written={machine.trace.lastWrittenReg === regId}
-                data-read={machine.trace.lastReadRegs.includes(regId)}
-              >
-                <strong>{REG_NAMES[regId]}</strong>
-                <span>{formatRegValue(machine.regs[regId], regId, signedView)}</span>
-              </div>
-            ))}
-          </div>
+      {inspectorTab === 'mmio' ? (
+        <section className="risc-panel" aria-label="MMIO 外设与像素显存">
+          <label className="risc-field-label">
+            <span>输入队列 [0xE02]（支持十进制/0x十六进制/负数）</span>
+            <input
+              type="text"
+              className="risc-input-field"
+              value={inputText}
+              onChange={(e) => {
+                cancelRunningAutoSolve();
+                setInputText(e.target.value);
+                setMachineDirty(true);
+              }}
+            />
+          </label>
 
-          <div className="risc-flags-row" aria-label="标志寄存器 FLAGS">
-            {(
-              [
-                ['Z', 'Zero (结果=0)', machine.flags.Z],
-                ['C', 'Carry/Borrow', machine.flags.C],
-                ['N', 'Negative (bit15)', machine.flags.N],
-                ['V', 'Signed Overflow', machine.flags.V],
-              ] as const
-            ).map(([name, tip, val]) => (
-              <div key={name} className="risc-flag-pill" data-on={val} title={tip}>
-                <span>{name}</span>
-                <strong>{val ? '1' : '0'}</strong>
-              </div>
-            ))}
-          </div>
-          <div className="cw-mono" style={{ fontSize: '11px', color: 'var(--ink-muted)', textAlign: 'center' }}>
-            有符号跳转判据：JL (N≠V = {String(machine.flags.N !== machine.flags.V)}) · JGE (N=V ={' '}
-            {String(machine.flags.N === machine.flags.V)})
-          </div>
-        </div>
-
-        {/* Inspector Tabs */}
-        <div className="risc-tabs" role="tablist" aria-label="观测面板切换">
-          <button
-            type="button"
-            role="tab"
-            className="risc-tab-btn"
-            aria-selected={inspectorTab === 'mmio'}
-            data-active={inspectorTab === 'mmio'}
-            onClick={() => setInspectorTab('mmio')}
-          >
-            MMIO 与显存
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="risc-tab-btn"
-            aria-selected={inspectorTab === 'stack'}
-            data-active={inspectorTab === 'stack'}
-            onClick={() => setInspectorTab('stack')}
-          >
-            调用栈帧 ({machine.callFrames.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="risc-tab-btn"
-            aria-selected={inspectorTab === 'memory'}
-            data-active={inspectorTab === 'memory'}
-            onClick={() => setInspectorTab('memory')}
-          >
-            统一内存
-          </button>
-        </div>
-
-        {inspectorTab === 'mmio' ? (
-          <div className="risc-subtle-box">
-            <label style={{ fontSize: 'var(--text-xs)', fontWeight: 600 }}>
-              输入队列 [0xE02]（逗号或空格分隔，支持十进制/0x十六进制/负数）
-              <input
-                type="text"
-                className="risc-input-field"
-                style={{ marginTop: '4px' }}
-                value={inputText}
-                onChange={(e) => {
-                  setInputText(e.target.value);
-                  setMachineDirty(true);
-                }}
-              />
-            </label>
-
-            <div>
-              <div className="risc-section-title" style={{ fontSize: 'var(--text-xs)' }}>
-                <span>数值输出流 OutNum [0xE00]</span>
-                <span className="cw-mono" style={{ color: 'var(--ink-muted)' }}>
-                  {machine.outNum.length} 项
-                </span>
-              </div>
-              <div className="risc-console-box">
-                {machine.outNum.length === 0
-                  ? '（尚无输出）'
-                  : machine.outNum
-                      .map((v) =>
-                        signedView ? `${toI16(v)} (${formatHex16(v)})` : `${v} (${formatHex16(v)})`
-                      )
-                      .join(', ')}
-              </div>
+          <div>
+            <div className="risc-section-title" style={{ fontSize: 'var(--text-xs)' }}>
+              <span>数值输出流 OutNum [0xE00]</span>
+              <span className="cw-mono" style={{ color: 'var(--ink-muted)' }}>
+                {machine.outNum.length} 项
+              </span>
             </div>
-
-            <div>
-              <div className="risc-section-title" style={{ fontSize: 'var(--text-xs)' }}>
-                <span>字符终端 OutChar [0xE01]</span>
-              </div>
-              <div className="risc-console-box">
-                {machine.outChar.length === 0 ? '（尚无字符输出）' : machine.outChar}
-              </div>
+            <div className="risc-console-box">
+              {machine.outNum.length === 0
+                ? '（尚无输出）'
+                : machine.outNum
+                    .map((v) =>
+                      signedView ? `${toI16(v)} (${formatHex16(v)})` : `${v} (${formatHex16(v)})`
+                    )
+                    .join(', ')}
             </div>
+          </div>
 
-            <div className="risc-fb-wrap">
-              <div className="risc-section-title" style={{ width: '100%', fontSize: 'var(--text-xs)' }}>
-                <span>16×16 像素显存 [0xF00–0xFFF]</span>
-                <span className="cw-mono" style={{ color: 'var(--ink-muted)' }}>
-                  {hoveredPixel
-                    ? `(${hoveredPixel.x},${hoveredPixel.y}) ${formatHex12(
-                        MEM_MAP.FB_START + hoveredPixel.y * 16 + hoveredPixel.x
-                      )} = ${hoveredPixel.color} ${PALETTE_16_NAMES[hoveredPixel.color]}`
-                    : '悬停查看像素地址'}
-                </span>
-              </div>
+          <div>
+            <div className="risc-section-title" style={{ fontSize: 'var(--text-xs)' }}>
+              <span>字符终端 OutChar [0xE01]</span>
+            </div>
+            <div className="risc-console-box">
+              {machine.outChar.length === 0 ? '（尚无字符输出）' : machine.outChar}
+            </div>
+          </div>
+
+          <div className="risc-fb-wrap">
+            <div className="risc-section-title" style={{ width: '100%', fontSize: 'var(--text-xs)' }}>
+              <span>16×16 像素显存 [0xF00–0xFFF]</span>
+              <span className="cw-mono" style={{ color: 'var(--ink-muted)' }}>
+                {hoveredPixel
+                  ? `(${hoveredPixel.x},${hoveredPixel.y}) ${formatHex12(
+                      MEM_MAP.FB_START + hoveredPixel.y * 16 + hoveredPixel.x
+                    )} = ${hoveredPixel.color}`
+                  : '悬停看地址'}
+              </span>
+            </div>
+            <div className="risc-fb-bezel">
               <canvas
                 ref={fbCanvasRef}
                 width={224}
@@ -863,135 +1057,193 @@ export function RiscWorkbench({
                 onMouseMove={handleFbMouseMove}
                 onMouseLeave={() => setHoveredPixel(null)}
               />
-              <div className="risc-palette-strip" aria-label="16 色调色板索引">
-                {PALETTE_16.map((hex, idx) => (
-                  <span
-                    key={idx}
-                    className="risc-swatch"
-                    style={{
-                      backgroundColor: hex,
-                      color: idx === 1 || idx === 5 || idx === 9 || idx === 10 || idx === 14 ? '#111827' : '#F8FAFC',
-                    }}
-                    title={`色号 ${idx}: ${PALETTE_16_NAMES[idx]} (${hex})`}
-                  >
-                    {idx.toString(16).toUpperCase()}
-                  </span>
-                ))}
-              </div>
             </div>
-          </div>
-        ) : null}
-
-        {inspectorTab === 'stack' ? (
-          <div className="risc-subtle-box">
-            <div className="risc-section-title">
-              <span>实时调用栈帧（FP / SP 链）</span>
-              <span className="cw-mono" style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-muted)' }}>
-                深度 {machine.callFrames.length} · 峰值 {machine.stats.maxCallDepth}
-              </span>
-            </div>
-            {machine.callFrames.length === 0 ? (
-              <p className="cw-card-desc" style={{ fontSize: 'var(--text-xs)' }}>
-                当前位于顶层入口，尚无活跃函数栈帧。执行 CALL 与 PUSH FP / MOV FP, SP 后，每层递归栈帧会实时在此展开。
-              </p>
-            ) : (
-              <div className="risc-frame-list">
-                {machine.callFrames.map((frame) => (
-                  <div
-                    key={`${frame.index}-${frame.fp}`}
-                    className="risc-frame-card"
-                    data-top={frame.index === 0}
-                  >
-                    <div className="risc-section-title" style={{ fontSize: 'var(--text-xs)' }}>
-                      <span className="cw-mono">
-                        #{frame.index} {frame.functionName}()
-                      </span>
-                      <span className="cw-badge cw-mono">
-                        {frame.hasFramePointer ? `FP=${formatHex12(frame.fp)}` : 'Leaf CALL'}
-                      </span>
-                    </div>
-                    <div className="cw-mono" style={{ fontSize: '11px', color: 'var(--ink-secondary)' }}>
-                      RA={frame.returnAddr !== null ? formatHex12(frame.returnAddr) : '—'} · SavedFP=
-                      {frame.savedFp !== null ? formatHex12(frame.savedFp) : '—'} · SP=
-                      {formatHex12(frame.sp)}
-                    </div>
-                    {frame.args.length > 0 ? (
-                      <div className="cw-mono" style={{ fontSize: '11px' }}>
-                        实参：
-                        {frame.args
-                          .map((s) => `[FP+${s.offsetFromFp}]=${signedView ? toI16(s.value) : s.value}`)
-                          .join(', ')}
-                      </div>
-                    ) : null}
-                    {frame.locals.length > 0 ? (
-                      <div className="cw-mono" style={{ fontSize: '11px' }}>
-                        局部：
-                        {frame.locals
-                          .map((s) => `[FP${s.offsetFromFp}]=${signedView ? toI16(s.value) : s.value}`)
-                          .join(', ')}
-                      </div>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ) : null}
-
-        {inspectorTab === 'memory' ? (
-          <div className="risc-subtle-box">
-            <div className="risc-tabs" role="tablist" aria-label="内存分段切换">
-              {(
-                [
-                  ['code', 'Code 0x000'],
-                  ['data', 'Data 0x600'],
-                  ['stack', 'Stack ↓'],
-                ] as const
-              ).map(([tabKey, label]) => (
-                <button
-                  key={tabKey}
-                  type="button"
-                  role="tab"
-                  className="risc-tab-btn cw-mono"
-                  aria-selected={memoryTab === tabKey}
-                  data-active={memoryTab === tabKey}
-                  onClick={() => setMemoryTab(tabKey)}
+            <div className="risc-palette-strip" aria-label="16 色调色板索引">
+              {PALETTE_16.map((hex, idx) => (
+                <span
+                  key={idx}
+                  className="risc-swatch"
+                  title={`色号 ${idx}: ${PALETTE_16_NAMES[idx]} (${hex})`}
                 >
-                  {label}
-                </button>
+                  <span
+                    className="risc-swatch-chip"
+                    style={{ backgroundColor: hex }}
+                    aria-hidden="true"
+                  />
+                  <span>{idx.toString(16).toUpperCase()}</span>
+                </span>
               ))}
             </div>
+          </div>
+        </section>
+      ) : null}
 
-            <div className="risc-mem-list">
-              {memoryRows.map((row) => (
-                <div key={row.addr} className="risc-mem-row" data-highlight={row.highlight}>
-                  <strong>{formatHex12(row.addr)}</strong>
-                  <span>
-                    {memoryTab === 'code'
-                      ? `0x${(row.word >>> 0).toString(16).toUpperCase().padStart(8, '0')}`
-                      : formatHex16(row.word)}
-                  </span>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {row.text}
-                  </span>
+      {inspectorTab === 'stack' ? (
+        <section className="risc-panel" aria-label="实时调用栈帧观测">
+          <div className="risc-section-title">
+            <span>实时调用栈帧（FP / SP 链）</span>
+            <span className="cw-mono" style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-muted)' }}>
+              深度 {machine.callFrames.length} · 峰值 {machine.stats.maxCallDepth}
+            </span>
+          </div>
+          {machine.callFrames.length === 0 ? (
+            <p className="risc-muted-copy">
+              当前位于顶层入口，尚无活跃函数栈帧。执行 CALL 与 PUSH FP / MOV FP, SP 后，每层递归栈帧会实时在此展开。
+            </p>
+          ) : (
+            <div className="risc-frame-list">
+              {machine.callFrames.map((frame) => (
+                <div
+                  key={`${frame.index}-${frame.fp}`}
+                  className="risc-frame-card"
+                  data-top={frame.index === 0}
+                >
+                  <div className="risc-section-title" style={{ fontSize: 'var(--text-xs)' }}>
+                    <span className="cw-mono">
+                      #{frame.index} {frame.functionName}()
+                    </span>
+                    <span className="cw-badge cw-mono">
+                      {frame.hasFramePointer ? `FP=${formatHex12(frame.fp)}` : 'Leaf CALL'}
+                    </span>
+                  </div>
+                  <div className="risc-frame-meta cw-mono">
+                    RA={frame.returnAddr !== null ? formatHex12(frame.returnAddr) : '—'} · SavedFP=
+                    {frame.savedFp !== null ? formatHex12(frame.savedFp) : '—'} · SP=
+                    {formatHex12(frame.sp)}
+                  </div>
+                  {frame.args.length > 0 ? (
+                    <div className="risc-frame-slots cw-mono">
+                      实参：
+                      {frame.args
+                        .map((s) => `[FP+${s.offsetFromFp}]=${signedView ? toI16(s.value) : s.value}`)
+                        .join(', ')}
+                    </div>
+                  ) : null}
+                  {frame.locals.length > 0 ? (
+                    <div className="risc-frame-slots cw-mono">
+                      局部：
+                      {frame.locals
+                        .map((s) => `[FP${s.offsetFromFp}]=${signedView ? toI16(s.value) : s.value}`)
+                        .join(', ')}
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>
-          </div>
-        ) : null}
+          )}
+        </section>
+      ) : null}
 
-        {/* Brookshear Appendix C & Course Contrast Card */}
-        <CourseContrastCard
-          title={level.contrast.title}
-          courseRef={level.contrast.courseRef}
-          accent="computing"
-          leftTitle={level.contrast.leftTitle}
-          leftBody={<p>{level.contrast.leftBody}</p>}
-          rightTitle={level.contrast.rightTitle}
-          rightBody={<p>{level.contrast.rightBody}</p>}
-          takeaway={level.contrast.takeaway}
-        />
-      </aside>
-    </div>
+      {inspectorTab === 'memory' ? (
+        <section className="risc-panel" aria-label="统一 4096 字内存浏览">
+          <div className="risc-tabs" role="tablist" aria-label="内存分段切换">
+            {(
+              [
+                ['code', 'Code 0x000'],
+                ['data', 'Data 0x600'],
+                ['stack', 'Stack ↓'],
+              ] as const
+            ).map(([tabKey, label]) => (
+              <button
+                key={tabKey}
+                type="button"
+                role="tab"
+                className="risc-tab-btn cw-mono"
+                aria-selected={memoryTab === tabKey}
+                data-active={memoryTab === tabKey}
+                onClick={() => setMemoryTab(tabKey)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="risc-mem-list">
+            {memoryRows.map((row) => (
+              <div key={row.addr} className="risc-mem-row" data-highlight={row.highlight}>
+                <strong>{formatHex12(row.addr)}</strong>
+                <span>
+                  {memoryTab === 'code'
+                    ? `0x${(row.word >>> 0).toString(16).toUpperCase().padStart(8, '0')}`
+                    : formatHex16(row.word)}
+                </span>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {row.text}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* 3. Collapsible Mission Contract & Progressive Hints Card */}
+      <details className="risc-mission-details" open>
+        <summary className="risc-mission-summary">
+          <span className="risc-mission-summary-left">
+            <ChevronDown size={15} className="risc-mission-chevron" aria-hidden="true" />
+            <span>任务契约与渐进提示</span>
+          </span>
+          <span className="cw-badge cw-mono">
+            提示 {revealedHints}/{level.hints.length}
+          </span>
+        </summary>
+        <div className="risc-mission-body">
+          <p className="risc-mission-goal">{level.goalSummary}</p>
+          <ul className="risc-contract-list">
+            {level.ioContract.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+
+          <div className="risc-hints-block">
+            <div className="risc-section-title" style={{ fontSize: 'var(--text-xs)' }}>
+              <span>渐进提示 ({revealedHints}/{level.hints.length})</span>
+              {revealedHints < level.hints.length ? (
+                <button
+                  type="button"
+                  className="cw-btn cw-btn-xs"
+                  onClick={() => setRevealedHints((h) => Math.min(level.hints.length, h + 1))}
+                >
+                  查看提示
+                </button>
+              ) : null}
+            </div>
+            {revealedHints === 0 ? (
+              <p className="risc-muted-copy">
+                遇到困难时可逐条展开提示，或点击顶部「自动通关」观看分步汇编与微架构演示。
+              </p>
+            ) : (
+              <ul className="risc-contract-list">
+                {level.hints.slice(0, revealedHints).map((hint, idx) => (
+                  <li key={idx}>{hint}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </details>
+
+      {/* 4. Brookshear Appendix C & Course Contrast Card */}
+      <CourseContrastCard
+        title={level.contrast.title}
+        courseRef={level.contrast.courseRef}
+        accent="computing"
+        leftTitle={level.contrast.leftTitle}
+        leftBody={<p>{level.contrast.leftBody}</p>}
+        rightTitle={level.contrast.rightTitle}
+        rightBody={<p>{level.contrast.rightBody}</p>}
+        takeaway={level.contrast.takeaway}
+      />
+    </>
+  );
+
+  return (
+    <WorkbenchLayout
+      dataWorkbench="risc"
+      track="computing"
+      left={leftRail}
+      center={centerWorkspace}
+      right={rightInspector}
+    />
   );
 }

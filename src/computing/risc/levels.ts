@@ -4,6 +4,7 @@
  * assemble() + createMachine() + runMachine() with independent mathematical oracles.
  */
 
+import type { CompletionOrigin } from '../../platform/contracts.ts';
 import { assemble, type AssembleDiagnostic } from './assembler.ts';
 import { formatHex16, MEM_MAP, toI16, toU16 } from './isa.ts';
 import { createMachine, runMachine, type MachineState } from './machine.ts';
@@ -871,6 +872,14 @@ export const RISC_LEVEL_BY_ID: Readonly<Record<string, RiscLevelSpec>> = Object.
 export interface RiscDraftPayload {
   readonly source: string;
   readonly loadedFromDemo: boolean;
+  readonly solvedBy?: CompletionOrigin;
+}
+
+export function resolveRiscDraftOrigin(draft: RiscDraftPayload): CompletionOrigin {
+  if (draft.solvedBy === 'user' || draft.solvedBy === 'auto' || draft.solvedBy === 'demo') {
+    return draft.solvedBy;
+  }
+  return draft.loadedFromDemo ? 'demo' : 'user';
 }
 
 export function parseRiscDraft(raw: unknown): RiscDraftPayload | null {
@@ -880,9 +889,22 @@ export function parseRiscDraft(raw: unknown): RiscDraftPayload | null {
   if (raw && typeof raw === 'object') {
     const rec = raw as Record<string, unknown>;
     if (typeof rec.source === 'string' && rec.source.trim().length > 0) {
+      const rawSolvedBy = rec.solvedBy;
+      const solvedBy: CompletionOrigin | undefined =
+        rawSolvedBy === 'user' || rawSolvedBy === 'auto' || rawSolvedBy === 'demo'
+          ? rawSolvedBy
+          : undefined;
+      const loadedFromDemo = rec.loadedFromDemo === true || solvedBy === 'demo';
+      if (solvedBy !== undefined) {
+        return {
+          source: rec.source,
+          loadedFromDemo,
+          solvedBy,
+        };
+      }
       return {
         source: rec.source,
-        loadedFromDemo: rec.loadedFromDemo === true,
+        loadedFromDemo,
       };
     }
   }

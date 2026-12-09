@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
   CheckCircle2,
   FastForward,
-  FileCode2,
   Hammer,
   Pause,
   Play,
@@ -11,8 +9,15 @@ import {
   Sparkles,
   StepForward,
 } from 'lucide-react';
+import { useAutoSolveRunner } from '../../../platform/autoSolve.ts';
 import { CourseContrastCard } from '../../../platform/components/CourseContrastCard.tsx';
-import { isLessonUnlocked, type TrackWorkbenchProps } from '../../../platform/contracts.ts';
+import {
+  LessonActionHeader,
+  type SubmissionBannerState,
+} from '../../../platform/components/LessonActionHeader.tsx';
+import { LessonRail } from '../../../platform/components/LessonRail.tsx';
+import { WorkbenchLayout } from '../../../platform/components/WorkbenchLayout.tsx';
+import type { TrackWorkbenchProps } from '../../../platform/contracts.ts';
 import {
   formatHex12,
   formatHex16,
@@ -34,11 +39,17 @@ import {
   stepPhase,
   type MachineState,
 } from '../../risc/machine.ts';
+import {
+  buildCompilerAutoSolvePlan,
+  createCompilerAutoSolveSteps,
+} from '../autoSolvePlan.ts';
 import type { Span, Token } from '../lexer.ts';
 import {
   getCompilerLevel,
   gradeCompilerLevel,
   parseCompilerDraft,
+  resolveCompilerDraftOrigin,
+  type CompilerDraftOrigin,
   type CompilerDraftPayload,
   type CompilerGradeResult,
 } from '../levels.ts';
@@ -105,12 +116,32 @@ function stageLabelZh(stage: 'lexer' | 'parser' | 'semantic' | 'assembler'): str
   }
 }
 
-function lineSpanRange(source: string, span: Span | null): { startLine: number; endLine: number } | null {
+function lineSpanRange(
+  source: string,
+  span: Span | null
+): { startLine: number; endLine: number } | null {
   if (!span) return null;
   const startLine = span.line;
   const slice = source.slice(span.start, Math.max(span.start, span.end));
   const extraLines = (slice.match(/\n/g) ?? []).length;
   return { startLine, endLine: startLine + extraLines };
+}
+
+function computeLineOffsets(source: string, lineNumber: number): { start: number; end: number } | null {
+  if (lineNumber < 1) return null;
+  let currentLine = 1;
+  let start = 0;
+  for (let i = 0; i <= source.length; i += 1) {
+    const ch = i < source.length ? source[i] : '\n';
+    if (ch === '\n') {
+      if (currentLine === lineNumber) {
+        return { start, end: i };
+      }
+      currentLine += 1;
+      start = i + 1;
+    }
+  }
+  return null;
 }
 
 function drawFramebufferCanvas(
@@ -157,19 +188,7 @@ export function CompilerWorkbench({
   onNavigateStage,
 }: TrackWorkbenchProps) {
   const activeLesson = lessons.find((item) => item.id === activeLessonId) ?? lessons[0];
-  const level = useMemo(() => getCompilerLevel(activeLesson?.id ?? 'C01'), [activeLesson?.id]);
-
-  // Next sequential non-sandbox lesson for "下一关" button (strictly gated on isLessonUnlocked)
-  const nextLesson = useMemo(() => {
-    const orderedLessons = lessons.filter((l) => l.kind === 'lesson');
-    const idx = orderedLessons.findIndex((l) => l.id === level.id);
-    if (idx < 0 || idx + 1 >= orderedLessons.length) return null;
-    return orderedLessons[idx + 1];
-  }, [lessons, level.id]);
-
-  const canAdvanceNext = nextLesson
-    ? isLessonUnlocked(nextLesson, completions, unlockMode)
-    : false;
+  const level = useMemo(() => getCompilerLevel(activeLesson.id), [activeLesson.id]);
 
   const loadInitialDraft = useCallback(
     (lessonId: string): CompilerDraftPayload => {
@@ -180,6 +199,7 @@ export function CompilerWorkbench({
       return {
         source: getCompilerLevel(lessonId).starterSource,
         loadedFromDemo: false,
+        solvedBy: 'user',
       };
     },
     [getDraft]
@@ -189,12 +209,16 @@ export function CompilerWorkbench({
 
   const [source, setSource] = useState<string>(() => initialDraft.source);
   const [inputText, setInputText] = useState<string>(() => level.defaultInputs.join(', '));
-  const [loadedFromDemo, setLoadedFromDemo] = useState<boolean>(() => initialDraft.loadedFromDemo);
+  const [solvedBy, setSolvedBy] = useState<CompilerDraftOrigin>(() =>
+    resolveCompilerDraftOrigin(initialDraft)
+  );
   const [revealedHints, setRevealedHints] = useState<number>(0);
   const [signedView, setSignedView] = useState<boolean>(true);
   const [gradeResult, setGradeResult] = useState<CompilerGradeResult | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [machineDirty, setMachineDirty] = useState<boolean>(false);
+  const [streamingLine, setStreamingLine] = useState<number | null>(null);
+  const [spotlightLabel, setSpotlightLabel] = useState<string | null>(null);
 
   // 4-Stage Linked Selection State
   const [selectedAstNodeId, setSelectedAstNodeId] = useState<string | null>(null);
@@ -204,6 +228,9 @@ export function CompilerWorkbench({
   const [hoveredPixel, setHoveredPixel] = useState<{ x: number; y: number; color: number } | null>(
     null
   );
+
+  const autoSolve = useAutoSolveRunner([level.id]);
+  const isAutoRunning = autoSolve.status === 'running';
 
   const compiled = useMemo(() => compileMiniC(source), [source]);
 
@@ -225,8 +252,10 @@ export function CompilerWorkbench({
 
   const fbCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const targetFbCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const editorBodyRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const backdropRef = useRef<HTMLPreElement | null>(null);
+  const asmScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Reset local workbench state when switching lessons
   const prevLessonIdRef = useRef<string>(level.id);
@@ -237,17 +266,33 @@ export function CompilerWorkbench({
     const nextInputs = level.defaultInputs.join(', ');
     setSource(nextDraft.source);
     setInputText(nextInputs);
-    setLoadedFromDemo(nextDraft.loadedFromDemo);
+    setSolvedBy(resolveCompilerDraftOrigin(nextDraft));
     setRevealedHints(0);
     setGradeResult(null);
     setIsPlaying(false);
     setMachineDirty(false);
+    setStreamingLine(null);
+    setSpotlightLabel(null);
     setSelectedAstNodeId(null);
     setSelectedTokenId(null);
     setHoveredTokenId(null);
     setCollapsedAstIds(new Set());
     setMachine(buildFreshMachine(nextDraft.source, nextInputs));
   }, [level, loadInitialDraft, buildFreshMachine]);
+
+  // Clear transient streaming/spotlight visuals if autoSolve exits running state
+  useEffect(() => {
+    if (autoSolve.status !== 'running') {
+      setStreamingLine(null);
+      setSpotlightLabel(null);
+    }
+  }, [autoSolve.status]);
+
+  // Keep streaming line smoothly visible inside Stage 1 well without scrolling the outer window
+  useEffect(() => {
+    if (streamingLine === null || !editorBodyRef.current) return;
+    editorBodyRef.current.scrollTop = editorBodyRef.current.scrollHeight;
+  }, [streamingLine]);
 
   // Render live 16x16 MMIO framebuffer
   useEffect(() => {
@@ -268,7 +313,7 @@ export function CompilerWorkbench({
     }
   }, [isPlaying, machine.halted]);
 
-  // Phase-by-phase animation timer
+  // Instruction animation timer (manual "动画" play button)
   useEffect(() => {
     if (!isPlaying) return;
     const timer = window.setInterval(() => {
@@ -290,8 +335,11 @@ export function CompilerWorkbench({
   };
 
   const handleSourceChange = (next: string) => {
+    autoSolve.markManualEdit();
+    setStreamingLine(null);
+    setSpotlightLabel(null);
     setSource(next);
-    setLoadedFromDemo(false);
+    setSolvedBy('user');
     setGradeResult(null);
     setIsPlaying(false);
     setMachineDirty(true);
@@ -300,8 +348,17 @@ export function CompilerWorkbench({
     onSaveDraft(draftKey(level.id), {
       source: next,
       loadedFromDemo: false,
+      solvedBy: 'user',
     } satisfies CompilerDraftPayload);
   };
+
+  const abortAutoIfRunning = useCallback(() => {
+    if (autoSolve.status === 'running') {
+      autoSolve.cancel();
+      setStreamingLine(null);
+      setSpotlightLabel(null);
+    }
+  }, [autoSolve]);
 
   const ensureReadyMachine = useCallback(
     (current: MachineState): MachineState | null => {
@@ -316,18 +373,45 @@ export function CompilerWorkbench({
   );
 
   const handleCompileAndLoad = () => {
+    abortAutoIfRunning();
     setIsPlaying(false);
     setMachineDirty(false);
     setMachine(buildFreshMachine(source, inputText));
   };
 
-  const handleReset = () => {
+  const handleResetVm = () => {
+    abortAutoIfRunning();
     setIsPlaying(false);
     setMachineDirty(false);
     setMachine(buildFreshMachine(source, inputText));
   };
+
+  const handleResetLesson = useCallback(() => {
+    autoSolve.reset();
+    setIsPlaying(false);
+    setStreamingLine(null);
+    setSpotlightLabel(null);
+    const starter = level.starterSource;
+    const nextInputs = level.defaultInputs.join(', ');
+    setSource(starter);
+    setInputText(nextInputs);
+    setSolvedBy('user');
+    setGradeResult(null);
+    setMachineDirty(false);
+    setSelectedAstNodeId(null);
+    setSelectedTokenId(null);
+    setHoveredTokenId(null);
+    setCollapsedAstIds(new Set());
+    onSaveDraft(draftKey(level.id), {
+      source: starter,
+      loadedFromDemo: false,
+      solvedBy: 'user',
+    } satisfies CompilerDraftPayload);
+    setMachine(buildFreshMachine(starter, nextInputs));
+  }, [autoSolve, buildFreshMachine, level, onSaveDraft]);
 
   const handleStepPhase = () => {
+    abortAutoIfRunning();
     setIsPlaying(false);
     const next = ensureReadyMachine(machine);
     if (!next) return;
@@ -336,6 +420,7 @@ export function CompilerWorkbench({
   };
 
   const handleStepInstruction = () => {
+    abortAutoIfRunning();
     setIsPlaying(false);
     const next = ensureReadyMachine(machine);
     if (!next) return;
@@ -344,6 +429,7 @@ export function CompilerWorkbench({
   };
 
   const handleRunAll = () => {
+    abortAutoIfRunning();
     setIsPlaying(false);
     const next = ensureReadyMachine(machine);
     if (!next) return;
@@ -352,6 +438,7 @@ export function CompilerWorkbench({
   };
 
   const handleTogglePlay = () => {
+    abortAutoIfRunning();
     if (isPlaying) {
       setIsPlaying(false);
       return;
@@ -364,36 +451,117 @@ export function CompilerWorkbench({
     setIsPlaying(true);
   };
 
-  const handleLoadReference = () => {
+  const handleStartAutoSolve = useCallback(() => {
+    if (level.isSandbox) return;
+    const targetLevelId = level.id;
+    const plan = buildCompilerAutoSolvePlan(targetLevelId);
+    const canonicalInputs = plan.defaultInputs.join(', ');
+
     setIsPlaying(false);
+    setGradeResult(null);
+    setSelectedAstNodeId(null);
+    setSelectedTokenId(null);
+    setHoveredTokenId(null);
+    setCollapsedAstIds(new Set());
+    setSpotlightLabel(null);
+    setStreamingLine(1);
+    setInputText(canonicalInputs);
+    setSolvedBy('auto');
+    setMachineDirty(true);
+    setSource('');
+
+    const steps = createCompilerAutoSolveSteps(plan, {
+      onStreamUpdate: (text, activeLine) => {
+        setSource(text);
+        setStreamingLine(activeLine);
+        setSolvedBy('auto');
+        setMachineDirty(true);
+      },
+      onStreamComplete: (finalSource) => {
+        setSource(finalSource);
+        setStreamingLine(null);
+        setSolvedBy('auto');
+        setMachineDirty(false);
+        onSaveDraft(draftKey(targetLevelId), {
+          source: finalSource,
+          loadedFromDemo: false,
+          solvedBy: 'auto',
+        } satisfies CompilerDraftPayload);
+        if (plan.compiled.assembled) {
+          setMachine(createMachine(plan.compiled.assembled, { inputs: plan.defaultInputs }));
+        }
+      },
+      onSpotlightAstNode: (spotlight) => {
+        setStreamingLine(null);
+        setCollapsedAstIds(new Set());
+        setSelectedTokenId(null);
+        setSelectedAstNodeId(spotlight.nodeId);
+        setSpotlightLabel(spotlight.label);
+      },
+      onClearSpotlight: () => {
+        setSelectedAstNodeId(null);
+        setSpotlightLabel(null);
+      },
+      onMachineUpdate: (snapshot) => {
+        setMachineDirty(false);
+        setMachine(snapshot);
+      },
+    });
+
+    autoSolve.start(steps);
+  }, [autoSolve, level.id, level.isSandbox, onSaveDraft]);
+
+  const handleStopAutoSolve = useCallback(() => {
+    autoSolve.cancel();
+    setStreamingLine(null);
+    setSpotlightLabel(null);
+  }, [autoSolve]);
+
+  const handleLoadSandboxExample = () => {
+    autoSolve.reset();
+    setIsPlaying(false);
+    const nextInputs = level.defaultInputs.join(', ');
     setSource(level.referenceSource);
-    setLoadedFromDemo(true);
+    setInputText(nextInputs);
+    setSolvedBy('user');
     setGradeResult(null);
     setMachineDirty(false);
     setSelectedAstNodeId(null);
     setSelectedTokenId(null);
     onSaveDraft(draftKey(level.id), {
       source: level.referenceSource,
-      loadedFromDemo: true,
+      loadedFromDemo: false,
+      solvedBy: 'user',
     } satisfies CompilerDraftPayload);
-    setMachine(buildFreshMachine(level.referenceSource, inputText));
+    setMachine(buildFreshMachine(level.referenceSource, nextInputs));
   };
 
-  const handleGrade = () => {
+  const handleSubmit = () => {
+    if (autoSolve.status === 'running') {
+      autoSolve.cancel();
+    }
+    setStreamingLine(null);
+    setSpotlightLabel(null);
     setIsPlaying(false);
+
     const result = gradeCompilerLevel(level.id, source);
     setGradeResult(result);
+
     if (compiled.ok && compiled.assembled) {
       setMachineDirty(false);
       const preview = buildFreshMachine(source, inputText);
       runMachine(preview, 50000);
       setMachine(preview);
     }
+
     if (result.passed && !level.isSandbox) {
+      autoSolve.reset();
+      const origin: CompilerDraftOrigin =
+        solvedBy === 'auto' ? 'auto' : solvedBy === 'demo' ? 'demo' : 'user';
       onCompleteLesson({
         lessonId: level.id,
         completedAt: new Date().toISOString(),
-        origin: loadedFromDemo ? 'demo' : 'user',
+        origin,
         hintsUsed: revealedHints,
         summary: result.summary,
       });
@@ -436,12 +604,18 @@ export function CompilerWorkbench({
   }, [selectedAstNodeId, hoveredToken, compiled.ast, compiled.sourceMap]);
 
   const activeSourceSpan: Span | null = useMemo(() => {
+    if (streamingLine !== null) return null;
     if (hoveredToken) return hoveredToken.span;
     if (selectedAstNode) return selectedAstNode.span;
     if (selectedToken) return selectedToken.span;
     if (executingSourceMap) return executingSourceMap.sourceSpan;
     return null;
-  }, [hoveredToken, selectedAstNode, selectedToken, executingSourceMap]);
+  }, [streamingLine, hoveredToken, selectedAstNode, selectedToken, executingSourceMap]);
+
+  const streamingOffsets = useMemo(
+    () => (streamingLine !== null ? computeLineOffsets(source, streamingLine) : null),
+    [source, streamingLine]
+  );
 
   const highlightedTokenIds = useMemo(() => {
     if (!activeSourceSpan) return new Set<string>();
@@ -455,19 +629,47 @@ export function CompilerWorkbench({
 
   const sourceLines = useMemo(() => source.replace(/\r\n/g, '\n').split('\n'), [source]);
   const errorLines = useMemo(() => {
+    if (isAutoRunning) return new Set<number>();
     const s = new Set<number>();
     for (const d of compiled.diagnostics) {
       if (d.span) s.add(d.span.line);
     }
     return s;
-  }, [compiled.diagnostics]);
+  }, [compiled.diagnostics, isAutoRunning]);
 
   const asmLines = useMemo(
     () => (compiled.assembly ? compiled.assembly.split('\n') : []),
     [compiled.assembly]
   );
 
+  // Smoothly scroll Stage 4 assembly well to keep linked spotlight block visible without jumping window
+  useEffect(() => {
+    if (!asmScrollRef.current) return;
+    const container = asmScrollRef.current;
+    let targetLine: number | null = null;
+    if (selectedSourceMap) {
+      targetLine = selectedSourceMap.asmStartLine;
+    } else if (machine.cycle > 0 && compiled.assembled) {
+      const entry = Object.entries(compiled.assembled.lineToAddr).find(
+        ([, addr]) => addr === activePcAddr
+      );
+      if (entry) {
+        targetLine = Number(entry[0]);
+      }
+    }
+    if (targetLine === null) return;
+    const row = container.querySelector<HTMLElement>(`[data-asm-line="${targetLine}"]`);
+    if (!row) return;
+    const cRect = container.getBoundingClientRect();
+    const rRect = row.getBoundingClientRect();
+    if (rRect.top < cRect.top + 8 || rRect.bottom > cRect.bottom - 8) {
+      const offsetTop = rRect.top - cRect.top + container.scrollTop;
+      container.scrollTop = Math.max(0, offsetTop - container.clientHeight / 3);
+    }
+  }, [selectedSourceMap, activePcAddr, machine.cycle, compiled.assembled]);
+
   const handleSelectToken = (tok: Token) => {
+    setSpotlightLabel(null);
     setSelectedTokenId(tok.id);
     if (compiled.ast) {
       const deepest = findDeepestAstNodeAtOffset(compiled.ast, tok.span.start);
@@ -476,11 +678,13 @@ export function CompilerWorkbench({
   };
 
   const handleSelectAstNode = (node: AstNode) => {
+    setSpotlightLabel(null);
     setSelectedAstNodeId(node.nodeId);
     setSelectedTokenId(null);
   };
 
   const handleSelectAsmLine = (lineNum: number) => {
+    setSpotlightLabel(null);
     const entry = findMostSpecificSourceMapForAsmLine(compiled.sourceMap, lineNum);
     if (entry) {
       setSelectedAstNodeId(entry.astNodeId);
@@ -522,9 +726,16 @@ export function CompilerWorkbench({
     }
   };
 
-  const stepDisabled = !compiled.ok || (machine.halted && !machineDirty);
+  const stepDisabled = isAutoRunning || !compiled.ok || (machine.halted && !machineDirty);
+  const vmStateKind = machine.fault
+    ? 'fault'
+    : machine.halted
+      ? 'halted'
+      : compiled.ok
+        ? 'ready'
+        : 'idle';
 
-  // Format linked status summary
+  // Format linked status summary across all 4 compiler stages
   const linkSummary = useMemo(() => {
     const parts: string[] = [];
     if (selectedAstNode) {
@@ -547,216 +758,235 @@ export function CompilerWorkbench({
     return parts.join(' · ');
   }, [selectedAstNode, hoveredToken, activeSourceSpan, selectedSourceMap]);
 
-  return (
-    <div className="cw-workbench" data-workbench="compiler">
-      {/* Left Pane: Lesson Navigation, Mission, Hints & Next Lesson */}
-      <aside className="cw-pane" aria-label="Mini-C 编译器关卡导航与任务">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '4px' }}>
-          <span className="cw-badge cw-badge-computing">Computing · Stage 3</span>
-          <button
-            type="button"
-            className="cw-btn"
-            style={{ padding: '3px 8px', fontSize: 'var(--text-xs)' }}
-            onClick={() => onNavigateStage('risc')}
-          >
-            ← CS-RISC
-          </button>
-        </div>
+  const submissionBanner: SubmissionBannerState | null = useMemo(() => {
+    if (!gradeResult) return null;
+    const totalExecInstructions = gradeResult.cases.reduce((acc, c) => acc + c.instructions, 0);
+    const peakDepth = gradeResult.cases.reduce((acc, c) => Math.max(acc, c.maxCallDepth), 0);
+    const compiledInsns = compiled.assembled?.instructions.length ?? 0;
 
-        <h2 className="cw-card-title" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <FileCode2 size={18} />
-          Mini-C 四段编译器
-        </h2>
+    if (gradeResult.passed) {
+      const metrics: string[] = [
+        `${gradeResult.passedCount}/${gradeResult.totalCount} 用例通过`,
+        compiledInsns > 0
+          ? `编译 ${compiledInsns} 指令 · 执行 ${totalExecInstructions} 步`
+          : `执行 ${totalExecInstructions} 指令`,
+        `峰值栈深 ${peakDepth}`,
+      ];
+      return {
+        kind: 'pass',
+        title: level.isSandbox ? '沙盒编译与运行校验通过' : `${level.id} 判题通过`,
+        detail: gradeResult.summary,
+        metrics,
+      };
+    }
 
-        <div className="cw-lesson-list" role="list">
-          {lessons.map((lesson) => {
-            const unlocked = isLessonUnlocked(lesson, completions, unlockMode);
-            const rec = completions[lesson.id];
-            return (
+    return {
+      kind: 'fail',
+      title:
+        gradeResult.diagnostics.length > 0 ? '编译或结构校验未通过' : '测试用例未全部通过',
+      detail: gradeResult.summary,
+      metrics:
+        gradeResult.totalCount > 0
+          ? [`${gradeResult.passedCount}/${gradeResult.totalCount} 用例通过`]
+          : undefined,
+    };
+  }, [gradeResult, compiled.assembled, level.id, level.isSandbox]);
+
+  const headerStatusBadge = useMemo(() => {
+    if (isAutoRunning) {
+      return (
+        <span className="cw-badge cw-badge-autosolve">
+          {spotlightLabel ? `聚光灯 · ${spotlightLabel}` : '自动演示进行中'}
+        </span>
+      );
+    }
+    if (compiled.ok && compiled.assembled) {
+      return (
+        <span className="cw-badge cw-mono">
+          {compiled.tokens.length} Tokens · {compiled.assembled.instructions.length} 指令
+        </span>
+      );
+    }
+    return (
+      <span className="cw-badge cw-badge-warning">{compiled.diagnostics.length} 处编译诊断</span>
+    );
+  }, [isAutoRunning, spotlightLabel, compiled.ok, compiled.assembled, compiled.tokens.length, compiled.diagnostics.length]);
+
+  const leftPane = (
+    <LessonRail
+      stage="compiler"
+      lessons={lessons}
+      activeLessonId={activeLesson.id}
+      completions={completions}
+      unlockMode={unlockMode}
+      onSelectLesson={onSelectLesson}
+      extraContent={
+        <div className="mc-rail-brief">
+          <div className="mc-rail-section">
+            <div className="mc-rail-section-head">
+              <span>任务契约</span>
               <button
-                key={lesson.id}
                 type="button"
-                className="cw-lesson-item"
-                disabled={!unlocked}
-                data-active={lesson.id === activeLesson?.id}
-                data-track="computing"
-                onClick={() => onSelectLesson(lesson.id)}
+                className="cw-btn mc-rail-stage-link"
+                onClick={() => onNavigateStage('risc')}
               >
-                <span>
-                  <strong className="cw-mono">{lesson.id}</strong> {lesson.title}
-                </span>
-                {rec ? (
-                  <span
-                    className={`cw-badge ${
-                      rec.origin === 'user' ? 'cw-badge-success' : 'cw-badge-warning'
-                    }`}
-                  >
-                    {rec.origin === 'user' ? '已通' : '演示'}
-                  </span>
-                ) : null}
+                ← CS-RISC
               </button>
-            );
-          })}
-        </div>
-
-        <div className="mc-subtle-box">
-          <div className="mc-section-title">
-            <span>关卡目标</span>
-            <span className="cw-badge">{activeLesson?.courseRef}</span>
+            </div>
+            <ul className="mc-contract-list">
+              {level.ioContract.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
           </div>
-          <p className="cw-card-desc" style={{ color: 'var(--ink-primary)' }}>
-            {level.goalSummary}
-          </p>
-          <ul className="mc-contract-list">
-            {level.ioContract.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </div>
 
-        <div className="mc-subtle-box">
-          <div className="mc-section-title">
-            <span>渐进提示 ({revealedHints}/{level.hints.length})</span>
-            {revealedHints < level.hints.length ? (
+          <div className="mc-rail-section">
+            <div className="mc-rail-section-head">
+              <span>
+                渐进提示 ({revealedHints}/{level.hints.length})
+              </span>
+              {revealedHints < level.hints.length ? (
+                <button
+                  type="button"
+                  className="cw-btn mc-rail-stage-link"
+                  onClick={() => setRevealedHints((h) => Math.min(level.hints.length, h + 1))}
+                >
+                  查看提示
+                </button>
+              ) : null}
+            </div>
+            {revealedHints === 0 ? (
+              <p className="mc-empty-hint" style={{ padding: 0 }}>
+                点击 AST 节点联动定位源码与汇编；卡壳时可逐条展开提示。
+              </p>
+            ) : (
+              <ul className="mc-contract-list">
+                {level.hints.slice(0, revealedHints).map((hint, idx) => (
+                  <li key={idx}>{hint}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      }
+    />
+  );
+
+  const centerPane = (
+    <>
+      <LessonActionHeader
+        lesson={activeLesson}
+        completions={completions}
+        unlockMode={unlockMode}
+        autoSolve={autoSolve}
+        onAutoSolve={!level.isSandbox ? handleStartAutoSolve : undefined}
+        onStopAutoSolve={handleStopAutoSolve}
+        onReset={handleResetLesson}
+        onSubmit={!level.isSandbox ? handleSubmit : undefined}
+        onNextLesson={(target) => onNavigateStage(target.stage, target.lesson.id)}
+        submitLabel="提交判题"
+        statusBadge={headerStatusBadge}
+        submission={submissionBanner}
+        extraActions={
+          level.isSandbox ? (
+            <>
               <button
                 type="button"
                 className="cw-btn"
-                style={{ padding: '2px 8px', fontSize: 'var(--text-xs)' }}
-                onClick={() => setRevealedHints((h) => Math.min(level.hints.length, h + 1))}
+                data-testid="compiler-sandbox-example-btn"
+                onClick={handleLoadSandboxExample}
+                title="载入沙盒综合示例（ref 引用传递 + 递归 + 像素绘图）"
               >
-                查看提示
+                <Sparkles size={14} aria-hidden="true" />
+                <span>载入示例</span>
               </button>
-            ) : null}
-          </div>
-          {revealedHints === 0 ? (
-            <p className="cw-card-desc" style={{ fontSize: 'var(--text-xs)' }}>
-              点击 AST 树节点即可联动定位源码与汇编；遇到卡壳可逐条展开提示。
-            </p>
-          ) : (
-            <ul className="mc-contract-list">
-              {level.hints.slice(0, revealedHints).map((hint, idx) => (
-                <li key={idx}>{hint}</li>
-              ))}
-            </ul>
-          )}
-        </div>
+              <button
+                type="button"
+                className="cw-btn cw-btn-computing"
+                data-testid="submit-grade-btn"
+                onClick={handleSubmit}
+              >
+                <CheckCircle2 size={14} aria-hidden="true" />
+                <span>编译校验</span>
+              </button>
+            </>
+          ) : undefined
+        }
+      />
 
-        {nextLesson ? (
-          <button
-            type="button"
-            className="cw-btn cw-btn-computing"
-            data-testid="compiler-next-lesson-btn"
-            disabled={!canAdvanceNext}
-            onClick={() => {
-              if (canAdvanceNext) {
-                onSelectLesson(nextLesson.id);
-              }
-            }}
-            title={
-              canAdvanceNext
-                ? `进入下一关：${nextLesson.id} ${nextLesson.title}`
-                : `需先通过当前关（${level.id}）或切换至演示全解锁模式`
-            }
-          >
-            <span>下一关：{nextLesson.id}</span>
-            <ArrowRight size={15} />
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="cw-btn"
-            onClick={() => onNavigateStage('neural')}
-          >
-            <span>探索智能计算主线</span>
-            <ArrowRight size={15} />
-          </button>
-        )}
-      </aside>
-
-      {/* Center Pane: Execution Toolbar + 4 Linked Interactive Compiler Views + Grade Output */}
-      <section className="cw-canvas-pane cw-dot-grid" aria-label="Mini-C 四段编译联动实验区">
-        {/* Top Control Toolbar */}
+      <div className="mc-center-body cw-dot-grid" aria-label="Mini-C 四段编译联动实验区">
+        {/* Calm Execution Control Bar */}
         <div className="mc-toolbar">
           <div className="mc-toolbar-group">
             <button
               type="button"
-              className="cw-btn"
+              className="cw-btn cw-btn-sm"
               onClick={handleCompileAndLoad}
-              disabled={!compiled.ok}
+              disabled={isAutoRunning || !compiled.ok}
               title="完整执行 词法 → AST → CS-RISC 汇编 → 机器码 并载入虚拟机"
             >
-              <Hammer size={15} />
-              编译并载入
+              <Hammer size={14} aria-hidden="true" />
+              <span>编译载入</span>
             </button>
             <button
               type="button"
-              className="cw-btn"
+              className="cw-btn cw-btn-sm"
               onClick={handleStepPhase}
               disabled={stepDisabled}
               title="推进一个微架构阶段：FETCH → DECODE → EXECUTE"
             >
-              <StepForward size={15} />
-              微拍
+              <StepForward size={14} aria-hidden="true" />
+              <span>微拍</span>
             </button>
             <button
               type="button"
-              className="cw-btn"
+              className="cw-btn cw-btn-sm"
               onClick={handleStepInstruction}
               disabled={stepDisabled}
               title="单步执行 1 条 CS-RISC-16 指令"
             >
-              <FastForward size={15} />
-              单步
+              <FastForward size={14} aria-hidden="true" />
+              <span>单步</span>
             </button>
             <button
               type="button"
-              className="cw-btn"
+              className="cw-btn cw-btn-sm"
               onClick={handleTogglePlay}
-              disabled={!compiled.ok}
+              disabled={isAutoRunning || !compiled.ok}
               title="逐条指令动画连续执行"
             >
-              {isPlaying ? <Pause size={15} /> : <Play size={15} />}
-              {isPlaying ? '暂停' : '动画'}
+              {isPlaying ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+              <span>{isPlaying ? '暂停' : '动画'}</span>
             </button>
             <button
               type="button"
-              className="cw-btn cw-btn-computing"
+              className="cw-btn cw-btn-sm cw-btn-computing"
               onClick={handleRunAll}
               disabled={stepDisabled}
               data-testid="compiler-run-btn"
               title="在 CS-RISC-16 虚拟机中全速执行至 HLT"
             >
-              <Play size={15} />
-              运行
+              <Play size={14} aria-hidden="true" />
+              <span>运行</span>
             </button>
-            <button type="button" className="cw-btn" onClick={handleReset} title="复位虚拟机状态">
-              <RotateCcw size={15} />
-              重置
+            <button
+              type="button"
+              className="cw-btn cw-btn-sm"
+              onClick={handleResetVm}
+              disabled={isAutoRunning}
+              title="复位 CS-RISC-16 虚拟机 PC 与寄存器（保留当前源码）"
+            >
+              <RotateCcw size={14} aria-hidden="true" />
+              <span>复位 VM</span>
             </button>
           </div>
 
-          <div className="mc-toolbar-group">
-            {unlockMode === 'demo' && !level.isSandbox ? (
-              <button
-                type="button"
-                className="cw-btn cw-btn-demo"
-                onClick={handleLoadReference}
-                data-testid="compiler-load-demo-btn"
-                title="演示模式：载入官方参考程序（判题通过后记为演示参考，不覆盖用户独立通关证明）"
-              >
-                <Sparkles size={15} />
-                载入官方参考程序
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="cw-btn cw-btn-computing"
-              onClick={handleGrade}
-              data-testid="compiler-grade-btn"
-            >
-              <CheckCircle2 size={15} />
-              {level.isSandbox ? '编译校验' : '提交判题'}
-            </button>
+          <div className="mc-toolbar-telemetry cw-mono">
+            <span className="mc-toolbar-state-dot" data-state={vmStateKind} aria-hidden="true" />
+            <span>
+              PC={formatHex12(activePcAddr)} · {machine.phase} · {machine.instructionCount}i /{' '}
+              {machine.cycle}c
+            </span>
           </div>
         </div>
 
@@ -765,39 +995,46 @@ export function CompilerWorkbench({
           className="mc-stage-card"
           aria-label="阶段 1：Mini-C 源码编辑器"
           data-testid="compiler-source-panel"
+          data-spotlight={spotlightLabel ? 'true' : undefined}
           data-active-span={activeSourceSpan ? `${activeSourceSpan.start}:${activeSourceSpan.end}` : ''}
         >
           <div className="mc-stage-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <span className="mc-stage-step-pill">Stage 1 · 源码</span>
+            <div className="mc-stage-header-main">
+              <span className="mc-stage-step-pill">Stage 1 · Source</span>
               <strong>Mini-C 源码（{level.id}）</strong>
-              {loadedFromDemo ? (
-                <span className="cw-badge cw-badge-warning">官方参考演示</span>
+              {solvedBy === 'auto' ? (
+                <span className="cw-badge cw-badge-autosolve">✦ 自动通关源码</span>
+              ) : solvedBy === 'demo' ? (
+                <span className="cw-badge cw-badge-warning">◈ 官方参考演示</span>
               ) : null}
-              <span className="cw-badge cw-mono">
-                {compiled.ok && compiled.assembled
-                  ? `${compiled.tokens.length} Tokens · ${compiled.assembled.instructions.length} 条指令`
-                  : `${compiled.diagnostics.length} 处编译诊断`}
-              </span>
+              {streamingLine !== null ? (
+                <span className="cw-badge cw-badge-autosolve cw-mono">
+                  流式输入 L{streamingLine}
+                </span>
+              ) : null}
             </div>
-            <span style={{ color: 'var(--ink-muted)' }}>
-              全真实编译执行 · 零 AST 解释器
-            </span>
+            <span className="mc-stage-header-note">全真实四段编译 · 零 AST 解释器</span>
           </div>
 
           {linkSummary ? (
-            <div className="mc-link-status" data-testid="compiler-link-status">
-              <span>联动高亮：</span>
+            <div
+              className="mc-link-status"
+              data-testid="compiler-link-status"
+              data-spotlight={spotlightLabel ? 'true' : undefined}
+            >
+              <span>{spotlightLabel ? '✦ 聚光灯联动：' : '四面板联动：'}</span>
               <span>{linkSummary}</span>
             </div>
           ) : null}
 
-          <div className="mc-editor-body">
+          <div ref={editorBodyRef} className="mc-editor-body">
             <div className="mc-gutter" aria-hidden="true">
               {sourceLines.map((_, idx) => {
                 const lineNum = idx + 1;
                 const isErr = errorLines.has(lineNum);
+                const isStreaming = streamingLine === lineNum;
                 const isActive =
+                  !isStreaming &&
                   activeLinesRange !== null &&
                   lineNum >= activeLinesRange.startLine &&
                   lineNum <= activeLinesRange.endLine;
@@ -806,6 +1043,7 @@ export function CompilerWorkbench({
                     key={lineNum}
                     className="mc-gutter-line"
                     data-active={isActive}
+                    data-streaming={isStreaming || undefined}
                     data-error={isErr}
                   >
                     {lineNum}
@@ -816,7 +1054,15 @@ export function CompilerWorkbench({
 
             <div className="mc-editor-layer-wrap">
               <pre ref={backdropRef} className="mc-editor-backdrop" aria-hidden="true">
-                {activeSourceSpan ? (
+                {streamingOffsets ? (
+                  <>
+                    {source.slice(0, streamingOffsets.start)}
+                    <mark className="mc-source-mark" data-streaming="true">
+                      {source.slice(streamingOffsets.start, streamingOffsets.end) || ' '}
+                    </mark>
+                    {source.slice(streamingOffsets.end)}
+                  </>
+                ) : activeSourceSpan ? (
                   <>
                     {source.slice(0, activeSourceSpan.start)}
                     <mark className="mc-source-mark">
@@ -842,7 +1088,7 @@ export function CompilerWorkbench({
             </div>
           </div>
 
-          {compiled.diagnostics.length > 0 ? (
+          {!isAutoRunning && compiled.diagnostics.length > 0 ? (
             <div className="mc-diag-list" role="alert" data-testid="compiler-diagnostics">
               {compiled.diagnostics.map((diag, idx) => (
                 <div key={idx} className="mc-diag-item">
@@ -859,20 +1105,19 @@ export function CompilerWorkbench({
           className="mc-stage-card"
           aria-label="阶段 2：词法 Token 流"
           data-testid="compiler-token-view"
+          data-spotlight={spotlightLabel ? 'true' : undefined}
         >
           <div className="mc-stage-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div className="mc-stage-header-main">
               <span className="mc-stage-step-pill">Stage 2 · Lexer</span>
               <strong>Token 胶囊流</strong>
               <span className="cw-badge cw-mono">{compiled.tokens.length} 项</span>
             </div>
-            <span style={{ color: 'var(--ink-muted)' }}>悬停或点击 Token 联动定位源码</span>
+            <span className="mc-stage-header-note">悬停或点击 Token 联动定位源码与 AST</span>
           </div>
           <div className="mc-token-stream">
             {compiled.tokens.length === 0 ? (
-              <span className="cw-card-desc" style={{ fontSize: 'var(--text-xs)' }}>
-                （暂无 Token）
-              </span>
+              <span className="mc-empty-hint">（暂无 Token）</span>
             ) : (
               compiled.tokens.map((tok) => (
                 <button
@@ -901,25 +1146,24 @@ export function CompilerWorkbench({
             className="mc-stage-card"
             aria-label="阶段 3：交互式解析树 AST"
             data-testid="compiler-ast-view"
+            data-spotlight={spotlightLabel ? 'true' : undefined}
           >
             <div className="mc-stage-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div className="mc-stage-header-main">
                 <span className="mc-stage-step-pill">Stage 3 · Parser</span>
                 <strong>交互式 AST 解析树</strong>
               </div>
-              <div style={{ display: 'flex', gap: '4px' }}>
+              <div className="mc-toolbar-group">
                 <button
                   type="button"
-                  className="cw-btn"
-                  style={{ padding: '2px 6px', fontSize: '11px' }}
+                  className="cw-btn cw-btn-xs"
                   onClick={handleExpandAllAst}
                 >
                   展开
                 </button>
                 <button
                   type="button"
-                  className="cw-btn"
-                  style={{ padding: '2px 6px', fontSize: '11px' }}
+                  className="cw-btn cw-btn-xs"
                   onClick={handleCollapseBodiesAst}
                 >
                   折叠块
@@ -930,6 +1174,8 @@ export function CompilerWorkbench({
               ast={compiled.ast}
               selectedNodeId={selectedAstNodeId}
               executingNodeId={executingSourceMap?.astNodeId ?? null}
+              isAutoSpotlight={spotlightLabel !== null}
+              isStreaming={streamingLine !== null}
               collapsedIds={collapsedAstIds}
               onToggleCollapse={handleToggleCollapseAst}
               onSelectNode={handleSelectAstNode}
@@ -940,21 +1186,24 @@ export function CompilerWorkbench({
             className="mc-stage-card"
             aria-label="阶段 4：生成的 CS-RISC-16 汇编"
             data-testid="compiler-asm-view"
+            data-spotlight={spotlightLabel ? 'true' : undefined}
           >
             <div className="mc-stage-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div className="mc-stage-header-main">
                 <span className="mc-stage-step-pill">Stage 4 · CodeGen</span>
                 <strong>CS-RISC-16 目标汇编</strong>
               </div>
-              <span className="cw-mono" style={{ color: 'var(--ink-muted)' }}>
+              <span className="cw-mono mc-stage-header-note">
                 PC={formatHex12(activePcAddr)} · {machine.phase}
               </span>
             </div>
 
-            <div className="mc-asm-scroll">
+            <div ref={asmScrollRef} className="mc-asm-scroll">
               {asmLines.length === 0 ? (
-                <p className="cw-card-desc" style={{ padding: '10px', fontSize: 'var(--text-xs)' }}>
-                  编译通过后将在此展示生成的 CS-RISC-16 汇编与机器地址映射。
+                <p className="mc-empty-hint">
+                  {streamingLine !== null
+                    ? '源码流式输入完成后将自动编译生成 CS-RISC-16 目标汇编与机器地址映射...'
+                    : '编译通过后将在此展示生成的 CS-RISC-16 汇编与机器地址映射。'}
                 </p>
               ) : (
                 asmLines.map((lineText, idx) => {
@@ -992,19 +1241,19 @@ export function CompilerWorkbench({
           </section>
         </div>
 
-        {/* Grading Result Panel */}
+        {/* Detailed Per-Case Grading Breakdown */}
         {gradeResult ? (
           <section
             className="mc-grade-card"
             data-passed={gradeResult.passed}
             data-testid="compiler-grade-result"
             role="status"
-            aria-label="判题结果"
+            aria-label="判题用例明细"
           >
             <div className="mc-section-title">
               <span>{gradeResult.summary}</span>
               <span
-                className={`cw-badge ${
+                className={`cw-badge cw-mono ${
                   gradeResult.passed ? 'cw-badge-success' : 'cw-badge-warning'
                 }`}
               >
@@ -1020,7 +1269,7 @@ export function CompilerWorkbench({
                       隐藏
                     </span>
                   ) : null}
-                  <div style={{ color: 'var(--ink-secondary)', marginTop: '2px' }}>{c.detail}</div>
+                  <div className="mc-case-detail">{c.detail}</div>
                 </div>
                 <span
                   className={`cw-badge cw-mono ${
@@ -1033,295 +1282,301 @@ export function CompilerWorkbench({
             ))}
           </section>
         ) : null}
-      </section>
+      </div>
+    </>
+  );
 
-      {/* Right Pane: Live Registers/FLAGS, Live Call Stack Frames, MMIO/Framebuffer & Course Contrast */}
-      <aside className="cw-pane cw-pane-right" aria-label="实时寄存器、调用栈帧与 MMIO 观测面板">
-        {/* Runtime Fault Banner */}
-        {machine.fault ? (
-          <div className="mc-fault-banner" role="alert">
-            硬件故障 [{machine.fault.code}]：{machine.fault.message}
+  const rightPane = (
+    <>
+      {/* Runtime Fault Banner */}
+      {machine.fault ? (
+        <div className="mc-fault-banner" role="alert">
+          硬件故障 [{machine.fault.code}]：{machine.fault.message}
+        </div>
+      ) : null}
+
+      {/* Registers & FLAGS */}
+      <div className="mc-inspector-well">
+        <div className="mc-section-title">
+          <span>CS-RISC-16 寄存器与 FLAGS</span>
+          <button
+            type="button"
+            className="cw-btn cw-btn-xs"
+            onClick={() => setSignedView((v) => !v)}
+          >
+            {signedView ? 'I16 有符号' : 'U16 无符号'}
+          </button>
+        </div>
+        <div className="cw-mono mc-meta-line">
+          状态：{machine.halted ? '已停机 HLT' : `运行中 (${machine.phase})`} ·{' '}
+          {machine.instructionCount} 指令 / {machine.cycle} 微拍
+        </div>
+        <div className="mc-reg-grid">
+          {([
+            REG.R0,
+            REG.R1,
+            REG.R2,
+            REG.R3,
+            REG.R4,
+            REG.R5,
+            REG.R6,
+            REG.R7,
+            REG.SP,
+            REG.FP,
+            REG.PC,
+          ] as const).map((regId) => (
+            <div
+              key={regId}
+              className="mc-reg-cell"
+              data-written={machine.trace.lastWrittenReg === regId}
+            >
+              <strong>{REG_NAMES[regId]}</strong>
+              <span>{formatRegValue(machine.regs[regId], regId, signedView)}</span>
+            </div>
+          ))}
+        </div>
+        <div className="mc-flags-row" aria-label="标志位 FLAGS">
+          {(
+            [
+              ['Z', machine.flags.Z],
+              ['C', machine.flags.C],
+              ['N', machine.flags.N],
+              ['V', machine.flags.V],
+            ] as const
+          ).map(([name, val]) => (
+            <div key={name} className="mc-flag-pill" data-on={val}>
+              <span>{name}</span>
+              <strong>{val ? '1' : '0'}</strong>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Live Call Stack Frames Panel */}
+      <div className="mc-inspector-well" data-testid="compiler-stack-panel">
+        <div className="mc-section-title">
+          <span>实时调用栈帧（RA / FP / ref）</span>
+          <span className="cw-mono mc-stage-header-note">
+            深度 {machine.callFrames.length} · 峰值 {machine.stats.maxCallDepth}
+          </span>
+        </div>
+
+        {machine.callFrames.length === 0 ? (
+          <p className="mc-empty-hint" style={{ padding: 0 }}>
+            {machine.halted
+              ? `程序已返回顶层停机（历史最大调用深度 ${machine.stats.maxCallDepth} 层，累计 CALL ${machine.stats.callCount} 次）。点击「复位 VM」+「单步」可逐层透视栈帧压弹与 ref 引用指针。`
+              : '位于 0x000 引导入口。点击「单步」进入 main() 或递归/引用函数，此处将实时展开每层栈帧。'}
+          </p>
+        ) : (
+          <div className="mc-frame-list">
+            {machine.callFrames.map((frame) => {
+              const fnMeta = compiled.functions[frame.functionName];
+              return (
+                <div
+                  key={`${frame.index}-${frame.fp}`}
+                  className="mc-frame-card"
+                  data-top={frame.index === 0}
+                >
+                  <div className="mc-section-title" style={{ fontSize: 'var(--text-xs)' }}>
+                    <span className="cw-mono">
+                      #{frame.index} {frame.functionName}()
+                    </span>
+                    <span className="cw-badge cw-mono">FP={formatHex12(frame.fp)}</span>
+                  </div>
+                  <div className="cw-mono mc-meta-line">
+                    RA={frame.returnAddr !== null ? formatHex12(frame.returnAddr) : '—'} · SavedFP=
+                    {frame.savedFp !== null ? formatHex12(frame.savedFp) : '—'} · SP=
+                    {formatHex12(frame.sp)}
+                  </div>
+
+                  {/* Named Parameters (with ref address dereference indicator) */}
+                  {fnMeta && fnMeta.params.length > 0 ? (
+                    <div className="mc-slot-list">
+                      {fnMeta.params.map((p) => {
+                        const slotAddr = (frame.fp + p.offsetFromFp) & 0xfff;
+                        const rawVal = readMemoryWord(machine, slotAddr);
+                        const isRef = p.kind === 'ref-param';
+                        const derefVal = isRef ? readMemoryWord(machine, rawVal & 0xfff) : null;
+                        return (
+                          <span key={p.name} className="mc-slot-pill" data-ref={isRef}>
+                            {isRef
+                              ? `ref ${p.name}→${formatHex12(rawVal)} (=${signedView ? toI16(derefVal!) : derefVal})`
+                              : `${p.name}=${signedView ? toI16(rawVal) : rawVal}`}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ) : frame.args.length > 0 ? (
+                    <div className="mc-slot-list">
+                      {frame.args.map((s) => (
+                        <span key={s.addr} className="mc-slot-pill">
+                          [FP+{s.offsetFromFp}]={signedView ? toI16(s.value) : s.value}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {/* Named Locals */}
+                  {fnMeta && fnMeta.locals.length > 0 ? (
+                    <div className="mc-slot-list">
+                      {fnMeta.locals.map((loc) => {
+                        if (loc.kind === 'local-array') {
+                          const baseAddr = (frame.fp + loc.offsetFromFp) & 0xfff;
+                          return (
+                            <span key={`${loc.name}-${loc.offsetFromFp}`} className="mc-slot-pill">
+                              {loc.name}[{loc.arraySize}]@{formatHex12(baseAddr)}
+                            </span>
+                          );
+                        }
+                        const slotAddr = (frame.fp + loc.offsetFromFp) & 0xfff;
+                        const rawVal = readMemoryWord(machine, slotAddr);
+                        return (
+                          <span key={`${loc.name}-${loc.offsetFromFp}`} className="mc-slot-pill">
+                            {loc.name}@{formatHex12(slotAddr)}=
+                            {signedView ? toI16(rawVal) : rawVal}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ) : frame.locals.length > 0 ? (
+                    <div className="mc-slot-list">
+                      {frame.locals.map((s) => (
+                        <span key={s.addr} className="mc-slot-pill">
+                          [FP{s.offsetFromFp}]={signedView ? toI16(s.value) : s.value}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* MMIO Console & 16x16 Pixel Framebuffer */}
+      <div className="mc-inspector-well" data-testid="compiler-mmio-panel">
+        <div className="mc-section-title">
+          <span>MMIO 控制台与 16×16 显存</span>
+          <span className="cw-mono mc-stage-header-note">0xE00–0xFFF</span>
+        </div>
+
+        <label className="mc-input-label">
+          <span>输入队列 in() [0xE02]</span>
+          <input
+            type="text"
+            className="mc-input-field"
+            value={inputText}
+            onChange={(e) => {
+              abortAutoIfRunning();
+              setInputText(e.target.value);
+              setMachineDirty(true);
+            }}
+          />
+        </label>
+
+        <div>
+          <div className="mc-section-title" style={{ fontSize: '11px' }}>
+            <span>数值输出 out() [0xE00]</span>
+            <span className="cw-mono mc-stage-header-note">{machine.outNum.length} 项</span>
+          </div>
+          <div className="mc-console-box" data-testid="compiler-out-num">
+            {machine.outNum.length === 0
+              ? '（尚无输出）'
+              : machine.outNum.map((v) => (signedView ? toI16(v) : v)).join(', ')}
+          </div>
+        </div>
+
+        {machine.outChar.length > 0 ? (
+          <div>
+            <div className="mc-section-title" style={{ fontSize: '11px' }}>
+              <span>字符终端 outc() [0xE01]</span>
+            </div>
+            <div className="mc-console-box">{machine.outChar}</div>
           </div>
         ) : null}
 
-        {/* Registers & FLAGS */}
-        <div className="mc-subtle-box">
-          <div className="mc-section-title">
-            <span>CS-RISC-16 寄存器与 FLAGS</span>
-            <button
-              type="button"
-              className="cw-btn"
-              style={{ padding: '2px 7px', fontSize: '11px' }}
-              onClick={() => setSignedView((v) => !v)}
-            >
-              {signedView ? 'I16 有符号' : 'U16 无符号'}
-            </button>
-          </div>
-          <div className="cw-mono" style={{ fontSize: '11px', color: 'var(--ink-secondary)' }}>
-            状态：{machine.halted ? '已停机 HLT' : `运行中 (${machine.phase})`} · {machine.instructionCount}{' '}
-            指令 / {machine.cycle} 微拍
-          </div>
-          <div className="mc-reg-grid">
-            {([
-              REG.R0,
-              REG.R1,
-              REG.R2,
-              REG.R3,
-              REG.R4,
-              REG.R5,
-              REG.R6,
-              REG.R7,
-              REG.SP,
-              REG.FP,
-              REG.PC,
-            ] as const).map((regId) => (
-              <div
-                key={regId}
-                className="mc-reg-cell"
-                data-written={machine.trace.lastWrittenReg === regId}
-              >
-                <strong>{REG_NAMES[regId]}</strong>
-                <span>{formatRegValue(machine.regs[regId], regId, signedView)}</span>
-              </div>
-            ))}
-          </div>
-          <div className="mc-flags-row" aria-label="标志位 FLAGS">
-            {(
-              [
-                ['Z', machine.flags.Z],
-                ['C', machine.flags.C],
-                ['N', machine.flags.N],
-                ['V', machine.flags.V],
-              ] as const
-            ).map(([name, val]) => (
-              <div key={name} className="mc-flag-pill" data-on={val}>
-                <span>{name}</span>
-                <strong>{val ? '1' : '0'}</strong>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Live Call Stack Frames Panel */}
-        <div className="mc-subtle-box" data-testid="compiler-stack-panel">
-          <div className="mc-section-title">
-            <span>实时调用栈帧（RA / FP / ref）</span>
-            <span className="cw-mono" style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>
-              深度 {machine.callFrames.length} · 峰值 {machine.stats.maxCallDepth}
+        <div className="mc-fb-section">
+          <div className="mc-section-title" style={{ fontSize: '11px' }}>
+            <span>pixel(x, y, c) 显存 [0xF00–0xFFF]</span>
+            <span className="cw-mono mc-stage-header-note">
+              {hoveredPixel
+                ? `(${hoveredPixel.x},${hoveredPixel.y}) ${formatHex12(
+                    MEM_MAP.FB_START + hoveredPixel.y * 16 + hoveredPixel.x
+                  )}=${hoveredPixel.color} ${PALETTE_16_NAMES[hoveredPixel.color]}`
+                : '悬停查看地址'}
             </span>
           </div>
 
-          {machine.callFrames.length === 0 ? (
-            <p className="cw-card-desc" style={{ fontSize: 'var(--text-xs)' }}>
-              {machine.halted
-                ? `程序已返回顶层停机（历史最大调用深度 ${machine.stats.maxCallDepth} 层，累计 CALL ${machine.stats.callCount} 次）。点击「重置」+「单步」可逐层透视栈帧压弹与 ref 引用指针。`
-                : '位于 0x000 引导入口。点击「单步」进入 main() 或递归/引用函数，此处将实时展开每层栈帧。'}
-            </p>
-          ) : (
-            <div className="mc-frame-list">
-              {machine.callFrames.map((frame) => {
-                const fnMeta = compiled.functions[frame.functionName];
-                return (
-                  <div
-                    key={`${frame.index}-${frame.fp}`}
-                    className="mc-frame-card"
-                    data-top={frame.index === 0}
-                  >
-                    <div className="mc-section-title" style={{ fontSize: 'var(--text-xs)' }}>
-                      <span className="cw-mono">
-                        #{frame.index} {frame.functionName}()
-                      </span>
-                      <span className="cw-badge cw-mono">FP={formatHex12(frame.fp)}</span>
-                    </div>
-                    <div className="cw-mono" style={{ fontSize: '11px', color: 'var(--ink-secondary)' }}>
-                      RA={frame.returnAddr !== null ? formatHex12(frame.returnAddr) : '—'} · SavedFP=
-                      {frame.savedFp !== null ? formatHex12(frame.savedFp) : '—'} · SP=
-                      {formatHex12(frame.sp)}
-                    </div>
-
-                    {/* Named Parameters (with ref address dereference indicator) */}
-                    {fnMeta && fnMeta.params.length > 0 ? (
-                      <div className="mc-slot-list">
-                        {fnMeta.params.map((p) => {
-                          const slotAddr = (frame.fp + p.offsetFromFp) & 0xfff;
-                          const rawVal = readMemoryWord(machine, slotAddr);
-                          const isRef = p.kind === 'ref-param';
-                          const derefVal = isRef ? readMemoryWord(machine, rawVal & 0xfff) : null;
-                          return (
-                            <span key={p.name} className="mc-slot-pill" data-ref={isRef}>
-                              {isRef
-                                ? `ref ${p.name}→${formatHex12(rawVal)} (=${signedView ? toI16(derefVal!) : derefVal})`
-                                : `${p.name}=${signedView ? toI16(rawVal) : rawVal}`}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    ) : frame.args.length > 0 ? (
-                      <div className="mc-slot-list">
-                        {frame.args.map((s) => (
-                          <span key={s.addr} className="mc-slot-pill">
-                            [FP+{s.offsetFromFp}]={signedView ? toI16(s.value) : s.value}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    {/* Named Locals */}
-                    {fnMeta && fnMeta.locals.length > 0 ? (
-                      <div className="mc-slot-list">
-                        {fnMeta.locals.map((loc) => {
-                          if (loc.kind === 'local-array') {
-                            const baseAddr = (frame.fp + loc.offsetFromFp) & 0xfff;
-                            return (
-                              <span key={`${loc.name}-${loc.offsetFromFp}`} className="mc-slot-pill">
-                                {loc.name}[{loc.arraySize}]@{formatHex12(baseAddr)}
-                              </span>
-                            );
-                          }
-                          const slotAddr = (frame.fp + loc.offsetFromFp) & 0xfff;
-                          const rawVal = readMemoryWord(machine, slotAddr);
-                          return (
-                            <span key={`${loc.name}-${loc.offsetFromFp}`} className="mc-slot-pill">
-                              {loc.name}@{formatHex12(slotAddr)}=
-                              {signedView ? toI16(rawVal) : rawVal}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    ) : frame.locals.length > 0 ? (
-                      <div className="mc-slot-list">
-                        {frame.locals.map((s) => (
-                          <span key={s.addr} className="mc-slot-pill">
-                            [FP{s.offsetFromFp}]={signedView ? toI16(s.value) : s.value}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* MMIO Console & 16x16 Pixel Framebuffer */}
-        <div className="mc-subtle-box" data-testid="compiler-mmio-panel">
-          <div className="mc-section-title">
-            <span>MMIO 控制台与 16×16 显存</span>
-            <span className="cw-mono" style={{ fontSize: '11px', color: 'var(--ink-muted)' }}>
-              0xE00–0xFFF
-            </span>
-          </div>
-
-          <label style={{ fontSize: 'var(--text-xs)', fontWeight: 600 }}>
-            输入队列 in() [0xE02]
-            <input
-              type="text"
-              className="mc-input-field"
-              style={{ marginTop: '4px' }}
-              value={inputText}
-              onChange={(e) => {
-                setInputText(e.target.value);
-                setMachineDirty(true);
-              }}
+          <div className="mc-fb-row">
+            <canvas
+              ref={fbCanvasRef}
+              width={192}
+              height={192}
+              className="mc-fb-canvas"
+              data-testid="compiler-fb-canvas"
+              aria-label="Mini-C 16×16 MMIO 像素显存画布"
+              onMouseMove={handleFbMouseMove}
+              onMouseLeave={() => setHoveredPixel(null)}
             />
-          </label>
-
-          <div>
-            <div className="mc-section-title" style={{ fontSize: '11px' }}>
-              <span>数值输出 out() [0xE00]</span>
-              <span className="cw-mono" style={{ color: 'var(--ink-muted)' }}>
-                {machine.outNum.length} 项
-              </span>
-            </div>
-            <div className="mc-console-box" data-testid="compiler-out-num">
-              {machine.outNum.length === 0
-                ? '（尚无输出）'
-                : machine.outNum.map((v) => (signedView ? toI16(v) : v)).join(', ')}
-            </div>
+            {level.targetFramebuffer ? (
+              <div className="mc-fb-target-wrap">
+                <span className="cw-badge" style={{ fontSize: '10px' }}>
+                  目标图案
+                </span>
+                <canvas
+                  ref={targetFbCanvasRef}
+                  width={96}
+                  height={96}
+                  className="mc-fb-target-canvas"
+                  aria-label="C06 目标像素图案预览"
+                />
+              </div>
+            ) : null}
           </div>
 
-          {machine.outChar.length > 0 ? (
-            <div>
-              <div className="mc-section-title" style={{ fontSize: '11px' }}>
-                <span>字符终端 outc() [0xE01]</span>
-              </div>
-              <div className="mc-console-box">{machine.outChar}</div>
-            </div>
-          ) : null}
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <div className="mc-section-title" style={{ fontSize: '11px' }}>
-              <span>pixel(x, y, c) 显存 [0xF00–0xFFF]</span>
-              <span className="cw-mono" style={{ color: 'var(--ink-muted)' }}>
-                {hoveredPixel
-                  ? `(${hoveredPixel.x},${hoveredPixel.y}) ${formatHex12(
-                      MEM_MAP.FB_START + hoveredPixel.y * 16 + hoveredPixel.x
-                    )}=${hoveredPixel.color} ${PALETTE_16_NAMES[hoveredPixel.color]}`
-                  : '悬停查看地址'}
-              </span>
-            </div>
-
-            <div className="mc-fb-row">
-              <canvas
-                ref={fbCanvasRef}
-                width={192}
-                height={192}
-                className="mc-fb-canvas"
-                data-testid="compiler-fb-canvas"
-                aria-label="Mini-C 16×16 MMIO 像素显存画布"
-                onMouseMove={handleFbMouseMove}
-                onMouseLeave={() => setHoveredPixel(null)}
-              />
-              {level.targetFramebuffer ? (
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
-                  <span className="cw-badge" style={{ fontSize: '10px' }}>
-                    目标图案
-                  </span>
-                  <canvas
-                    ref={targetFbCanvasRef}
-                    width={96}
-                    height={96}
-                    className="mc-fb-target-canvas"
-                    aria-label="C06 目标像素图案预览"
-                  />
-                </div>
-              ) : null}
-            </div>
-
-            <div className="mc-palette-strip" aria-label="16 色调色板索引">
-              {PALETTE_16.map((hex, idx) => (
+          <div className="mc-palette-strip" aria-label="16 色调色板索引">
+            {PALETTE_16.map((hex, idx) => {
+              const lightBg = idx === 1 || idx === 5 || idx === 9 || idx === 10 || idx === 14;
+              return (
                 <span
                   key={idx}
                   className="mc-swatch"
                   style={{
                     backgroundColor: hex,
-                    color:
-                      idx === 1 || idx === 5 || idx === 9 || idx === 10 || idx === 14
-                        ? '#111827'
-                        : '#F8FAFC',
+                    color: lightBg ? PALETTE_16[0] : PALETTE_16[1],
                   }}
                   title={`色号 ${idx}: ${PALETTE_16_NAMES[idx]} (${hex})`}
                 >
                   {idx}
                 </span>
-              ))}
-            </div>
+              );
+            })}
           </div>
         </div>
+      </div>
 
-        {/* Course Contrast Card (Ch5 Parse Tree & Value vs Reference Passing per level) */}
-        <CourseContrastCard
-          title={level.contrast.title}
-          courseRef={level.contrast.courseRef}
-          accent="computing"
-          leftTitle={level.contrast.leftTitle}
-          leftBody={<p>{level.contrast.leftBody}</p>}
-          rightTitle={level.contrast.rightTitle}
-          rightBody={<p>{level.contrast.rightBody}</p>}
-          takeaway={level.contrast.takeaway}
-        />
-      </aside>
-    </div>
+      {/* Course Contrast Card */}
+      <CourseContrastCard
+        title={level.contrast.title}
+        courseRef={level.contrast.courseRef}
+        accent="computing"
+        leftTitle={level.contrast.leftTitle}
+        leftBody={<p>{level.contrast.leftBody}</p>}
+        rightTitle={level.contrast.rightTitle}
+        rightBody={<p>{level.contrast.rightBody}</p>}
+        takeaway={level.contrast.takeaway}
+      />
+    </>
+  );
+
+  return (
+    <WorkbenchLayout
+      dataWorkbench="compiler"
+      track="computing"
+      left={leftPane}
+      center={centerPane}
+      right={rightPane}
+    />
   );
 }

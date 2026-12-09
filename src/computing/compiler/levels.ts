@@ -70,9 +70,19 @@ export interface CompilerGradeResult {
   readonly summary: string;
 }
 
+export type CompilerDraftOrigin = 'user' | 'auto' | 'demo';
+
 export interface CompilerDraftPayload {
   readonly source: string;
   readonly loadedFromDemo: boolean;
+  readonly solvedBy?: CompilerDraftOrigin;
+}
+
+export function resolveCompilerDraftOrigin(draft: CompilerDraftPayload): CompilerDraftOrigin {
+  if (draft.solvedBy === 'auto' || draft.solvedBy === 'demo' || draft.solvedBy === 'user') {
+    return draft.solvedBy;
+  }
+  return draft.loadedFromDemo ? 'demo' : 'user';
 }
 
 export function parseCompilerDraft(raw: unknown): CompilerDraftPayload | null {
@@ -82,10 +92,14 @@ export function parseCompilerDraft(raw: unknown): CompilerDraftPayload | null {
   if (raw && typeof raw === 'object') {
     const rec = raw as Record<string, unknown>;
     if (typeof rec.source === 'string' && rec.source.trim().length > 0) {
-      return {
-        source: rec.source,
-        loadedFromDemo: rec.loadedFromDemo === true,
-      };
+      const solvedBy: CompilerDraftOrigin | undefined =
+        rec.solvedBy === 'user' || rec.solvedBy === 'auto' || rec.solvedBy === 'demo'
+          ? rec.solvedBy
+          : undefined;
+      const loadedFromDemo = solvedBy !== undefined ? solvedBy === 'demo' : rec.loadedFromDemo === true;
+      return solvedBy !== undefined
+        ? { source: rec.source, loadedFromDemo, solvedBy }
+        : { source: rec.source, loadedFromDemo };
     }
   }
   return null;

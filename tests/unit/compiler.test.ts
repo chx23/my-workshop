@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import {
+  buildCompilerAutoSolvePlan,
+  createCompilerAutoSolveSteps,
+} from '../../src/computing/compiler/autoSolvePlan.ts';
 import { lexMiniC } from '../../src/computing/compiler/lexer.ts';
 import {
   COMPILER_LEVELS,
@@ -6,6 +10,7 @@ import {
   getCompilerLevel,
   gradeCompilerLevel,
   parseCompilerDraft,
+  resolveCompilerDraftOrigin,
 } from '../../src/computing/compiler/levels.ts';
 import {
   parseMiniC,
@@ -13,10 +18,12 @@ import {
   type BinaryExprNode,
   type ExprStmtNode,
   type FnDeclNode,
+  type ParamNode,
   type UnaryExprNode,
 } from '../../src/computing/compiler/parser.ts';
 import {
   compileMiniC,
+  findAstNodeById,
   findDeepestAstNodeAtOffset,
   findMostSpecificSourceMapForAddr,
   findMostSpecificSourceMapForAsmLine,
@@ -30,6 +37,7 @@ import {
   stepInstruction,
   type MachineState,
 } from '../../src/computing/risc/machine.ts';
+import { runAutoSolveSequence } from '../../src/platform/autoSolve.ts';
 import { COMPILER_LESSONS } from '../../src/platform/catalog.ts';
 
 function compileAndRun(source: string, inputs: readonly number[] = [], maxSteps = 50000): MachineState {
@@ -537,5 +545,195 @@ describe('Mini-C Draft Persistence & All 6 Progressive Levels (C01..C06 + S-COMP
     expect(starterGrade.passed).toBe(true);
     const refGrade = gradeCompilerLevel('S-COMPILER', sandbox.referenceSource);
     expect(refGrade.passed).toBe(true);
+  });
+});
+
+describe('Mini-C Auto-Solve Plan & solvedBy Draft Provenance (C01..C06)', () => {
+  it('roundtrips solvedBy: auto/demo/user cleanly while remaining backwards-compatible with legacy drafts', () => {
+    const autoDraft = parseCompilerDraft({
+      source: 'int main() { return 0; }',
+      loadedFromDemo: false,
+      solvedBy: 'auto',
+    });
+    expect(autoDraft).toEqual({
+      source: 'int main() { return 0; }',
+      loadedFromDemo: false,
+      solvedBy: 'auto',
+    });
+    expect(resolveCompilerDraftOrigin(autoDraft!)).toBe('auto');
+
+    const shorthandAuto = parseCompilerDraft({
+      source: 'int main() { return 0; }',
+      solvedBy: 'auto',
+    });
+    expect(shorthandAuto).toEqual({
+      source: 'int main() { return 0; }',
+      loadedFromDemo: false,
+      solvedBy: 'auto',
+    });
+
+    const demoDraft = parseCompilerDraft({
+      source: 'int main() { return 0; }',
+      solvedBy: 'demo',
+    });
+    expect(demoDraft).toEqual({
+      source: 'int main() { return 0; }',
+      loadedFromDemo: true,
+      solvedBy: 'demo',
+    });
+    expect(resolveCompilerDraftOrigin(demoDraft!)).toBe('demo');
+
+    const legacyDemo = parseCompilerDraft({
+      source: 'int main() { return 0; }',
+      loadedFromDemo: true,
+    });
+    expect(resolveCompilerDraftOrigin(legacyDemo!)).toBe('demo');
+
+    const legacyString = parseCompilerDraft('int main() { return 1; }');
+    expect(resolveCompilerDraftOrigin(legacyString!)).toBe('user');
+
+    // Invalid solvedBy falls back safely to loadedFromDemo
+    const invalidOrigin = parseCompilerDraft({
+      source: 'int main() { return 0; }',
+      loadedFromDemo: false,
+      solvedBy: 'forged',
+    });
+    expect(invalidOrigin).toEqual({
+      source: 'int main() { return 0; }',
+      loadedFromDemo: false,
+    });
+    expect(resolveCompilerDraftOrigin(invalidOrigin!)).toBe('user');
+  });
+
+  it.each(['C01', 'C02', 'C03', 'C04', 'C05', 'C06'] as const)(
+    'buildCompilerAutoSolvePlan(%s) compiles cleanly, picks valid mapped AST spotlights, and passes real gradeCompilerLevel',
+    (levelId) => {
+      const plan = buildCompilerAutoSolvePlan(levelId);
+      expect(plan.levelId).toBe(levelId);
+      expect(plan.lines.length).toBeGreaterThan(5);
+      expect(plan.compiled.ok).toBe(true);
+      expect(plan.compiled.ast).not.toBeNull();
+      expect(plan.compiled.assembled?.ok).toBe(true);
+
+      // Total duration fits DESIGN.md smooth budget (2.2s..4.5s)
+      expect(plan.totalDurationMs).toBeGreaterThanOrEqual(2200);
+      expect(plan.totalDurationMs).toBeLessThanOrEqual(4500);
+
+      // Every spotlight AST node must exist in AST AND map to generated CS-RISC assembly
+      expect(plan.spotlights.length).toBeGreaterThanOrEqual(1);
+      expect(plan.spotlights.length).toBeLessThanOrEqual(3);
+      const seenSpotlightIds = new Set<string>();
+      for (const spot of plan.spotlights) {
+        expect(seenSpotlightIds.has(spot.nodeId)).toBe(false);
+        seenSpotlightIds.add(spot.nodeId);
+
+        const node = findAstNodeById(plan.compiled.ast, spot.nodeId);
+        expect(node).not.toBeNull();
+        expect(node!.kind).toBe(spot.kind);
+
+        const mapEntry = findSourceMapForAstNode(plan.compiled.sourceMap, spot.nodeId);
+        expect(mapEntry).not.toBeNull();
+        expect(mapEntry!.asmEndLine).toBeGreaterThanOrEqual(mapEntry!.asmStartLine);
+      }
+
+      // Phase 3 bursts must run real instructions and finish at HLT
+      expect(plan.executionBursts.length).toBeGreaterThanOrEqual(2);
+      expect(plan.executionBursts[plan.executionBursts.length - 1].runToHalt).toBe(true);
+      expect(plan.totalInstructions).toBeGreaterThan(0);
+
+      // Final reference source genuinely passes real CS-RISC-16 end-to-end grading
+      const grade = gradeCompilerLevel(levelId, plan.source);
+      expect(grade.passed).toBe(true);
+      expect(grade.passedCount).toBe(grade.totalCount);
+    }
+  );
+
+  it('produces pedagogically tailored spotlights and live frame/pixel bursts for C04, C05, and C06', () => {
+    const c04 = buildCompilerAutoSolvePlan('C04');
+    const c04RefSpot = c04.spotlights.find((s) => s.kind === 'Param');
+    expect(c04RefSpot).toBeDefined();
+    const refNode = findAstNodeById(c04.compiled.ast, c04RefSpot!.nodeId) as ParamNode | null;
+    expect(refNode?.byRef).toBe(true);
+    expect(c04.spotlights.some((s) => s.kind === 'UnaryExpr')).toBe(true);
+
+    const c05 = buildCompilerAutoSolvePlan('C05');
+    expect(c05.spotlights.some((s) => s.kind === 'FnDecl')).toBe(true);
+    expect(c05.spotlights.some((s) => s.kind === 'CallExpr')).toBe(true);
+    expect(c05.peakCallDepth).toBeGreaterThanOrEqual(6);
+
+    const c06 = buildCompilerAutoSolvePlan('C06');
+    expect(c06.spotlights.some((s) => s.kind === 'WhileStmt')).toBe(true);
+    expect(c06.spotlights.some((s) => s.kind === 'CallExpr')).toBe(true);
+    expect(c06.executionBursts.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('executes createCompilerAutoSolveSteps cleanly with real call frames and aborts immediately on AbortSignal', async () => {
+    const plan = buildCompilerAutoSolvePlan('C04');
+    // Compress step durations for instant deterministic unit execution
+    const fastPlan = {
+      ...plan,
+      streamDurationMs: 0,
+      spotlights: plan.spotlights.map((s) => ({ ...s, durationMs: 0 })),
+      executionBursts: plan.executionBursts.map((b) => ({ ...b, durationMs: 0 })),
+    };
+
+    let streamedLinesCount = 0;
+    let finalSource = '';
+    const spotlightIds: string[] = [];
+    const machineSnapshots: MachineState[] = [];
+
+    const steps = createCompilerAutoSolveSteps(fastPlan, {
+      onStreamUpdate: () => {
+        streamedLinesCount += 1;
+      },
+      onStreamComplete: (src) => {
+        finalSource = src;
+      },
+      onSpotlightAstNode: (s) => {
+        spotlightIds.push(s.nodeId);
+      },
+      onClearSpotlight: () => {},
+      onMachineUpdate: (m) => {
+        machineSnapshots.push(m);
+      },
+    });
+
+    const controller = new AbortController();
+    const completed = await runAutoSolveSequence(steps, {}, controller.signal);
+    expect(completed).toBe(true);
+    expect(streamedLinesCount).toBeGreaterThan(0);
+    expect(finalSource).toBe(plan.source);
+    expect(spotlightIds).toEqual(plan.spotlights.map((s) => s.nodeId));
+    expect(machineSnapshots.length).toBe(plan.executionBursts.length);
+    // Mid-run burst genuinely lands inside swap() with live CallFrameSnapshot
+    expect(machineSnapshots.some((m) => m.callFrames.some((f) => f.functionName === 'swap'))).toBe(
+      true
+    );
+    // Final snapshot halts with [30, 10] for C04 default inputs [10, 25, 5]
+    const lastMachine = machineSnapshots[machineSnapshots.length - 1];
+    expect(lastMachine.halted).toBe(true);
+    expect(lastMachine.outNum.map(toI16)).toEqual([30, 10]);
+
+    // Verify AbortSignal cancels remaining steps cleanly
+    const abortController = new AbortController();
+    const cancelledSpotlights: string[] = [];
+    const cancelledMachines: MachineState[] = [];
+    const cancelSteps = createCompilerAutoSolveSteps(fastPlan, {
+      onStreamUpdate: () => {},
+      onStreamComplete: () => {
+        abortController.abort();
+      },
+      onSpotlightAstNode: (s) => {
+        cancelledSpotlights.push(s.nodeId);
+      },
+      onClearSpotlight: () => {},
+      onMachineUpdate: (m) => {
+        cancelledMachines.push(m);
+      },
+    });
+    const cancelledResult = await runAutoSolveSequence(cancelSteps, {}, abortController.signal);
+    expect(cancelledResult).toBe(false);
+    expect(cancelledSpotlights).toEqual([]);
+    expect(cancelledMachines).toEqual([]);
   });
 });

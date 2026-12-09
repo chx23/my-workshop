@@ -16,6 +16,7 @@ import {
 import {
   getRiscLevel,
   gradeRiscLevel,
+  parseRiscDraft,
   RISC_LEVELS,
 } from '../../src/computing/risc/levels.ts';
 import {
@@ -669,5 +670,22 @@ describe('CS-RISC-16 Levels (R01..R06 + S-RISC) Independent Grader', () => {
     expect(m.regs[REG.R0]).toBe(42);
     expect(m.sp).toBe(MEM_MAP.STACK_INIT_SP);
     expect(m.fp).toBe(MEM_MAP.STACK_INIT_FP);
+  });
+
+  it('persists demo reference provenance cleanly via parseRiscDraft across reloads', () => {
+    const ref = getRiscLevel('R01').referenceSource;
+    const demoDraft = JSON.parse(JSON.stringify({ source: ref, loadedFromDemo: true }));
+    expect(parseRiscDraft(demoDraft)).toEqual({ source: ref, loadedFromDemo: true });
+
+    const userDraft = JSON.parse(JSON.stringify({ source: 'HLT', loadedFromDemo: false }));
+    expect(parseRiscDraft(userDraft)).toEqual({ source: 'HLT', loadedFromDemo: false });
+
+    // Legacy plain-string draft compatibility
+    expect(parseRiscDraft('NOP\nHLT')).toEqual({ source: 'NOP\nHLT', loadedFromDemo: false });
+
+    // Empty / malformed drafts fall back cleanly
+    expect(parseRiscDraft('')).toBeNull();
+    expect(parseRiscDraft({ source: '   ', loadedFromDemo: true })).toBeNull();
+    expect(parseRiscDraft(null)).toBeNull();
   });
 });

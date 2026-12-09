@@ -868,6 +868,27 @@ export const RISC_LEVEL_BY_ID: Readonly<Record<string, RiscLevelSpec>> = Object.
   RISC_LEVELS.map((lvl) => [lvl.id, lvl])
 );
 
+export interface RiscDraftPayload {
+  readonly source: string;
+  readonly loadedFromDemo: boolean;
+}
+
+export function parseRiscDraft(raw: unknown): RiscDraftPayload | null {
+  if (typeof raw === 'string' && raw.trim().length > 0) {
+    return { source: raw, loadedFromDemo: false };
+  }
+  if (raw && typeof raw === 'object') {
+    const rec = raw as Record<string, unknown>;
+    if (typeof rec.source === 'string' && rec.source.trim().length > 0) {
+      return {
+        source: rec.source,
+        loadedFromDemo: rec.loadedFromDemo === true,
+      };
+    }
+  }
+  return null;
+}
+
 export function getRiscLevel(levelId: string): RiscLevelSpec {
   return RISC_LEVEL_BY_ID[levelId] ?? RISC_LEVELS[0];
 }

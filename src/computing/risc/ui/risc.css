@@ -290,7 +290,8 @@
   font-size: 13px;
   line-height: 22px;
   white-space: pre;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
   tab-size: 2;
 }
 

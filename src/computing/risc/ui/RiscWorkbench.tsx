@@ -25,7 +25,13 @@ import {
   toU16,
   type RegId,
 } from '../isa.ts';
-import { getRiscLevel, gradeRiscLevel, type RiscGradeResult } from '../levels.ts';
+import {
+  getRiscLevel,
+  gradeRiscLevel,
+  parseRiscDraft,
+  type RiscDraftPayload,
+  type RiscGradeResult,
+} from '../levels.ts';
 import {
   cloneMachineState,
   createMachine,
@@ -91,20 +97,25 @@ export function RiscWorkbench({
   const activeLesson = lessons.find((item) => item.id === activeLessonId) ?? lessons[0];
   const level = useMemo(() => getRiscLevel(activeLesson?.id ?? 'R01'), [activeLesson?.id]);
 
-  const loadInitialSource = useCallback(
-    (lessonId: string): string => {
-      const saved = getDraft(draftKey(lessonId));
-      if (typeof saved === 'string' && saved.trim().length > 0) {
-        return saved;
+  const loadInitialDraft = useCallback(
+    (lessonId: string): RiscDraftPayload => {
+      const parsed = parseRiscDraft(getDraft(draftKey(lessonId)));
+      if (parsed) {
+        return parsed;
       }
-      return getRiscLevel(lessonId).starterSource;
+      return {
+        source: getRiscLevel(lessonId).starterSource,
+        loadedFromDemo: false,
+      };
     },
     [getDraft]
   );
 
-  const [source, setSource] = useState<string>(() => loadInitialSource(level.id));
+  const initialDraft = useMemo(() => loadInitialDraft(level.id), [loadInitialDraft, level.id]);
+
+  const [source, setSource] = useState<string>(() => initialDraft.source);
   const [inputText, setInputText] = useState<string>(() => level.defaultInputs.join(', '));
-  const [loadedFromDemo, setLoadedFromDemo] = useState<boolean>(false);
+  const [loadedFromDemo, setLoadedFromDemo] = useState<boolean>(() => initialDraft.loadedFromDemo);
   const [revealedHints, setRevealedHints] = useState<number>(0);
   const [signedView, setSignedView] = useState<boolean>(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>(
@@ -133,9 +144,9 @@ export function RiscWorkbench({
   );
 
   const [machine, setMachine] = useState<MachineState>(() =>
-    buildFreshMachine(loadInitialSource(level.id), level.defaultInputs.join(', '))
+    buildFreshMachine(initialDraft.source, level.defaultInputs.join(', '))
   );
-  const machineDirtyRef = useRef<boolean>(false);
+  const [machineDirty, setMachineDirty] = useState<boolean>(false);
   const fbCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   // Sync state when activeLessonId changes
@@ -143,19 +154,19 @@ export function RiscWorkbench({
   useEffect(() => {
     if (prevLessonIdRef.current === level.id) return;
     prevLessonIdRef.current = level.id;
-    const nextSource = loadInitialSource(level.id);
+    const nextDraft = loadInitialDraft(level.id);
     const nextInputs = level.defaultInputs.join(', ');
-    setSource(nextSource);
+    setSource(nextDraft.source);
     setInputText(nextInputs);
-    setLoadedFromDemo(false);
+    setLoadedFromDemo(nextDraft.loadedFromDemo);
     setRevealedHints(0);
     setGradeResult(null);
     setBreakpoints(new Set());
     setIsPlaying(false);
     setInspectorTab(level.id === 'R05' || level.id === 'R04' ? 'stack' : 'mmio');
-    machineDirtyRef.current = false;
-    setMachine(buildFreshMachine(nextSource, nextInputs));
-  }, [level, loadInitialSource, buildFreshMachine]);
+    setMachineDirty(false);
+    setMachine(buildFreshMachine(nextDraft.source, nextInputs));
+  }, [level, loadInitialDraft, buildFreshMachine]);
 
   // Draw 16x16 MMIO Framebuffer onto canvas whenever framebuffer changes
   useEffect(() => {
@@ -217,25 +228,28 @@ export function RiscWorkbench({
     setLoadedFromDemo(false);
     setGradeResult(null);
     setIsPlaying(false);
-    machineDirtyRef.current = true;
-    onSaveDraft(draftKey(level.id), next);
+    setMachineDirty(true);
+    onSaveDraft(draftKey(level.id), {
+      source: next,
+      loadedFromDemo: false,
+    } satisfies RiscDraftPayload);
   };
 
   const ensureReadyMachine = useCallback(
     (current: MachineState): MachineState | null => {
       if (!assembled.ok) return null;
-      if (machineDirtyRef.current) {
-        machineDirtyRef.current = false;
+      if (machineDirty) {
+        setMachineDirty(false);
         return buildFreshMachine(source, inputText);
       }
       return cloneMachineState(current);
     },
-    [assembled.ok, buildFreshMachine, source, inputText]
+    [assembled.ok, machineDirty, buildFreshMachine, source, inputText]
   );
 
   const handleReset = () => {
     setIsPlaying(false);
-    machineDirtyRef.current = false;
+    setMachineDirty(false);
     setMachine(buildFreshMachine(source, inputText));
   };
 
@@ -269,8 +283,8 @@ export function RiscWorkbench({
       return;
     }
     if (!assembled.ok) return;
-    if (machineDirtyRef.current || machine.halted) {
-      machineDirtyRef.current = false;
+    if (machineDirty || machine.halted) {
+      setMachineDirty(false);
       setMachine(buildFreshMachine(source, inputText));
     }
     setIsPlaying(true);
@@ -281,8 +295,11 @@ export function RiscWorkbench({
     setSource(level.referenceSource);
     setLoadedFromDemo(true);
     setGradeResult(null);
-    machineDirtyRef.current = false;
-    onSaveDraft(draftKey(level.id), level.referenceSource);
+    setMachineDirty(false);
+    onSaveDraft(draftKey(level.id), {
+      source: level.referenceSource,
+      loadedFromDemo: true,
+    } satisfies RiscDraftPayload);
     setMachine(buildFreshMachine(level.referenceSource, inputText));
   };
 
@@ -291,7 +308,7 @@ export function RiscWorkbench({
     const result = gradeRiscLevel(level.id, source);
     setGradeResult(result);
     if (assembled.ok) {
-      machineDirtyRef.current = false;
+      setMachineDirty(false);
       const preview = buildFreshMachine(source, inputText);
       runMachine(preview, 50000);
       setMachine(preview);
@@ -306,6 +323,8 @@ export function RiscWorkbench({
       });
     }
   };
+
+  const stepDisabled = !assembled.ok || (machine.halted && !machineDirty);
 
   const toggleBreakpoint = (addr: number) => {
     setBreakpoints((prev) => {
@@ -492,7 +511,7 @@ export function RiscWorkbench({
               type="button"
               className="cw-btn"
               onClick={handleStepPhase}
-              disabled={!assembled.ok || machine.halted}
+              disabled={stepDisabled}
               title="推进一个微架构阶段：FETCH → DECODE → EXECUTE"
             >
               <StepForward size={15} />
@@ -502,7 +521,7 @@ export function RiscWorkbench({
               type="button"
               className="cw-btn"
               onClick={handleStepInstruction}
-              disabled={!assembled.ok || machine.halted}
+              disabled={stepDisabled}
               title="完整执行 1 条指令（3 个微拍）"
             >
               <FastForward size={15} />
@@ -522,7 +541,7 @@ export function RiscWorkbench({
               type="button"
               className="cw-btn cw-btn-computing"
               onClick={handleRunAll}
-              disabled={!assembled.ok || machine.halted}
+              disabled={stepDisabled}
               title="全速执行至 HLT、故障或命中断点"
             >
               <Play size={15} />
@@ -792,7 +811,7 @@ export function RiscWorkbench({
                 value={inputText}
                 onChange={(e) => {
                   setInputText(e.target.value);
-                  machineDirtyRef.current = true;
+                  setMachineDirty(true);
                 }}
               />
             </label>

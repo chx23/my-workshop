@@ -470,8 +470,9 @@ describe('Topological Auto-Solve Plan Builder (All 14 Graded Lessons L01..L14)',
       const plan = buildLogicAutoSolvePlan(levelId);
       expect(plan.levelId).toBe(levelId);
       expect(plan.steps.length).toBeGreaterThanOrEqual(4);
-      expect(plan.totalDurationMs).toBeGreaterThanOrEqual(2400);
-      expect(plan.totalDurationMs).toBeLessThanOrEqual(4200);
+      // Human-readable 1x teaching pacing: slow & deliberate (~6.0s-11.5s at 1x)
+      expect(plan.totalDurationMs).toBeGreaterThanOrEqual(5500);
+      expect(plan.totalDurationMs).toBeLessThanOrEqual(11500);
 
       let prevNodeIds = new Set<string>();
       let prevWireIds = new Set<string>();
@@ -542,18 +543,35 @@ describe('Topological Auto-Solve Plan Builder (All 14 Graded Lessons L01..L14)',
           'assemble_rom',
           'preview_program',
         ]);
-        const streamStep = plan.steps[1];
+        const [prepStep, streamStep, assembleStep, previewStep] = plan.steps;
+        expect(prepStep.durationMs).toBeGreaterThanOrEqual(450);
+        expect(streamStep.durationMs).toBeGreaterThanOrEqual(4000);
+        expect(assembleStep.durationMs).toBeGreaterThanOrEqual(800);
+        expect(previewStep.durationMs).toBeGreaterThanOrEqual(2200);
+        expect(previewStep.previewInstructionCount).toBeGreaterThanOrEqual(3);
         expect(streamStep.assemblyLines?.length).toBeGreaterThan(0);
         expect(streamStep.assemblyLines?.join('\n')).toBe(L14_REFERENCE_ASSEMBLY);
       } else {
         expect(plan.mode).toBe('circuit');
         const kinds = plan.steps.map((s) => s.kind);
         expect(kinds[0]).toBe('prepare');
+        expect(plan.steps[0].durationMs).toBeGreaterThanOrEqual(450);
         expect(plan.steps[0].circuit.wires).toHaveLength(0);
         expect(kinds).toContain('place_nodes');
         expect(kinds).toContain('connect_wires');
         expect(kinds.at(-1)).toBe('preview_circuit');
+        expect(plan.steps.at(-1)!.durationMs).toBeGreaterThanOrEqual(1100);
         expect(kinds.lastIndexOf('place_nodes')).toBeLessThan(kinds.indexOf('connect_wires'));
+
+        for (const step of plan.steps) {
+          if (step.kind === 'place_nodes') {
+            expect(step.durationMs).toBeGreaterThanOrEqual(700);
+            expect(step.durationMs).toBeLessThanOrEqual(950);
+          } else if (step.kind === 'connect_wires') {
+            expect(step.durationMs).toBeGreaterThanOrEqual(600);
+            expect(step.durationMs).toBeLessThanOrEqual(850);
+          }
+        }
 
         // Electrically identical to canonical referenceCircuit(levelId)
         const ref = referenceCircuit(levelId);

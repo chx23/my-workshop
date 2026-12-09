@@ -21,9 +21,10 @@ export function TimingWaveform({
     ...inputs.map((port) => ({ ...port, direction: 'input' as const })),
     ...outputs.map((port) => ({ ...port, direction: 'output' as const })),
   ];
-  const cellW = 54;
+  const cellW = 50;
+  const rowH = 24;
   const width = Math.max(frames.length * cellW, 240);
-  const height = (rows.length + 1) * 32;
+  const height = (rows.length + 1) * rowH;
 
   const valueAt = (row: (typeof rows)[number], index: number): Signal | undefined =>
     row.direction === 'input' ? frames[index].inputs[row.id] : frames[index].outputs[row.id];
@@ -48,11 +49,11 @@ export function TimingWaveform({
               <line
                 x1={index * cellW}
                 x2={index * cellW}
-                y1={28}
+                y1={rowH - 2}
                 y2={height}
                 className={frame.tick ? 'lw-wf-edge' : 'lw-wf-obs'}
               />
-              <text x={index * cellW + cellW / 2} y={20} textAnchor="middle" className="lw-wf-text">
+              <text x={index * cellW + cellW / 2} y={16} textAnchor="middle" className="lw-wf-text">
                 {frame.tick ? '↑' : '·'}C{frame.cycle}
               </text>
             </g>
@@ -63,10 +64,10 @@ export function TimingWaveform({
               {frames.map((_frame, index) => {
                 const sig = valueAt(row, index);
                 const x = index * cellW;
-                const y = (rowIndex + 1) * 32;
+                const y = (rowIndex + 1) * rowH;
                 if (row.bits === 1 && typeof sig === 'number') {
-                  const highY = 7;
-                  const lowY = 24;
+                  const highY = 5;
+                  const lowY = 19;
                   const curY = sig === 1 ? highY : lowY;
                   const prevSig = index > 0 ? valueAt(row, index - 1) : sig;
                   const prevY = prevSig === 1 ? highY : lowY;
@@ -88,13 +89,13 @@ export function TimingWaveform({
                   <g key={index}>
                     <rect
                       x={x + 2}
-                      y={y + 4}
+                      y={y + 3}
                       width={cellW - 4}
-                      height={24}
-                      rx={4}
+                      height={18}
+                      rx={3}
                       className={typeof sig === 'string' || sig === undefined ? 'lw-wf-unknown' : 'lw-wf-bus'}
                     />
-                    <text x={x + cellW / 2} y={y + 20} textAnchor="middle" className="lw-wf-text">
+                    <text x={x + cellW / 2} y={y + 15} textAnchor="middle" className="lw-wf-text">
                       {label}
                     </text>
                   </g>

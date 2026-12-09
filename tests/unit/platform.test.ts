@@ -9,9 +9,11 @@ import {
   LOGIC_LESSONS,
   NEURAL_LESSONS,
   RISC_LESSONS,
+  getMissingPrerequisites,
   getStageItems,
   getStageLessons,
   getStageSandbox,
+  resolveUnlockedLessonId,
 } from '../../src/platform/catalog.ts';
 import {
   computeTrackProgress,
@@ -26,6 +28,7 @@ import {
   exportWorkspaceJson,
   importWorkspaceJson,
   loadWorkspace,
+  resetWorkspaceProgress,
   saveWorkspace,
   validateWorkspace,
 } from '../../src/platform/storage.ts';
@@ -89,7 +92,7 @@ describe('platform catalog', () => {
   });
 });
 
-describe('unlock mode and completion helpers', () => {
+describe('unlock mode, prerequisite guards, and completion helpers', () => {
   it('unlocks entry lessons and sandboxes in guided mode, and all lessons in demo mode', () => {
     const empty: Record<string, CompletionRecord> = {};
 
@@ -98,11 +101,15 @@ describe('unlock mode and completion helpers', () => {
     expect(isLessonUnlocked(LESSON_BY_ID.C01, empty, 'guided')).toBe(true);
     expect(isLessonUnlocked(LESSON_BY_ID.N01, empty, 'guided')).toBe(true);
     expect(isLessonUnlocked(LESSON_BY_ID['S-LOGIC'], empty, 'guided')).toBe(true);
+    expect(isLessonUnlocked(LESSON_BY_ID['S-NEURAL'], empty, 'guided')).toBe(true);
 
     expect(isLessonUnlocked(LESSON_BY_ID.L02, empty, 'guided')).toBe(false);
+    expect(isLessonUnlocked(LESSON_BY_ID.R06, empty, 'guided')).toBe(false);
+    expect(isLessonUnlocked(LESSON_BY_ID.C02, empty, 'guided')).toBe(false);
     expect(isLessonUnlocked(LESSON_BY_ID.N08, empty, 'guided')).toBe(false);
 
     expect(isLessonUnlocked(LESSON_BY_ID.L02, empty, 'demo')).toBe(true);
+    expect(isLessonUnlocked(LESSON_BY_ID.R06, empty, 'demo')).toBe(true);
     expect(isLessonUnlocked(LESSON_BY_ID.N08, empty, 'demo')).toBe(true);
 
     const afterL01: Record<string, CompletionRecord> = {
@@ -115,6 +122,31 @@ describe('unlock mode and completion helpers', () => {
     };
     expect(isLessonUnlocked(LESSON_BY_ID.L02, afterL01, 'guided')).toBe(true);
     expect(isLessonUnlocked(LESSON_BY_ID.L03, afterL01, 'guided')).toBe(false);
+  });
+
+  it('reports missing prerequisites and resolves safe unlocked fallback lesson IDs', () => {
+    const empty: Record<string, CompletionRecord> = {};
+    expect(getMissingPrerequisites(LESSON_BY_ID.L01, empty)).toEqual([]);
+    expect(getMissingPrerequisites(LESSON_BY_ID.L02, empty).map((m) => m.id)).toEqual(['L01']);
+    expect(getMissingPrerequisites(LESSON_BY_ID.N08, empty).map((m) => m.id)).toEqual(['N07']);
+
+    // In guided mode, requesting locked L05 falls back to latest unlocked lesson (L01)
+    expect(resolveUnlockedLessonId('logic', 'L05', empty, 'guided')).toBe('L01');
+    // Sandbox is always unlocked even in guided mode
+    expect(resolveUnlockedLessonId('logic', 'S-LOGIC', empty, 'guided')).toBe('S-LOGIC');
+    // In demo mode, requesting L05 keeps L05
+    expect(resolveUnlockedLessonId('logic', 'L05', empty, 'demo')).toBe('L05');
+    // Cross-stage or unknown IDs fall back safely
+    expect(resolveUnlockedLessonId('logic', 'N01', empty, 'demo')).toBe('L01');
+    expect(resolveUnlockedLessonId('risc', 'toString', empty, 'guided')).toBe('R01');
+
+    const withL01L02: Record<string, CompletionRecord> = {
+      L01: { lessonId: 'L01', completedAt: '2026-12-09T10:00:00.000Z', origin: 'user', hintsUsed: 0 },
+      L02: { lessonId: 'L02', completedAt: '2026-12-09T10:05:00.000Z', origin: 'user', hintsUsed: 0 },
+    };
+    expect(getMissingPrerequisites(LESSON_BY_ID.L02, withL01L02)).toEqual([]);
+    expect(resolveUnlockedLessonId('logic', 'L05', withL01L02, 'guided')).toBe('L03');
+    expect(resolveUnlockedLessonId('logic', 'L02', withL01L02, 'guided')).toBe('L02');
   });
 
   it('preserves user completion proofs when a demo reference completion arrives later', () => {
@@ -137,6 +169,7 @@ describe('unlock mode and completion helpers', () => {
     const afterDemo = mergeCompletion(withUser, demoAttempt);
     expect(afterDemo.L05.origin).toBe('user');
     expect(afterDemo.L05.proofHash).toBe('sha256:user-proof');
+    expect(afterDemo.L05.hintsUsed).toBe(1);
 
     // Conversely, earning a real user proof upgrades a prior demo record
     const withDemo = mergeCompletion({}, demoAttempt);
@@ -163,8 +196,8 @@ describe('unlock mode and completion helpers', () => {
   });
 });
 
-describe('platform storage and strict JSON import validation', () => {
-  it('roundtrips workspace via export/import JSON and localStorage adapter', () => {
+describe('platform storage, strict JSON validation, and progress reset', () => {
+  it('roundtrips workspace with complex nested drafts via export/import JSON and localStorage adapter', () => {
     const base = createDefaultWorkspace('2026-12-09T10:00:00.000Z');
     const custom: UnifiedWorkspace = {
       ...base,
@@ -185,9 +218,20 @@ describe('platform storage and strict JSON import validation', () => {
           hintsUsed: 0,
           proofHash: 'proof-l01',
         },
+        N08: {
+          lessonId: 'N08',
+          completedAt: '2026-12-09T10:08:00.000Z',
+          origin: 'demo',
+          hintsUsed: 1,
+          summary: 'Mini-GPT demo verified',
+        },
       },
-      drafts: { 'risc:R06': 'MOVI R0, 1\nHLT' },
-      customLibraries: { logic: ['NOT'] },
+      drafts: {
+        'risc:R06': { source: 'MOVI R0, 1\nHLT', loadedFromDemo: false },
+        'neural:N08': { state: { promptText: 'CPU 包含', generatedIds: [1, 3, 5], temperature: 0.7 }, loadedFromDemo: true },
+        'logic:workspace:v1': { circuits: { L01: { nodes: [{ id: 'n1', type: 'NAND' }], wires: [] } } },
+      },
+      customLibraries: { logic: { NOT: { version: 1, ports: ['A', 'Y'] } } },
     };
 
     const exported = exportWorkspaceJson(custom);
@@ -195,6 +239,9 @@ describe('platform storage and strict JSON import validation', () => {
     expect(imported.ok).toBe(true);
     if (imported.ok) {
       expect(imported.value).toEqual(custom);
+      // Verify deep clone isolation (mutating imported value doesn't affect original)
+      (imported.value.drafts['risc:R06'] as Record<string, unknown>).source = 'MUTATED';
+      expect((custom.drafts['risc:R06'] as Record<string, unknown>).source).toBe('MOVI R0, 1\nHLT');
     }
 
     const mem = new MemoryStorage();
@@ -203,7 +250,7 @@ describe('platform storage and strict JSON import validation', () => {
     expect(loadWorkspace(mem)).toEqual(custom);
   });
 
-  it('rejects malformed JSON and schema violations without throwing', () => {
+  it('rejects malformed JSON, unknown versions, corrupted completions, and prototype keys without throwing', () => {
     expect(importWorkspaceJson('').ok).toBe(false);
     expect(importWorkspaceJson('{not-valid-json').ok).toBe(false);
     expect(importWorkspaceJson('[]').ok).toBe(false);
@@ -212,19 +259,27 @@ describe('platform storage and strict JSON import validation', () => {
     const valid = createDefaultWorkspace('2026-12-09T10:00:00.000Z');
 
     expect(validateWorkspace({ ...valid, version: 2 }).ok).toBe(false);
+    expect(validateWorkspace({ ...valid, version: '1' }).ok).toBe(false);
+    expect(validateWorkspace({ ...valid, updatedAt: 'not-a-timestamp' }).ok).toBe(false);
     expect(validateWorkspace({ ...valid, theme: 'neon' }).ok).toBe(false);
     expect(validateWorkspace({ ...valid, unlockMode: 'admin' }).ok).toBe(false);
     expect(validateWorkspace({ ...valid, activeView: 'secret' }).ok).toBe(false);
 
-    // Cross-stage activeLesson mismatch
+    // Cross-stage or unknown stage key in activeLessons
     expect(
       validateWorkspace({
         ...valid,
         activeLessons: { ...valid.activeLessons, logic: 'N01' },
       }).ok
     ).toBe(false);
+    expect(
+      validateWorkspace({
+        ...valid,
+        activeLessons: { ...valid.activeLessons, extra: 'L01' },
+      }).ok
+    ).toBe(false);
 
-    // Unknown lesson in completions
+    // Unknown lesson or Object.prototype property name in completions
     expect(
       validateWorkspace({
         ...valid,
@@ -233,8 +288,16 @@ describe('platform storage and strict JSON import validation', () => {
         },
       }).ok
     ).toBe(false);
+    expect(
+      validateWorkspace({
+        ...valid,
+        completions: {
+          toString: { lessonId: 'toString', completedAt: '2026-12-09T10:00:00Z', origin: 'user', hintsUsed: 0 },
+        },
+      }).ok
+    ).toBe(false);
 
-    // Mismatched lessonId key vs record
+    // Mismatched lessonId key vs record or corrupted completedAt / origin
     expect(
       validateWorkspace({
         ...valid,
@@ -243,8 +306,24 @@ describe('platform storage and strict JSON import validation', () => {
         },
       }).ok
     ).toBe(false);
+    expect(
+      validateWorkspace({
+        ...valid,
+        completions: {
+          L01: { lessonId: 'L01', completedAt: 'yesterday-ish', origin: 'user', hintsUsed: 0 },
+        },
+      }).ok
+    ).toBe(false);
+    expect(
+      validateWorkspace({
+        ...valid,
+        completions: {
+          L01: { lessonId: 'L01', completedAt: '2026-12-09T10:00:00Z', origin: 'cheat', hintsUsed: 0 },
+        },
+      }).ok
+    ).toBe(false);
 
-    // Negative or non-integer hintsUsed
+    // Negative, NaN, Infinity, or non-integer hintsUsed
     expect(
       validateWorkspace({
         ...valid,
@@ -261,10 +340,27 @@ describe('platform storage and strict JSON import validation', () => {
         },
       }).ok
     ).toBe(false);
+    expect(
+      validateWorkspace({
+        ...valid,
+        completions: {
+          L01: { lessonId: 'L01', completedAt: '2026-12-09T10:00:00Z', origin: 'user', hintsUsed: Number.NaN },
+        },
+      }).ok
+    ).toBe(false);
 
-    // Non-plain-object drafts/customLibraries
+    // Non-plain-object drafts/customLibraries, non-finite numbers, and prototype-pollution keys
     expect(validateWorkspace({ ...valid, drafts: ['bad'] }).ok).toBe(false);
+    expect(validateWorkspace({ ...valid, drafts: 'bad' }).ok).toBe(false);
+    expect(validateWorkspace({ ...valid, drafts: null }).ok).toBe(false);
+    expect(validateWorkspace({ ...valid, drafts: { bad: Number.POSITIVE_INFINITY } }).ok).toBe(false);
     expect(validateWorkspace({ ...valid, customLibraries: null }).ok).toBe(false);
+
+    const protoPollutedJson = JSON.stringify(valid).replace(
+      '"drafts":{}',
+      '"drafts":{"__proto__":{"polluted":true}}'
+    );
+    expect(importWorkspaceJson(protoPollutedJson).ok).toBe(false);
 
     // Corrupted localStorage falls back cleanly to default workspace
     const badMem = new MemoryStorage();
@@ -273,5 +369,58 @@ describe('platform storage and strict JSON import validation', () => {
     expect(loaded.version).toBe(1);
     expect(loaded.theme).toBe('light');
     expect(loaded.unlockMode).toBe('guided');
+  });
+
+  it('resetWorkspaceProgress wipes completions, drafts, libraries, and active lessons while preserving theme', () => {
+    const filled: UnifiedWorkspace = {
+      version: 1,
+      updatedAt: '2026-12-09T10:00:00.000Z',
+      theme: 'dark',
+      unlockMode: 'demo',
+      activeView: 'risc',
+      activeLessons: {
+        logic: 'L05',
+        risc: 'R06',
+        compiler: 'C03',
+        neural: 'N08',
+      },
+      completions: {
+        L01: {
+          lessonId: 'L01',
+          completedAt: '2026-12-09T10:01:00.000Z',
+          origin: 'user',
+          hintsUsed: 0,
+        },
+        R01: {
+          lessonId: 'R01',
+          completedAt: '2026-12-09T10:02:00.000Z',
+          origin: 'demo',
+          hintsUsed: 0,
+        },
+      },
+      drafts: {
+        'risc:R06': { source: 'HLT', loadedFromDemo: false },
+        'neural:N01': { state: {}, loadedFromDemo: false },
+      },
+      customLibraries: { logic: { customNot: {} } },
+    };
+
+    const reset = resetWorkspaceProgress(filled, '2026-12-09T12:00:00.000Z');
+    expect(reset.theme).toBe('dark');
+    expect(reset.unlockMode).toBe('demo');
+    expect(reset.activeView).toBe('risc');
+    expect(reset.updatedAt).toBe('2026-12-09T12:00:00.000Z');
+    expect(reset.completions).toEqual({});
+    expect(reset.drafts).toEqual({});
+    expect(reset.customLibraries).toEqual({});
+    expect(reset.activeLessons).toEqual(DEFAULT_ACTIVE_LESSONS);
+
+    // Validated reset workspace passes strict schema validation
+    expect(validateWorkspace(reset).ok).toBe(true);
+
+    // Also preserves light theme
+    const lightReset = resetWorkspaceProgress({ ...filled, theme: 'light', unlockMode: 'guided' });
+    expect(lightReset.theme).toBe('light');
+    expect(lightReset.unlockMode).toBe('guided');
   });
 });

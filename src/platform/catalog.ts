@@ -1,4 +1,11 @@
-import type { LessonMeta, TrackId, WorkbenchKind } from './contracts.ts';
+import {
+  isLessonUnlocked,
+  type CompletionRecord,
+  type LessonMeta,
+  type TrackId,
+  type UnlockMode,
+  type WorkbenchKind,
+} from './contracts.ts';
 
 export const LOGIC_LESSONS: readonly LessonMeta[] = [
   {
@@ -515,4 +522,47 @@ export function getStageSandbox(stage: WorkbenchKind): LessonMeta {
 
 export function getTrackItems(track: TrackId): readonly LessonMeta[] {
   return CATALOG.filter((item) => item.track === track);
+}
+
+export function getMissingPrerequisites(
+  lesson: LessonMeta,
+  completions: Readonly<Record<string, CompletionRecord>>
+): readonly LessonMeta[] {
+  const missing: LessonMeta[] = [];
+  for (const reqId of lesson.prerequisiteIds) {
+    if (!Object.prototype.hasOwnProperty.call(completions, reqId) || !completions[reqId]) {
+      const reqMeta = LESSON_BY_ID[reqId];
+      if (reqMeta) {
+        missing.push(reqMeta);
+      }
+    }
+  }
+  return missing;
+}
+
+export function resolveUnlockedLessonId(
+  stage: WorkbenchKind,
+  preferredLessonId: string,
+  completions: Readonly<Record<string, CompletionRecord>>,
+  unlockMode: UnlockMode
+): string {
+  const preferred = Object.prototype.hasOwnProperty.call(LESSON_BY_ID, preferredLessonId)
+    ? LESSON_BY_ID[preferredLessonId]
+    : undefined;
+  if (preferred && preferred.stage === stage && isLessonUnlocked(preferred, completions, unlockMode)) {
+    return preferred.id;
+  }
+
+  if (unlockMode === 'demo') {
+    return DEFAULT_ACTIVE_LESSONS[stage];
+  }
+
+  const stageLessons = getStageLessons(stage);
+  let latestUnlocked = DEFAULT_ACTIVE_LESSONS[stage];
+  for (const lesson of stageLessons) {
+    if (isLessonUnlocked(lesson, completions, unlockMode)) {
+      latestUnlocked = lesson.id;
+    }
+  }
+  return latestUnlocked;
 }

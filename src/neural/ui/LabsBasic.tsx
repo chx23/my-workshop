@@ -201,12 +201,17 @@ export function N01Lab({
           </table>
 
           {gate === 'XOR' ? (
-            <div className="nw-banner" data-kind={state.xorTested ? 'success' : 'warning'}>
+            <div
+              className="nw-banner"
+              data-kind={state.xorTested ? 'success' : 'warning'}
+              data-proof-active={state.xorTested ? 'true' : undefined}
+              data-testid="n01-xor-proof-banner"
+            >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <strong>XOR 线性不可分互动实验</strong>
                 <button
                   type="button"
-                  className="cw-btn cw-btn-neural"
+                  className="cw-btn cw-btn-neural cw-btn-sm"
                   onClick={handleRunXorProof}
                 >
                   运行网格搜索 + 代数反证
@@ -296,7 +301,24 @@ function ActivationCurvePlot({
       role="img"
       aria-label={mode === 'value' ? '激活函数前向输出曲线' : '激活函数解析导数曲线'}
     >
-      <rect x={padL} y={padT} width={plotW} height={plotH} fill="none" stroke="var(--border-subtle)" />
+      <rect x={padL} y={padT} width={plotW} height={plotH} rx={4} fill="var(--bg-surface)" stroke="var(--border-subtle)" />
+      {/* Saturation zones (|x| >= 4.5) */}
+      <rect
+        x={toX(-6)}
+        y={padT}
+        width={toX(-4.5) - toX(-6)}
+        height={plotH}
+        fill="var(--status-warning)"
+        fillOpacity={0.08}
+      />
+      <rect
+        x={toX(4.5)}
+        y={padT}
+        width={toX(6) - toX(4.5)}
+        height={plotH}
+        fill="var(--status-warning)"
+        fillOpacity={0.08}
+      />
       {/* Zero axes */}
       <line x1={toX(0)} y1={padT} x2={toX(0)} y2={padT + plotH} stroke="var(--border-strong)" strokeDasharray="3 3" />
       <line x1={padL} y1={toY(0)} x2={padL + plotW} y2={toY(0)} stroke="var(--border-strong)" strokeDasharray="3 3" />
@@ -342,19 +364,19 @@ function ActivationCurvePlot({
         );
       })}
 
-      <text x={padL - 4} y={padT + 8} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
+      <text className="cw-mono" x={padL - 4} y={padT + 8} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
         {yMax.toFixed(1)}
       </text>
-      <text x={padL - 4} y={padT + plotH} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
+      <text className="cw-mono" x={padL - 4} y={padT + plotH} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
         {yMin.toFixed(1)}
       </text>
-      <text x={toX(-6)} y={height - 6} textAnchor="start" fontSize={9} fill="var(--ink-muted)">
+      <text className="cw-mono" x={toX(-6)} y={height - 6} textAnchor="start" fontSize={9} fill="var(--ink-muted)">
         -6
       </text>
-      <text x={toX(0)} y={height - 6} textAnchor="middle" fontSize={9} fill="var(--ink-muted)">
+      <text className="cw-mono" x={toX(0)} y={height - 6} textAnchor="middle" fontSize={9} fill="var(--ink-muted)">
         0
       </text>
-      <text x={toX(6)} y={height - 6} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
+      <text className="cw-mono" x={toX(6)} y={height - 6} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
         +6
       </text>
     </svg>
@@ -727,7 +749,7 @@ export function N03Lab({
             fitView
             nodesDraggable={false}
           >
-            <Background gap={18} size={1} />
+            <Background gap={18} size={1.2} color="var(--grid-dot)" />
             <Controls showInteractive={false} />
           </ReactFlow>
         </div>
@@ -910,12 +932,21 @@ export function N03Lab({
 
 export function N04Lab({
   state,
+  autoSolveRunning = false,
   onChange,
 }: {
   readonly state: N04State;
+  readonly autoSolveRunning?: boolean;
   readonly onChange: (next: N04State) => void;
 }) {
   const [autoRunning, setAutoRunning] = useState(false);
+
+  // Immediately stop local training timer whenever header Auto-Solve takes control
+  useEffect(() => {
+    if (autoSolveRunning) {
+      setAutoRunning(false);
+    }
+  }, [autoSolveRunning]);
 
   const evalRes = useMemo(
     () => evaluateMlp(state.params, LOGIC_GATE_DATASETS.XOR.points, state.activation),
@@ -1040,7 +1071,7 @@ export function N04Lab({
             <button
               type="button"
               className="cw-btn cw-btn-neural"
-              disabled={state.step >= state.stepBudget}
+              disabled={state.step >= state.stepBudget || autoSolveRunning}
               onClick={() => setAutoRunning((v) => !v)}
             >
               {autoRunning ? '暂停训练' : '自动梯度下降'}
@@ -1164,6 +1195,7 @@ export function N04Lab({
                   />
                   {info && i === 0 ? (
                     <text
+                      className="cw-mono"
                       x={(xPos.inX + xPos.hidX) / 2 - 14}
                       y={(inYs[i] + hy) / 2 - 3}
                       fontSize={9}
@@ -1197,6 +1229,7 @@ export function N04Lab({
                   className={state.lastSnapshot ? 'nw-grad-edge-animated' : undefined}
                 />
                 <text
+                  className="cw-mono"
                   x={(xPos.hidX + xPos.outX) / 2}
                   y={(hy + outY) / 2 - 4}
                   textAnchor="middle"

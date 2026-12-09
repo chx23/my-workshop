@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { runAutoSolveSequence } from '../../src/platform/autoSolve.ts';
+import {
+  buildNeuralAutoSolveSteps,
+  runNeuralAutoSolveHeadless,
+  verifyNeuralAutoSolveFinalStates,
+} from '../../src/neural/autoSolvePlan.ts';
 import {
   multiHeadSelfAttention,
   preLnTransformerBlock,
@@ -51,6 +57,7 @@ import {
   transpose,
 } from '../../src/neural/engine/tensor.ts';
 import {
+  GRADED_NEURAL_LEVEL_IDS,
   N07_CANONICAL_EDGES,
   createN01InitialState,
   createN01ReferenceSolution,
@@ -77,9 +84,18 @@ import {
   gradeN06,
   gradeN07,
   gradeN08,
+  gradeNeuralLevel,
   proveXorLinearInseparability,
   runMlpAutogradTraining,
   runResidualAblation,
+  type N01State,
+  type N02State,
+  type N03State,
+  type N04State,
+  type N05State,
+  type N06State,
+  type N07State,
+  type N08State,
 } from '../../src/neural/levels.ts';
 
 describe('neural tensor primitives (tensor.ts)', () => {
@@ -586,5 +602,181 @@ describe('all 8 Neural Track level graders & anti-fake-pass checks (levels.ts)',
       generatedIds: tokenize(createN08ReferenceSolution().promptText).tokenIds,
     };
     expect(gradeN08(noGeneration).passed).toBe(false);
+  });
+});
+
+describe('Neural Track smooth Auto-Solve plans (autoSolvePlan.ts)', () => {
+  it('executes runAutoSolveSequence across ALL 8 graded lessons (N01..N08) and passes real gradeNeuralLevel()', async () => {
+    const verification = await verifyNeuralAutoSolveFinalStates({ durationScale: 0.08 });
+    expect(verification.allPassed).toBe(true);
+
+    for (const id of GRADED_NEURAL_LEVEL_IDS) {
+      const report = verification.reports[id];
+      expect(report.completed).toBe(true);
+      expect(report.stepCount).toBeGreaterThanOrEqual(5);
+      expect(report.frameCount).toBeGreaterThanOrEqual(report.stepCount);
+      expect(report.grade.passed).toBe(true);
+      expect(report.grade.score).toBe(100);
+      // Independently re-verify via unified gradeNeuralLevel dispatcher
+      expect(gradeNeuralLevel(id, report.finalState).passed).toBe(true);
+
+      // Verify DESIGN.md v2 default animation duration budget (2.2s - 4.5s)
+      const defaultSteps = buildNeuralAutoSolveSteps(id, { applyState: () => {} });
+      const totalDurationMs = defaultSteps.reduce((acc, step) => acc + step.durationMs, 0);
+      expect(totalDurationMs).toBeGreaterThanOrEqual(2200);
+      expect(totalDurationMs).toBeLessThanOrEqual(4500);
+    }
+
+    // Verify genuine real-engine trajectories & final math properties on each lesson
+    const n01Final = verification.reports.N01.finalState as N01State;
+    expect(n01Final.xorTested).toBe(true);
+    expect(verification.reports.N01.frameCount).toBeGreaterThan(10);
+
+    const n02Final = verification.reports.N02.finalState as N02State;
+    expect(n02Final.probeX).toBeGreaterThanOrEqual(4.5);
+    expect(n02Final.probeObservedSaturation).toBe(true);
+    expect(n02Final.saturatedFn).toBe('sigmoid');
+    expect(n02Final.zeroGradientFn).toBe('step');
+    expect(n02Final.nonSaturatingPosFn).toBe('relu');
+
+    const n03Final = verification.reports.N03.finalState as N03State;
+    expect(n03Final.edges).toHaveLength(6);
+    expect(Number(verification.reports.N03.grade.metrics?.loss)).toBeLessThan(0.05);
+
+    const n04Final = verification.reports.N04.finalState as N04State;
+    expect(n04Final.step).toBeGreaterThan(0);
+    expect(n04Final.step).toBeLessThanOrEqual(n04Final.stepBudget);
+    expect(n04Final.lastSnapshot).not.toBeNull();
+    expect(n04Final.lossHistory.length).toBeGreaterThan(10);
+    expect(Number(verification.reports.N04.grade.metrics?.loss)).toBeLessThan(0.05);
+
+    const n05Final = verification.reports.N05.finalState as N05State;
+    expect(n05Final.enablePositionalEncoding).toBe(true);
+    expect(n05Final.peVerified).toBe(true);
+
+    const n06Final = verification.reports.N06.finalState as N06State;
+    expect(n06Final.causalMask).toBe(true);
+    expect(Number(verification.reports.N06.grade.metrics?.upperTriangleSum)).toBe(0);
+    expect(n06Final.identifiedCorefHead).toBe(0);
+    expect(n06Final.identifiedAntecedentIdx).toBe(0);
+
+    const n07Final = verification.reports.N07.finalState as N07State;
+    expect(n07Final.edges).toHaveLength(N07_CANONICAL_EDGES.length);
+    expect(n07Final.ablationChecked).toBe(true);
+    expect(Number(verification.reports.N07.grade.metrics?.maxAbsDiff)).toBeLessThan(1e-5);
+
+    const n08Final = verification.reports.N08.finalState as N08State;
+    expect(n08Final.greedyRecord?.entropy).toBe(0);
+    expect(n08Final.highTempRecord?.temperature).toBeGreaterThanOrEqual(1.1);
+    const promptLen = tokenize(n08Final.promptText).tokenIds.length;
+    expect(n08Final.generatedIds.length - promptLen).toBe(3);
+    expect(n08Final.inspectLayer).toBe(1);
+    expect(n08Final.inspectHead).toBe(0);
+  });
+
+  it('demonstrates genuine step-by-step progression on N06 (unmasked -> masked) and N07 (sequential edges)', async () => {
+    const n06Snapshots: N06State[] = [];
+    const n06Steps = buildNeuralAutoSolveSteps(
+      'N06',
+      { applyState: (s) => n06Snapshots.push(s) },
+      { durationScale: 0.05 }
+    );
+    const n06Done = await runAutoSolveSequence(n06Steps, {}, new AbortController().signal);
+    expect(n06Done).toBe(true);
+    // First snapshot intentionally shows Causal Mask OFF so students witness upper-triangle leakage
+    expect(n06Snapshots[0].causalMask).toBe(false);
+    // Subsequent snapshots toggle Causal Mask ON
+    expect(n06Snapshots.some((s) => s.causalMask)).toBe(true);
+    expect(n06Snapshots[n06Snapshots.length - 1].causalMask).toBe(true);
+
+    const n07EdgeCounts: number[] = [];
+    const n07Steps = buildNeuralAutoSolveSteps(
+      'N07',
+      { applyState: (s) => n07EdgeCounts.push(s.edges.length) },
+      { durationScale: 0.05 }
+    );
+    const n07Done = await runAutoSolveSequence(n07Steps, {}, new AbortController().signal);
+    expect(n07Done).toBe(true);
+    // Starts cleared (0), then wires edges 1..9 one by one before running ablation
+    expect(n07EdgeCounts.slice(0, 10)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  it('aborts cleanly mid-way via AbortSignal and never executes remaining steps', async () => {
+    const controller = new AbortController();
+    const executedStepIndices: number[] = [];
+    const appliedStates: N03State[] = [];
+    let completedCount = 0;
+    let cancelledCount = 0;
+
+    const steps = buildNeuralAutoSolveSteps(
+      'N03',
+      {
+        applyState: (next) => {
+          appliedStates.push(next);
+        },
+      },
+      { durationScale: 0.25 }
+    );
+
+    const finished = await runAutoSolveSequence(
+      steps,
+      {
+        onStepStart: (idx) => {
+          executedStepIndices.push(idx);
+          // Abort mid-way during sequential edge wiring (step 3 of 9)
+          if (idx === 3) {
+            controller.abort();
+          }
+        },
+        onComplete: () => {
+          completedCount += 1;
+        },
+        onCancel: () => {
+          cancelledCount += 1;
+        },
+      },
+      controller.signal
+    );
+
+    expect(finished).toBe(false);
+    expect(completedCount).toBe(0);
+    expect(cancelledCount).toBe(1);
+    expect(executedStepIndices).toEqual([0, 1, 2, 3]);
+    expect(appliedStates.length).toBeGreaterThan(0);
+
+    const stoppedState = appliedStates[appliedStates.length - 1];
+    // Remaining edges & training never ran, so grade must NOT pass
+    expect(stoppedState.edges.length).toBeLessThan(6);
+    expect(gradeNeuralLevel('N03', stoppedState).passed).toBe(false);
+
+    // Also verify mid-tween AbortSignal cancellation on N01 stops immediately
+    const n01Abort = new AbortController();
+    let n01Frames = 0;
+    const n01Steps = buildNeuralAutoSolveSteps(
+      'N01',
+      {
+        applyState: () => {
+          n01Frames += 1;
+          if (n01Frames === 3) {
+            n01Abort.abort();
+          }
+        },
+      },
+      { durationScale: 0.5 }
+    );
+    const n01Finished = await runAutoSolveSequence(n01Steps, {}, n01Abort.signal);
+    expect(n01Finished).toBe(false);
+    expect(n01Frames).toBe(3);
+
+    // Pre-aborted headless run executes zero frames and does not pass
+    const preAborted = new AbortController();
+    preAborted.abort();
+    const headlessAborted = await runNeuralAutoSolveHeadless('N08', {
+      signal: preAborted.signal,
+      durationScale: 0.1,
+    });
+    expect(headlessAborted.completed).toBe(false);
+    expect(headlessAborted.frameCount).toBe(0);
+    expect(headlessAborted.grade.passed).toBe(false);
   });
 });

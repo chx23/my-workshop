@@ -1,8 +1,9 @@
 /**
  * Shared SVG / visual data components for the Neural Track.
- * All colors strictly derive from DESIGN.md CSS custom properties (theme.css).
+ * All colors strictly derive from DESIGN.md v2 CSS custom properties (theme.css).
  */
 
+import { useId } from 'react';
 import type { MlpDatasetPoint } from '../engine/autograd.ts';
 import type { TokenCandidate } from '../engine/miniTransformer.ts';
 import type { LossHistoryPoint } from '../levels.ts';
@@ -25,7 +26,7 @@ export function DecisionBoundarySvg({
   title = '二维决策边界',
 }: DecisionBoundarySvgProps) {
   const pad = 32;
-  const size = 240;
+  const size = 248;
   const plotSize = size - pad * 2;
   const minCoord = -0.25;
   const maxCoord = 1.25;
@@ -70,7 +71,6 @@ export function DecisionBoundarySvg({
         }
       }
     }
-    // Deduplicate near-identical corner hits
     const unique: Array<[number, number]> = [];
     for (const pt of intersections) {
       if (!unique.some((u) => Math.hypot(u[0] - pt[0], u[1] - pt[1]) < 1e-3)) {
@@ -94,6 +94,16 @@ export function DecisionBoundarySvg({
       role="img"
       aria-label={title}
     >
+      {/* Plot surface inset */}
+      <rect
+        x={pad}
+        y={pad}
+        width={plotSize}
+        height={plotSize}
+        rx={4}
+        fill="var(--bg-surface)"
+      />
+
       {/* Heatmap cells */}
       {cells.map((cell, idx) => {
         const isPos = cell.prob >= 0.5;
@@ -103,72 +113,94 @@ export function DecisionBoundarySvg({
             key={idx}
             x={cell.x}
             y={cell.y}
-            width={cellW + 0.4}
-            height={cellW + 0.4}
+            width={cellW + 0.45}
+            height={cellW + 0.45}
             fill={isPos ? 'var(--neural-primary)' : 'var(--neural-secondary)'}
             fillOpacity={strength}
           />
         );
       })}
 
-      {/* Plot border & axes */}
+      {/* Subtle reference grid at 0, 0.5, 1 */}
+      {[0, 0.5, 1].map((tick) => (
+        <g key={`grid-${tick}`}>
+          <line
+            x1={toSvgX(tick)}
+            y1={pad}
+            x2={toSvgX(tick)}
+            y2={pad + plotSize}
+            stroke="var(--border-strong)"
+            strokeOpacity={tick === 0.5 ? 0.3 : 0.55}
+            strokeDasharray={tick === 0.5 ? '2 3' : '3 3'}
+          />
+          <line
+            x1={pad}
+            y1={toSvgY(tick)}
+            x2={pad + plotSize}
+            y2={toSvgY(tick)}
+            stroke="var(--border-strong)"
+            strokeOpacity={tick === 0.5 ? 0.3 : 0.55}
+            strokeDasharray={tick === 0.5 ? '2 3' : '3 3'}
+          />
+        </g>
+      ))}
+
+      {/* Plot border */}
       <rect
         x={pad}
         y={pad}
         width={plotSize}
         height={plotSize}
+        rx={4}
         fill="none"
         stroke="var(--border-strong)"
-        strokeWidth={1}
-      />
-      <line
-        x1={toSvgX(0)}
-        y1={pad}
-        x2={toSvgX(0)}
-        y2={pad + plotSize}
-        stroke="var(--border-subtle)"
-        strokeDasharray="3 3"
-      />
-      <line
-        x1={pad}
-        y1={toSvgY(0)}
-        x2={pad + plotSize}
-        y2={toSvgY(0)}
-        stroke="var(--border-subtle)"
-        strokeDasharray="3 3"
+        strokeWidth={1.2}
       />
 
       {/* Axis labels */}
-      <text x={toSvgX(0)} y={size - 10} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
+      <text className="cw-mono" x={toSvgX(0)} y={size - 10} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
         0
       </text>
-      <text x={toSvgX(1)} y={size - 10} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
+      <text className="cw-mono" x={toSvgX(1)} y={size - 10} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
         1
       </text>
-      <text x={size - 12} y={size - 10} textAnchor="end" fontSize={10} fill="var(--ink-secondary)">
+      <text x={size - 12} y={size - 10} textAnchor="end" fontSize={10} fontWeight={600} fill="var(--ink-secondary)">
         x₁
       </text>
-      <text x={14} y={toSvgY(0) + 3} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
+      <text className="cw-mono" x={15} y={toSvgY(0) + 3} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
         0
       </text>
-      <text x={14} y={toSvgY(1) + 3} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
+      <text className="cw-mono" x={15} y={toSvgY(1) + 3} textAnchor="middle" fontSize={10} fill="var(--ink-muted)">
         1
       </text>
-      <text x={14} y={pad - 8} textAnchor="middle" fontSize={10} fill="var(--ink-secondary)">
+      <text x={15} y={pad - 8} textAnchor="middle" fontSize={10} fontWeight={600} fill="var(--ink-secondary)">
         x₂
       </text>
 
-      {/* Linear decision boundary (N01) */}
+      {/* Linear decision boundary (N01) with crisp contrast halo */}
       {lineSegment ? (
-        <line
-          x1={lineSegment.x1}
-          y1={lineSegment.y1}
-          x2={lineSegment.x2}
-          y2={lineSegment.y2}
-          stroke="var(--ink-primary)"
-          strokeWidth={2}
-          strokeDasharray="6 4"
-        />
+        <g>
+          <line
+            x1={lineSegment.x1}
+            y1={lineSegment.y1}
+            x2={lineSegment.x2}
+            y2={lineSegment.y2}
+            stroke="var(--bg-surface)"
+            strokeWidth={4.4}
+            strokeOpacity={0.78}
+            strokeLinecap="round"
+          />
+          <line
+            x1={lineSegment.x1}
+            y1={lineSegment.y1}
+            x2={lineSegment.x2}
+            y2={lineSegment.y2}
+            stroke="var(--ink-primary)"
+            strokeWidth={2.2}
+            strokeDasharray="6 4"
+            strokeLinecap="round"
+          />
+        </g>
       ) : null}
 
       {/* Sample data points */}
@@ -182,18 +214,28 @@ export function DecisionBoundarySvg({
             <circle
               cx={cx}
               cy={cy}
+              r={10.5}
+              fill="none"
+              stroke={ok ? 'var(--status-success)' : 'var(--status-danger)'}
+              strokeOpacity={0.32}
+              strokeWidth={2}
+            />
+            <circle
+              cx={cx}
+              cy={cy}
               r={8}
               fill={pt.target === 1 ? 'var(--neural-primary)' : 'var(--neural-secondary)'}
               stroke={ok ? 'var(--status-success)' : 'var(--status-danger)'}
-              strokeWidth={2.5}
+              strokeWidth={2.2}
             />
             <text
+              className="cw-mono"
               x={cx}
               y={cy + 3.5}
               textAnchor="middle"
-              fontSize={9}
+              fontSize={9.5}
               fontWeight={700}
-              fill="var(--bg-surface)"
+              fill={pt.target === 1 ? 'var(--on-accent-neural)' : 'var(--bg-surface)'}
             >
               {pt.target}
             </text>
@@ -210,11 +252,12 @@ export interface LossCurveSvgProps {
 }
 
 export function LossCurveSvg({ history, targetLoss }: LossCurveSvgProps) {
-  const width = 340;
-  const height = 160;
-  const padL = 42;
+  const gradId = useId();
+  const width = 348;
+  const height = 168;
+  const padL = 44;
   const padR = 14;
-  const padT = 14;
+  const padT = 16;
   const padB = 26;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
@@ -226,7 +269,14 @@ export function LossCurveSvg({ history, targetLoss }: LossCurveSvgProps) {
   const toY = (l: number) => padT + (1 - Math.min(l, maxLoss) / maxLoss) * plotH;
 
   const polyline = history.map((pt) => `${toX(pt.step).toFixed(1)},${toY(pt.loss).toFixed(1)}`).join(' ');
+  const areaPoints =
+    history.length > 1
+      ? `${toX(history[0].step).toFixed(1)},${(padT + plotH).toFixed(1)} ${polyline} ${toX(
+          history[history.length - 1].step
+        ).toFixed(1)},${(padT + plotH).toFixed(1)}`
+      : '';
   const targetY = toY(targetLoss);
+  const latest = history[history.length - 1];
 
   return (
     <svg
@@ -235,14 +285,39 @@ export function LossCurveSvg({ history, targetLoss }: LossCurveSvgProps) {
       role="img"
       aria-label="训练损失函数下降曲线"
     >
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="var(--neural-primary)" stopOpacity={0.28} />
+          <stop offset="100%" stopColor="var(--neural-primary)" stopOpacity={0.02} />
+        </linearGradient>
+      </defs>
+
       <rect
         x={padL}
         y={padT}
         width={plotW}
         height={plotH}
-        fill="none"
+        rx={4}
+        fill="var(--bg-surface)"
         stroke="var(--border-subtle)"
       />
+
+      {/* Subtle horizontal gridlines */}
+      {[0.25, 0.5, 0.75].map((frac) => {
+        const y = padT + frac * plotH;
+        return (
+          <line
+            key={`hgrid-${frac}`}
+            x1={padL}
+            y1={y}
+            x2={padL + plotW}
+            y2={y}
+            stroke="var(--border-subtle)"
+            strokeDasharray="2 3"
+          />
+        );
+      })}
+
       {/* Target loss threshold */}
       <line
         x1={padL}
@@ -253,39 +328,81 @@ export function LossCurveSvg({ history, targetLoss }: LossCurveSvgProps) {
         strokeDasharray="5 3"
         strokeWidth={1.5}
       />
-      <text x={padL + 4} y={targetY - 4} fontSize={9} fill="var(--status-success)">
-        目标 Loss = {targetLoss}
+      <text className="cw-mono" x={padL + 6} y={Math.max(padT + 10, targetY - 4)} fontSize={9} fontWeight={600} fill="var(--status-success)">
+        目标 Loss &lt; {targetLoss}
       </text>
 
       {history.length > 1 ? (
-        <polyline
-          fill="none"
-          stroke="var(--neural-primary)"
-          strokeWidth={2.2}
-          points={polyline}
-        />
+        <>
+          <polygon points={areaPoints} fill={`url(#${gradId})`} />
+          <polyline
+            fill="none"
+            stroke="var(--neural-primary)"
+            strokeWidth={2.2}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            points={polyline}
+          />
+        </>
       ) : null}
 
-      {history.length > 0 ? (
-        <circle
-          cx={toX(history[history.length - 1].step)}
-          cy={toY(history[history.length - 1].loss)}
-          r={4}
-          fill="var(--neural-primary)"
-        />
+      {latest ? (
+        <g>
+          <circle
+            cx={toX(latest.step)}
+            cy={toY(latest.loss)}
+            r={7}
+            fill="var(--neural-primary)"
+            fillOpacity={0.22}
+          />
+          <circle
+            cx={toX(latest.step)}
+            cy={toY(latest.loss)}
+            r={3.8}
+            fill="var(--neural-primary)"
+            stroke="var(--bg-surface)"
+            strokeWidth={1.4}
+          />
+        </g>
+      ) : null}
+
+      {/* Latest value badge */}
+      {latest ? (
+        <g>
+          <rect
+            x={padL + plotW - 92}
+            y={padT + 5}
+            width={86}
+            height={18}
+            rx={4}
+            fill="var(--bg-well)"
+            stroke="var(--border-subtle)"
+          />
+          <text
+            className="cw-mono"
+            x={padL + plotW - 49}
+            y={padT + 17}
+            textAnchor="middle"
+            fontSize={9}
+            fontWeight={700}
+            fill={latest.loss < targetLoss ? 'var(--status-success)' : 'var(--ink-primary)'}
+          >
+            MSE {latest.loss.toFixed(4)}
+          </text>
+        </g>
       ) : null}
 
       {/* Axis labels */}
-      <text x={padL - 5} y={padT + 6} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
+      <text className="cw-mono" x={padL - 6} y={padT + 7} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
         {maxLoss.toFixed(2)}
       </text>
-      <text x={padL - 5} y={padT + plotH} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
+      <text className="cw-mono" x={padL - 6} y={padT + plotH} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
         0.00
       </text>
-      <text x={padL} y={height - 8} textAnchor="start" fontSize={9} fill="var(--ink-muted)">
+      <text className="cw-mono" x={padL} y={height - 8} textAnchor="start" fontSize={9} fill="var(--ink-muted)">
         Step 0
       </text>
-      <text x={padL + plotW} y={height - 8} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
+      <text className="cw-mono" x={padL + plotW} y={height - 8} textAnchor="end" fontSize={9} fill="var(--ink-muted)">
         Step {maxStep}
       </text>
     </svg>
@@ -309,15 +426,26 @@ export function AttentionArcsSvg({
   accent = 'indigo',
 }: AttentionArcsSvgProps) {
   const n = Math.max(1, tokens.length);
-  const width = Math.max(420, n * 76);
-  const height = 162;
-  const marginX = 38;
+  const width = Math.max(430, n * 78);
+  const height = 172;
+  const marginX = 40;
   const spacing = n > 1 ? (width - marginX * 2) / (n - 1) : 0;
-  const baseY = 122;
+  const baseY = 128;
 
   const clampedQuery = Math.max(0, Math.min(n - 1, selectedQueryIdx));
   const row = weights[clampedQuery] ?? [];
   const strokeVar = accent === 'amber' ? 'var(--neural-primary)' : 'var(--neural-secondary)';
+  const onActiveInk = accent === 'amber' ? 'var(--on-accent-neural)' : 'var(--bg-surface)';
+
+  // Identify peak attended key for visual focus ring
+  let peakIdx = -1;
+  let peakWeight = 0;
+  for (let j = 0; j < row.length; j += 1) {
+    if (row[j] > peakWeight) {
+      peakWeight = row[j];
+      peakIdx = j;
+    }
+  }
 
   return (
     <svg
@@ -326,40 +454,68 @@ export function AttentionArcsSvg({
       role="img"
       aria-label="词元间自注意力连线弧"
     >
+      {/* Subtle baseline */}
+      <line
+        x1={marginX}
+        y1={baseY + 1}
+        x2={width - marginX}
+        y2={baseY + 1}
+        stroke="var(--border-subtle)"
+        strokeDasharray="3 3"
+      />
+
       {/* Attention arcs from selectedQueryIdx to each key j */}
       {row.map((w, j) => {
         if (w <= 0.005) return null;
         const x1 = marginX + clampedQuery * spacing;
         const x2 = marginX + j * spacing;
         const dist = Math.abs(clampedQuery - j);
-        const arcH = dist === 0 ? 34 : Math.min(92, 26 + dist * 16);
+        const arcH = dist === 0 ? 36 : Math.min(96, 28 + dist * 16);
         const cx = (x1 + x2) / 2;
         const cy = baseY - arcH;
         const d =
           dist === 0
-            ? `M ${x1 - 8} ${baseY - 14} C ${x1 - 24} ${baseY - 58}, ${x1 + 24} ${baseY - 58}, ${x1 + 8} ${baseY - 14}`
+            ? `M ${x1 - 8} ${baseY - 14} C ${x1 - 24} ${baseY - 60}, ${x1 + 24} ${baseY - 60}, ${x1 + 8} ${baseY - 14}`
             : `M ${x1} ${baseY - 14} Q ${cx} ${cy - 18} ${x2} ${baseY - 14}`;
+        const labelX = dist === 0 ? x1 : cx;
+        const labelY = dist === 0 ? baseY - 58 : (baseY - 14 + cy - 18) / 2 - 4;
+
         return (
           <g key={j}>
             <path
+              className="nw-attn-arc"
               d={d}
               fill="none"
               stroke={strokeVar}
-              strokeWidth={1 + w * 5.5}
-              strokeOpacity={Math.max(0.18, Math.min(0.95, w + 0.15))}
+              strokeWidth={1.1 + w * 5.4}
+              strokeOpacity={Math.max(0.18, Math.min(0.95, w + 0.16))}
               strokeLinecap="round"
             />
             {w >= 0.12 ? (
-              <text
-                x={dist === 0 ? x1 : cx}
-                y={dist === 0 ? baseY - 55 : (baseY - 14 + cy - 18) / 2 - 7}
-                textAnchor="middle"
-                fontSize={10}
-                fontWeight={700}
-                fill={strokeVar}
-              >
-                {(w * 100).toFixed(0)}%
-              </text>
+              <g>
+                <rect
+                  x={labelX - 18}
+                  y={labelY - 11}
+                  width={36}
+                  height={15}
+                  rx={4}
+                  fill="var(--bg-surface)"
+                  stroke={strokeVar}
+                  strokeOpacity={0.45}
+                  strokeWidth={1}
+                />
+                <text
+                  className="cw-mono"
+                  x={labelX}
+                  y={labelY}
+                  textAnchor="middle"
+                  fontSize={9.5}
+                  fontWeight={700}
+                  fill={strokeVar}
+                >
+                  {(w * 100).toFixed(0)}%
+                </text>
+              </g>
             ) : null}
           </g>
         );
@@ -369,39 +525,43 @@ export function AttentionArcsSvg({
       {tokens.map((tok, i) => {
         const cx = marginX + i * spacing;
         const isQuery = i === clampedQuery;
+        const isPeak = i === peakIdx && peakWeight >= 0.25 && !isQuery;
         const weightVal = row[i] ?? 0;
         return (
           <g
             key={`${tok}-${i}`}
+            className="nw-svg-token"
             style={{ cursor: onSelectQuery ? 'pointer' : 'default' }}
             onClick={() => onSelectQuery?.(i)}
           >
             <rect
-              x={cx - 32}
-              y={baseY - 12}
-              width={64}
-              height={26}
+              x={cx - 33}
+              y={baseY - 13}
+              width={66}
+              height={27}
               rx={7}
               fill={isQuery ? strokeVar : 'var(--bg-surface)'}
-              stroke={isQuery ? strokeVar : 'var(--border-strong)'}
-              strokeWidth={isQuery ? 2 : 1}
+              stroke={isQuery || isPeak ? strokeVar : 'var(--border-strong)'}
+              strokeWidth={isQuery || isPeak ? 2 : 1}
             />
             <text
               x={cx}
-              y={baseY + 5}
+              y={baseY + 4}
               textAnchor="middle"
               fontSize={11}
               fontWeight={700}
-              fill={isQuery ? 'var(--bg-surface)' : 'var(--ink-primary)'}
+              fill={isQuery ? onActiveInk : 'var(--ink-primary)'}
             >
               {tok.length > 7 ? `${tok.slice(0, 6)}…` : tok}
             </text>
             <text
+              className="cw-mono"
               x={cx}
-              y={baseY + 28}
+              y={baseY + 29}
               textAnchor="middle"
               fontSize={9}
-              fill="var(--ink-muted)"
+              fontWeight={isPeak ? 700 : 500}
+              fill={isPeak ? strokeVar : 'var(--ink-muted)'}
             >
               [{i}] {(weightVal * 100).toFixed(0)}%
             </text>
@@ -440,7 +600,7 @@ export function AttentionMatrixHeatmap({
   }
 
   return (
-    <div style={{ overflowX: 'auto' }}>
+    <div className="nw-well-frame">
       <table className="nw-heatmap-table">
         <thead>
           <tr>
@@ -456,11 +616,10 @@ export function AttentionMatrixHeatmap({
           {matrix.map((row, i) => (
             <tr
               key={`row-${i}`}
+              className="nw-heatmap-row"
+              data-active={activeRow === i ? 'true' : undefined}
               onClick={() => onSelectRow?.(i)}
-              style={{
-                cursor: onSelectRow ? 'pointer' : 'default',
-                outline: activeRow === i ? '2px solid var(--neural-primary)' : undefined,
-              }}
+              style={{ cursor: onSelectRow ? 'pointer' : 'default' }}
             >
               <th title={tokens[i]}>
                 {tokens[i]?.length > 5 ? `${tokens[i].slice(0, 4)}…` : tokens[i]}
@@ -473,13 +632,14 @@ export function AttentionMatrixHeatmap({
                     ? Math.max(0, Math.min(1, val))
                     : Math.max(0, Math.min(1, Math.abs(val) / maxAbs));
                 const bg = isNegInf
-                  ? 'var(--bg-surface-subtle)'
+                  ? 'var(--bg-well)'
                   : val >= 0
-                    ? `color-mix(in srgb, var(--neural-secondary) ${Math.round(intensity * 52)}%, var(--bg-surface))`
-                    : `color-mix(in srgb, var(--neural-primary) ${Math.round(intensity * 45)}%, var(--bg-surface))`;
+                    ? `color-mix(in srgb, var(--neural-secondary) ${Math.round(intensity * 54)}%, var(--bg-surface))`
+                    : `color-mix(in srgb, var(--neural-primary) ${Math.round(intensity * 46)}%, var(--bg-surface))`;
                 return (
                   <td
                     key={`cell-${i}-${j}`}
+                    className="nw-heatmap-cell"
                     style={{
                       backgroundColor: bg,
                       color: isNegInf ? 'var(--ink-muted)' : 'var(--ink-primary)',
@@ -511,47 +671,46 @@ export function ProbabilityBarChart({
 }: ProbabilityBarChartProps) {
   const top = candidates.slice(0, limit);
   return (
-    <div className="nw-prob-list" aria-label="候选词元 Logits 与采样概率分布">
-      <div className="nw-prob-row" style={{ color: 'var(--ink-muted)', fontWeight: 600 }}>
-        <span>词元</span>
-        <span>过滤采样分布（浅色=原始Softmax）</span>
-        <span style={{ textAlign: 'right' }}>采样概率</span>
-        <span style={{ textAlign: 'right' }}>Logit</span>
-      </div>
-      {top.map((c) => {
-        const isChosen = c.tokenId === selectedTokenId;
-        return (
-          <div
-            key={c.tokenId}
-            className="nw-prob-row"
-            style={{
-              fontWeight: isChosen ? 700 : 500,
-              color: isChosen ? 'var(--neural-primary)' : 'var(--ink-primary)',
-            }}
-          >
-            <span className="cw-mono" title={c.token}>
-              {isChosen ? '▸ ' : ''}
-              {c.token}
-            </span>
-            <div className="nw-prob-track">
-              <div
-                className="nw-prob-bar-raw"
-                style={{ width: `${Math.min(100, c.rawProb * 100)}%` }}
-              />
-              <div
-                className="nw-prob-bar-filtered"
-                style={{ width: `${Math.min(100, c.filteredProb * 100)}%` }}
-              />
+    <div className="nw-well-frame">
+      <div className="nw-prob-list" aria-label="候选词元 Logits 与采样概率分布">
+        <div className="nw-prob-row nw-prob-header">
+          <span>词元</span>
+          <span>过滤采样分布（浅底 = 原始 Softmax）</span>
+          <span style={{ textAlign: 'right' }}>采样概率</span>
+          <span style={{ textAlign: 'right' }}>Logit</span>
+        </div>
+        {top.map((c) => {
+          const isChosen = c.tokenId === selectedTokenId;
+          return (
+            <div
+              key={c.tokenId}
+              className="nw-prob-row nw-prob-item"
+              data-chosen={isChosen ? 'true' : undefined}
+            >
+              <span className="cw-mono nw-prob-token" title={c.token}>
+                {isChosen ? '▸ ' : ''}
+                {c.token}
+              </span>
+              <div className="nw-prob-track">
+                <div
+                  className="nw-prob-bar-raw"
+                  style={{ width: `${Math.min(100, c.rawProb * 100)}%` }}
+                />
+                <div
+                  className="nw-prob-bar-filtered"
+                  style={{ width: `${Math.min(100, c.filteredProb * 100)}%` }}
+                />
+              </div>
+              <span className="cw-mono" style={{ textAlign: 'right' }}>
+                {(c.filteredProb * 100).toFixed(1)}%
+              </span>
+              <span className="cw-mono nw-prob-logit">
+                {c.logit.toFixed(2)}
+              </span>
             </div>
-            <span className="cw-mono" style={{ textAlign: 'right' }}>
-              {(c.filteredProb * 100).toFixed(1)}%
-            </span>
-            <span className="cw-mono" style={{ textAlign: 'right', color: 'var(--ink-secondary)' }}>
-              {c.logit.toFixed(2)}
-            </span>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }

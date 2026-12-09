@@ -111,24 +111,26 @@ function VectorHeatmapRow({
       <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--ink-secondary)' }}>
         {label}
       </div>
-      <div className="nw-embed-grid">
-        {values.map((v, dim) => {
-          const intensity = Math.min(1, Math.abs(v) / 1.4);
-          const bg =
-            v >= 0
-              ? `color-mix(in srgb, var(--neural-primary) ${Math.round(intensity * 55)}%, var(--bg-surface))`
-              : `color-mix(in srgb, var(--neural-secondary) ${Math.round(intensity * 55)}%, var(--bg-surface))`;
-          return (
-            <div
-              key={dim}
-              className="nw-embed-cell"
-              style={{ backgroundColor: bg }}
-              title={`dim[${dim}] = ${v.toFixed(4)}`}
-            >
-              {v.toFixed(1)}
-            </div>
-          );
-        })}
+      <div className="nw-well-frame">
+        <div className="nw-embed-grid">
+          {values.map((v, dim) => {
+            const intensity = Math.min(1, Math.abs(v) / 1.4);
+            const bg =
+              v >= 0
+                ? `color-mix(in srgb, var(--neural-primary) ${Math.round(intensity * 55)}%, var(--bg-surface))`
+                : `color-mix(in srgb, var(--neural-secondary) ${Math.round(intensity * 55)}%, var(--bg-surface))`;
+            return (
+              <div
+                key={dim}
+                className="nw-embed-cell"
+                style={{ backgroundColor: bg }}
+                title={`dim[${dim}] = ${v.toFixed(4)}`}
+              >
+                {v.toFixed(1)}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -254,6 +256,15 @@ export function N05Lab({
             role="img"
             aria-label="词向量二维语义聚类投影图"
           >
+            <rect
+              x={16}
+              y={12}
+              width={svgW - 32}
+              height={svgH - 24}
+              rx={6}
+              fill="var(--bg-surface)"
+              stroke="var(--border-subtle)"
+            />
             <line x1={24} y1={svgH / 2} x2={svgW - 24} y2={svgH / 2} stroke="var(--border-subtle)" strokeDasharray="3 3" />
             <line x1={svgW / 2} y1={20} x2={svgW / 2} y2={svgH - 20} stroke="var(--border-subtle)" strokeDasharray="3 3" />
 
@@ -474,12 +485,8 @@ export function N06Lab({
         <div className="nw-section-title">
           <span>双头自注意力矩阵流：Softmax(Q·Kᵀ / √d_k + M_causal) · V</span>
           <label
-            className="cw-btn"
-            style={{
-              backgroundColor: state.causalMask ? 'var(--status-success-soft)' : 'var(--status-warning-soft)',
-              borderColor: state.causalMask ? 'var(--status-success)' : 'var(--status-warning)',
-              color: state.causalMask ? 'var(--status-success)' : 'var(--status-warning)',
-            }}
+            className="cw-btn cw-btn-sm nw-mask-toggle"
+            data-masked={state.causalMask}
           >
             <input
               type="checkbox"
@@ -762,7 +769,7 @@ export function N07Lab({
             fitView
             nodesDraggable={false}
           >
-            <Background gap={18} size={1} />
+            <Background gap={18} size={1.2} color="var(--grid-dot)" />
             <Controls showInteractive={false} />
           </ReactFlow>
         </div>
@@ -1005,21 +1012,23 @@ export function N08Lab({
           </button>
         </div>
 
-        <div className="nw-token-strip" aria-label="自回归生成词元序列">
-          {activeIds.map((id, idx) => {
-            const isGen = idx >= promptTok.tokenIds.length;
-            return (
-              <span key={`${id}-${idx}`} className="nw-token-pill" data-generated={isGen}>
-                <span>{MINI_GPT_VOCAB[id]}</span>
-                <span className="nw-token-id">#{id}</span>
+        <div className="nw-well-strip">
+          <div className="nw-token-strip" aria-label="自回归生成词元序列">
+            {activeIds.map((id, idx) => {
+              const isGen = idx >= promptTok.tokenIds.length;
+              return (
+                <span key={`${id}-${idx}`} className="nw-token-pill" data-generated={isGen}>
+                  <span>{MINI_GPT_VOCAB[id]}</span>
+                  <span className="nw-token-id">#{id}</span>
+                </span>
+              );
+            })}
+            {activeIds.length < MINI_GPT_CONFIG.maxSeqLen ? (
+              <span className="cw-badge cw-badge-warning cw-mono">
+                下词预测 → 「{liveForward.nextToken}」
               </span>
-            );
-          })}
-          {activeIds.length < MINI_GPT_CONFIG.maxSeqLen ? (
-            <span className="cw-badge cw-badge-warning cw-mono">
-              下词预测 → 「{liveForward.nextToken}」
-            </span>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       </div>
 

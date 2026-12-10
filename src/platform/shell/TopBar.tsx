@@ -81,7 +81,7 @@ export function TopBar({ route }: { route: Route }) {
 
   return (
     <header className="topbar">
-      <button type="button" className="topbar__brand" onClick={() => navigate({ name: 'map' })} aria-label="回到芯片地图">
+      <button type="button" className="topbar__brand" onClick={() => navigate({ name: 'map' })} aria-label="CS Workshop：回到芯片地图">
         <ChipMark />
         <span>CS Workshop</span>
       </button>

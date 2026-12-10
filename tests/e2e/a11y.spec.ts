@@ -1,0 +1,68 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { ALL_LESSONS, ALL_SANDBOXES } from '../../src/platform/catalog.ts';
+import { V2_KEY, demoWorkspace, openApp, useLocalChrome } from './helpers.ts';
+
+useLocalChrome();
+
+const introsSeen = Object.fromEntries([...ALL_LESSONS, ...ALL_SANDBOXES].map((l) => [l.id, true]));
+const SAMPLE: Array<[string, string]> = [
+  ['map', '#/'],
+  ['world', '#/w/cpu'],
+  ['bits/D02', '#/w/bits/D02'],
+  ['logic/L04', '#/w/logic/L04'],
+  ['cpu/R04', '#/w/cpu/R04'],
+  ['compiler/C01', '#/w/compiler/C01'],
+  ['os/O03', '#/w/os/O03'],
+  ['algo/A02', '#/w/algo/A02'],
+  ['ai/N08', '#/w/ai/N08'],
+  ['theory/T01', '#/w/theory/T01'],
+];
+// A11Y_ALL=1 audits every lesson and sandbox instead of the representative sample.
+const PAGES: Array<[string, string]> = process.env.A11Y_ALL
+  ? [['map', '#/'], ...[...ALL_LESSONS, ...ALL_SANDBOXES].map((l): [string, string] => [`${l.world}/${l.id}`, `#/w/${l.world}/${l.id}`])]
+  : SAMPLE;
+
+async function audit(page: Page) {
+  const result = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    // The WebGL canvas is an image with an aria-label; its pixels are not DOM content.
+    .exclude('canvas')
+    .analyze();
+  return result.violations.map((v) => ({
+    id: v.id,
+    impact: v.impact,
+    nodes: v.nodes.length,
+    sample: v.nodes.slice(0, 3).map((n) => n.target.join(' ')),
+  }));
+}
+
+test.describe('accessibility (axe, WCAG 2.1 A/AA)', () => {
+  for (const [name, hash] of PAGES) {
+    test(`${name} has no WCAG A/AA violations`, async ({ page }) => {
+      await openApp(page, hash, { key: V2_KEY, value: demoWorkspace({ introsSeen }) });
+      await page.waitForTimeout(1500);
+      const violations = await audit(page);
+      expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
+    });
+  }
+
+  test('the map and a lesson are usable with the keyboard alone', async ({ page }) => {
+    await openApp(page, '#/', { key: V2_KEY, value: demoWorkspace({ introsSeen }) });
+    const cta = page.getByRole('button', { name: '从第一个比特开始' });
+    for (let i = 0; i < 20 && !(await cta.evaluate((el) => el === document.activeElement)); i += 1) {
+      await page.keyboard.press('Tab');
+    }
+    await expect(cta).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('level-page')).toHaveAttribute('data-lesson', 'D01');
+    // the primary actions are reachable by Tab and show a visible focus ring
+    const submit = page.getByTestId('submit-grade-btn');
+    for (let i = 0; i < 40 && !(await submit.evaluate((el) => el === document.activeElement)); i += 1) {
+      await page.keyboard.press('Tab');
+    }
+    await expect(submit).toBeFocused();
+    const outline = await submit.evaluate((el) => getComputedStyle(el).outlineStyle + ' ' + getComputedStyle(el).boxShadow);
+    expect(outline).not.toBe('none none');
+  });
+});

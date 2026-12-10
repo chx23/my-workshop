@@ -45,7 +45,7 @@ export function RecursionPanel({ state, dispatch, autoPlaying }: LevelViewProps<
             intervalMs={600}
             testId="rec-replay"
           />
-          <div className="atape" aria-label="输出" data-testid="rec-output">
+          <div className="atape" role="group" aria-label="输出" data-testid="rec-output">
             <span className="faint">输出</span>
             {printed.map((p, k) => (p.kind === 'print' ? <span key={k} className="atape__cell" data-tone="cyan">{p.value}</span> : null))}
             {QUESTION_OF[state.program] ? null : <span className="faint">（这个程序没有预测题，随便看）</span>}

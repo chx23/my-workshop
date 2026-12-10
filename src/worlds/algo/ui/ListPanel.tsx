@@ -6,9 +6,9 @@ import { QuizList } from './QuizList.tsx';
 import { Replay } from './Replay.tsx';
 import './algo.css';
 
-function PointerSelect({ value, onChange, disabled, testId }: { value: number | null; onChange: (v: number | null) => void; disabled?: boolean; testId: string }) {
+function PointerSelect({ value, onChange, disabled, testId, label }: { value: number | null; onChange: (v: number | null) => void; disabled?: boolean; testId: string; label: string }) {
   return (
-    <select value={value === null ? 'NIL' : String(value)} disabled={disabled} data-testid={testId} onChange={(e) => onChange(e.target.value === 'NIL' ? null : Number(e.target.value))}>
+    <select value={value === null ? 'NIL' : String(value)} disabled={disabled} aria-label={label} data-testid={testId} onChange={(e) => onChange(e.target.value === 'NIL' ? null : Number(e.target.value))}>
       <option value="NIL">NIL</option>
       {NODE_ADDRESSES.map((a) => (
         <option key={a} value={String(a)}>
@@ -48,7 +48,7 @@ export function ListPanel({ state, dispatch, autoPlaying }: LevelViewProps<ListS
                       <td style={{ textAlign: 'left', fontFamily: 'var(--font-ui)' }}>{n.name}</td>
                       <td>{hex(a + 1)}</td>
                       <td>
-                        <PointerSelect value={n.next as number | null} disabled={autoPlaying} testId={`list-ptr-${hex(a + 1)}`} onChange={(v) => dispatch({ type: 'write', address: a + 1, value: v })} />
+                        <PointerSelect value={n.next as number | null} disabled={autoPlaying} testId={`list-ptr-${hex(a + 1)}`} label={`${n.name} 的下一个指针（地址 ${hex(a + 1)}）`} onChange={(v) => dispatch({ type: 'write', address: a + 1, value: v })} />
                       </td>
                     </tr>
                   );
@@ -57,7 +57,7 @@ export function ListPanel({ state, dispatch, autoPlaying }: LevelViewProps<ListS
             </table>
             <div className="ad__col" style={{ flex: 1, minWidth: 0 }}>
               <div className="ad__row">
-                头指针 <PointerSelect value={state.mem.head} disabled={autoPlaying} testId="list-head" onChange={(v) => dispatch({ type: 'head', value: v })} />
+                头指针 <PointerSelect value={state.mem.head} disabled={autoPlaying} testId="list-head" label="头指针" onChange={(v) => dispatch({ type: 'head', value: v })} />
               </div>
               <p className="ad__status" data-tone={names.join() === TARGET_NAMES.join() ? 'ok' : undefined}>
                 现在读到：{names.join(' → ') || '（空）'}

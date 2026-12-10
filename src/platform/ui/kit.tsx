@@ -1,4 +1,4 @@
-import { useEffect, useId, type CSSProperties, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type CSSProperties, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { create } from 'zustand';
 import './ui.css';
 
@@ -46,7 +46,36 @@ export interface ChipPanelProps {
   readonly 'aria-label'?: string;
 }
 
+/**
+ * Keyboard users must be able to scroll an overflowing region that holds nothing focusable
+ * (WCAG 2.1.1): such a body gets tabIndex=0 while it overflows.
+ */
+function useScrollFocusable<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const sync = () => {
+      const overflows = el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+      const hasFocusable = el.querySelector('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+      if (overflows && !hasFocusable) el.tabIndex = 0;
+      else el.removeAttribute('tabindex');
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    const mo = new MutationObserver(sync);
+    mo.observe(el, { childList: true, subtree: true });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, []);
+  return ref;
+}
+
 export function ChipPanel({ title, actions, children, className, style, strong, large, bodyClassName, ...rest }: ChipPanelProps) {
+  const bodyRef = useScrollFocusable<HTMLDivElement>();
   return (
     <section
       className={['chip', strong ? 'chip--strong' : '', large ? 'chip--lg' : '', className ?? ''].filter(Boolean).join(' ')}
@@ -60,7 +89,9 @@ export function ChipPanel({ title, actions, children, className, style, strong, 
           {actions}
         </header>
       ) : null}
-      <div className={['chip__body', bodyClassName ?? ''].filter(Boolean).join(' ')}>{children}</div>
+      <div ref={bodyRef} className={['chip__body', bodyClassName ?? ''].filter(Boolean).join(' ')}>
+        {children}
+      </div>
     </section>
   );
 }

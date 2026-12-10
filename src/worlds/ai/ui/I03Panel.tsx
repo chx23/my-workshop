@@ -24,14 +24,14 @@ function ManualRound({ state, dispatch, autoPlaying }: LevelViewProps<I03State, 
         亲手跑 {MANUAL_ITERATIONS} 轮蒙特卡洛树搜索。选择时，挑 <strong>UCB 最大</strong>的孩子：胜率高的要多走，访问少的也要去试。
       </p>
       <div className="ak-row">
-        <div className="ak-rounds" aria-label="四个步骤">
+        <ol className="ak-rounds" aria-label="四个步骤">
           {PHASES.map((p) => (
-            <span key={p} className="ak-round" aria-selected={!finished && p === t.phase} data-testid={`i03-phase-${p}`}>
+            <li key={p} className="ak-round" aria-current={!finished && p === t.phase ? 'step' : undefined} data-testid={`i03-phase-${p}`}>
               <span className="ak-round__dot" aria-hidden />
               {PHASE_ZH[p]}
-            </span>
+            </li>
           ))}
-        </div>
+        </ol>
         <span className="ak-spacer" />
         <Readout label="完成轮数" tone={finished ? 'green' : 'gold'} testId="i03-done">
           {Math.min(done, MANUAL_ITERATIONS)} / {MANUAL_ITERATIONS}

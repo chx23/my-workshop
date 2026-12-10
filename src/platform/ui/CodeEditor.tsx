@@ -102,7 +102,7 @@ const barebonesParser: StreamParser<unknown> = {
 };
 
 const highlight = HighlightStyle.define([
-  { tag: t.comment, color: '#6d73a3', fontStyle: 'italic' },
+  { tag: t.comment, color: '#8086b6', fontStyle: 'italic' },
   { tag: t.keyword, color: '#a285ff', fontWeight: '600' },
   { tag: t.number, color: '#f5c451' },
   { tag: t.labelName, color: '#57e3f0', fontWeight: '600' },
@@ -220,7 +220,8 @@ export function CodeEditor({
       marksField,
       bpField,
       ...languageExtension(language),
-      EditorView.contentAttributes.of({ 'aria-label': ariaLabel }),
+      // explicit tab stop: keeps read-only code (not contenteditable) keyboard-scrollable too
+      EditorView.contentAttributes.of({ 'aria-label': ariaLabel, tabindex: '0' }),
       EditorState.readOnly.of(Boolean(readOnly)),
       EditorView.editable.of(!readOnly),
       EditorView.updateListener.of((u) => {

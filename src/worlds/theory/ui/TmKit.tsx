@@ -110,7 +110,7 @@ export function TmTableEditor({ table, dispatch, disabled, active, currentState,
 
   return (
     <div className="th-table" data-testid={testId}>
-      <div className="th-grid" style={{ gridTemplateColumns: `minmax(84px, auto) repeat(${table.alphabet.length}, minmax(0, 1fr))` }} role="grid" aria-label="状态表">
+      <div className="th-grid" style={{ gridTemplateColumns: `minmax(84px, auto) repeat(${table.alphabet.length}, minmax(0, 1fr))` }} role="group" aria-label="状态表">
         <div className="th-grid__corner">状态 \ 读到</div>
         {table.alphabet.map((s) => (
           <div key={s} className="th-grid__colhead mono">
@@ -118,7 +118,7 @@ export function TmTableEditor({ table, dispatch, disabled, active, currentState,
           </div>
         ))}
         {table.states.map((state) => (
-          <div key={state} className="th-grid__row" role="row" style={{ display: 'contents' }}>
+          <div key={state} className="th-grid__row" style={{ display: 'contents' }}>
             <div className="th-grid__rowhead" data-current={state === currentState ? 'true' : undefined}>
               <span className="mono">{state}</span>
               {state !== START ? (
@@ -142,7 +142,6 @@ export function TmTableEditor({ table, dispatch, disabled, active, currentState,
                 <button
                   key={read}
                   type="button"
-                  role="gridcell"
                   className="th-cell mono"
                   aria-pressed={isSel}
                   data-active={isActive ? 'true' : undefined}

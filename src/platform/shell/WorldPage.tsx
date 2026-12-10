@@ -56,7 +56,15 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
           {mod.meta.title}
         </h1>
         <p className="world-panel__pitch">{mod.meta.pitch}</p>
-        <div className="world-panel__meter" aria-label={`已完成 ${progress.completed} / ${progress.total}`}>
+        <div
+          className="world-panel__meter"
+          role="progressbar"
+          aria-label="本世界完成度"
+          aria-valuemin={0}
+          aria-valuemax={progress.total}
+          aria-valuenow={progress.completed}
+          aria-valuetext={`已完成 ${progress.completed} / ${progress.total}`}
+        >
           <span style={{ width: `${progress.percent}%` }} />
         </div>
         <Button variant="primary" onClick={() => open(resume.id)} data-testid="world-resume-btn">

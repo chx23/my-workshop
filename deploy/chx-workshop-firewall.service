@@ -1,0 +1,13 @@
+[Unit]
+Description=Allow CHX Workshop private origin only
+Requires=wg-quick@tisu-origin.service
+Wants=tisu-firewall.service
+After=wg-quick@tisu-origin.service tisu-firewall.service
+PartOf=wg-quick@tisu-origin.service tisu-firewall.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c '/usr/sbin/iptables -w -C OUTPUT -s 10.254.83.1/32 -d 10.254.83.2/32 -o tisu-origin -p tcp --dport 19480 -m comment --comment chx-workshop-origin -j ACCEPT || /usr/sbin/iptables -w -I OUTPUT -s 10.254.83.1/32 -d 10.254.83.2/32 -o tisu-origin -p tcp --dport 19480 -m comment --comment chx-workshop-origin -j ACCEPT'
+ExecStop=-/usr/sbin/iptables -w -D OUTPUT -s 10.254.83.1/32 -d 10.254.83.2/32 -o tisu-origin -p tcp --dport 19480 -m comment --comment chx-workshop-origin -j ACCEPT
+[Install]
+WantedBy=multi-user.target

@@ -1,4 +1,6 @@
 import type { LevelLoader } from '../../platform/contracts.ts';
 
 /** Lazy level modules of this world, keyed by lesson id. Missing ids render the "under construction" stage. */
-export const levels: Readonly<Record<string, LevelLoader>> = {};
+export const levels: Readonly<Record<string, LevelLoader>> = {
+  I01: () => import('./levels/I01.level.tsx').then((m) => m.default),
+};

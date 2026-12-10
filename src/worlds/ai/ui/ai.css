@@ -1,0 +1,298 @@
+/* AI world 2D panels. Tokens only (see DESIGN.md). */
+.ak-dock {
+  flex: none;
+}
+.ak-dock__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: var(--t-sm);
+}
+.ak-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.ak-row--top {
+  align-items: flex-start;
+}
+.ak-spacer {
+  flex: 1;
+}
+.ak-q {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--t-md);
+}
+.ak-q strong {
+  color: var(--gold);
+  font-weight: 600;
+}
+.ak-note {
+  margin: 0;
+  color: var(--ink-2);
+}
+.ak-note[data-tone='coral'] {
+  color: var(--coral);
+}
+.ak-note[data-tone='green'] {
+  color: var(--green);
+}
+.ak-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ak-group__label {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.ak-sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px 16px;
+  flex: 1;
+  min-width: 300px;
+}
+.seg__opt:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.seg__opt[data-tone='good'][aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--green);
+}
+.seg__opt[data-tone='bad'][aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--coral);
+}
+
+/* rounds */
+.ak-rounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ak-round {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(160, 170, 255, 0.06);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+  cursor: pointer;
+}
+.ak-round[aria-selected='true'] {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.ak-round:disabled {
+  cursor: default;
+}
+.ak-round__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bit-0);
+}
+.ak-round[data-state='done'] .ak-round__dot {
+  background: var(--gold);
+}
+.ak-round[data-state='fail'] .ak-round__dot {
+  background: var(--coral);
+}
+
+/* read-outs */
+.ak-readout {
+  display: flex;
+  flex-direction: column;
+  min-width: 64px;
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  background: rgba(5, 6, 18, 0.5);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.ak-readout__label {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.ak-readout__value {
+  font-size: var(--t-md);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.ak-readout[data-tone='gold'] .ak-readout__value {
+  color: var(--gold);
+}
+.ak-readout[data-tone='cyan'] .ak-readout__value {
+  color: var(--cyan);
+}
+.ak-readout[data-tone='coral'] .ak-readout__value {
+  color: var(--coral);
+}
+.ak-readout[data-tone='green'] .ak-readout__value {
+  color: var(--green);
+}
+.ak-readout[data-tone='pink'] .ak-readout__value {
+  color: var(--w-ai);
+}
+.ak-readout[data-tone='dim'] .ak-readout__value {
+  color: var(--ink-2);
+}
+
+/* eight-puzzle mini board */
+.ak-board {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 6px;
+  background: rgba(5, 6, 18, 0.6);
+  box-shadow: inset 0 0 0 1px var(--line);
+  vertical-align: middle;
+}
+.ak-board__cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--cyan) 22%, transparent);
+  color: var(--ink);
+  font-size: 10px;
+  line-height: 1;
+}
+.ak-board[data-size='md'] .ak-board__cell {
+  width: 26px;
+  height: 26px;
+  font-size: var(--t-sm);
+}
+.ak-board__cell[data-home='true'] {
+  background: color-mix(in srgb, var(--gold) 30%, transparent);
+}
+.ak-board__cell[data-hole='true'] {
+  background: transparent;
+}
+.ak-board__cell sub {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  color: var(--coral);
+  font-size: 9px;
+}
+
+/* tic-tac-toe mini board */
+.ak-ttt {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 22px);
+  gap: 2px;
+  vertical-align: middle;
+}
+.ak-ttt__cell {
+  display: grid;
+  place-items: center;
+  height: 22px;
+  border-radius: 3px;
+  background: rgba(160, 170, 255, 0.08);
+  font-size: var(--t-sm);
+  font-weight: 700;
+}
+.ak-ttt__cell[data-mark='1'] {
+  color: var(--cyan);
+}
+.ak-ttt__cell[data-mark='2'] {
+  color: var(--w-ai);
+}
+.ak-ttt__cell[data-hi='true'] {
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+
+/* frontier / list chips */
+.ak-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ak-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 4px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: rgba(160, 170, 255, 0.06);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+  cursor: pointer;
+}
+.ak-chip:disabled {
+  cursor: default;
+}
+.ak-chip[data-tone='next'] {
+  box-shadow: inset 0 0 0 1px var(--gold);
+  color: var(--ink);
+}
+.ak-chip[data-tone='bad'] {
+  box-shadow: inset 0 0 0 1px var(--coral);
+}
+.ak-chip[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--ink);
+}
+
+/* probability / value bars */
+.ak-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 220px;
+}
+.ak-bar {
+  display: grid;
+  grid-template-columns: 76px 1fr 46px;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-xs);
+}
+.ak-bar__track {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(160, 170, 255, 0.08);
+  overflow: hidden;
+}
+.ak-bar__fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--w-ai);
+}
+.ak-bar[data-cut='true'] .ak-bar__fill {
+  background: var(--ink-3);
+}
+.ak-bar__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ak-seq {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ak-tok {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(160, 170, 255, 0.08);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--t-xs);
+}
+.ak-tok[data-new='true'] {
+  box-shadow: inset 0 0 0 1px var(--w-ai);
+  color: var(--ink);
+}

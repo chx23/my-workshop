@@ -389,9 +389,14 @@ describe('generic cancellable Auto-Solve core', () => {
   });
 
   it('scales sleepAbortable, tweenValues, streamLines, and AutoSolveStepRuntime with 0.5x vs 2x and supports live mid-step speed changes', async () => {
-    expect(AUTO_SOLVE_SPEEDS).toEqual([0.5, 1, 2]);
+    expect(AUTO_SOLVE_SPEEDS).toEqual([0.5, 1, 2, 4]);
 
     const ac = new AbortController();
+
+    // 4x is honoured (not normalised back to 1x): 160ms at 4x sleeps ~40ms.
+    const tQuadStart = Date.now();
+    await sleepAbortable(160, ac.signal, { getSpeed: () => 4 });
+    expect(Date.now() - tQuadStart).toBeLessThan(120);
 
     // 1. Direct sleepAbortable scaling: 0.5x (~160ms) vs 2x (~40ms)
     const tSlowStart = Date.now();

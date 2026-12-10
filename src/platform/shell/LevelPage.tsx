@@ -388,6 +388,7 @@ function AutoBar({
               { value: 0.5, label: '0.5×', testId: 'auto-solve-speed-0.5' },
               { value: 1, label: '1×', testId: 'auto-solve-speed-1' },
               { value: 2, label: '2×', testId: 'auto-solve-speed-2' },
+              { value: 4, label: '4×', testId: 'auto-solve-speed-4' },
             ]}
           />
           <Button size="sm" onClick={onPause} data-testid="auto-solve-pause-btn">

@@ -1,0 +1,298 @@
+/* OS world 2D panels. Tokens only (see DESIGN.md). */
+.os-dock {
+  flex: none;
+}
+.os-dock__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: var(--t-sm);
+}
+.os-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.os-row--top {
+  align-items: flex-start;
+}
+.os-spacer {
+  flex: 1;
+}
+.os-q {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--t-md);
+}
+.os-q strong {
+  color: var(--gold);
+  font-weight: 600;
+}
+.os-note {
+  margin: 0;
+  color: var(--ink-2);
+}
+.os-note[data-tone='coral'] {
+  color: var(--coral);
+}
+.os-note[data-tone='green'] {
+  color: var(--green);
+}
+.os-note[data-tone='gold'] {
+  color: var(--gold);
+}
+
+/* rounds */
+.os-rounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.os-round {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(160, 170, 255, 0.06);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+  cursor: pointer;
+}
+.os-round[aria-selected='true'] {
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.os-round:disabled {
+  cursor: default;
+}
+.os-round__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bit-0);
+}
+.os-round[data-state='done'] .os-round__dot {
+  background: var(--gold);
+}
+.os-round[data-state='fail'] .os-round__dot {
+  background: var(--coral);
+}
+
+/* read-outs */
+.os-readout {
+  display: flex;
+  flex-direction: column;
+  min-width: 64px;
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  background: rgba(5, 6, 18, 0.5);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.os-readout__label {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.os-readout__value {
+  font-size: var(--t-md);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.os-readout[data-tone='gold'] .os-readout__value {
+  color: var(--gold);
+}
+.os-readout[data-tone='cyan'] .os-readout__value {
+  color: var(--cyan);
+}
+.os-readout[data-tone='coral'] .os-readout__value {
+  color: var(--coral);
+}
+.os-readout[data-tone='green'] .os-readout__value {
+  color: var(--green);
+}
+.os-readout[data-tone='dim'] .os-readout__value {
+  color: var(--ink-2);
+}
+
+/* answer cards */
+.os-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.os-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 92px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: rgba(160, 170, 255, 0.06);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
+}
+.os-choice:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.os-choice[aria-checked='true'] {
+  background: color-mix(in srgb, var(--gold) 14%, transparent);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+.os-choice:disabled {
+  cursor: default;
+}
+.os-choice__label {
+  font-family: var(--font-code);
+  font-size: var(--t-md);
+}
+.os-choice__note {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+/* inputs */
+.os-input {
+  width: 110px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: rgba(5, 6, 18, 0.6);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font-family: var(--font-code);
+  font-size: var(--t-md);
+}
+.os-input--sm {
+  width: 56px;
+  padding: 3px 6px;
+  font-size: var(--t-sm);
+}
+.os-input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--cyan);
+}
+.os-select {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: rgba(5, 6, 18, 0.6);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* tables */
+.os-table {
+  border-collapse: collapse;
+  font-size: var(--t-xs);
+}
+.os-table th,
+.os-table td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.os-table th {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.os-table td.mono {
+  font-family: var(--font-code);
+}
+.os-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+  vertical-align: middle;
+}
+
+/* code listings (bread, semaphores) */
+.os-code {
+  display: flex;
+  flex-direction: column;
+  min-width: 170px;
+  margin: 0;
+  padding: 6px 0;
+  border-radius: var(--r-sm);
+  background: rgba(5, 6, 18, 0.55);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-family: var(--font-code);
+  font-size: var(--t-xs);
+  list-style: none;
+}
+.os-code__title {
+  padding: 0 10px 4px;
+  color: var(--ink-3);
+  font-family: var(--font-ui);
+}
+.os-code li {
+  padding: 1px 10px;
+  color: var(--ink-2);
+  border-left: 2px solid transparent;
+}
+.os-code li[data-pc='true'] {
+  color: var(--ink);
+  border-left-color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 10%, transparent);
+}
+.os-code li[data-blocked='true'] {
+  border-left-color: var(--coral);
+  background: color-mix(in srgb, var(--coral) 10%, transparent);
+}
+
+/* schedule chips */
+.os-trail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-height: 22px;
+}
+.os-trail__step {
+  min-width: 20px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: var(--font-code);
+  font-size: 11px;
+  text-align: center;
+  color: var(--wafer);
+}
+
+/* 2D Gantt strip */
+.os-gantt {
+  position: relative;
+  height: 22px;
+  border-radius: 4px;
+  background: rgba(5, 6, 18, 0.55);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.os-gantt__seg {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 2px;
+  font-family: var(--font-code);
+  font-size: 10px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--wafer);
+  overflow: hidden;
+}
+.os-gantt__seg[data-kind='switch'] {
+  background: var(--coral);
+}
+.os-gantt__seg[data-kind='idle'] {
+  background: var(--bit-0);
+}

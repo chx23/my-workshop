@@ -3,7 +3,6 @@ import { assemble } from '../engine/assembler.ts';
 import type { Circuit, ComponentLibrary, RuntimeState, Signal } from '../engine/contracts.ts';
 import { createProbe, type ProbeSnapshot } from '../engine/probe.ts';
 import { compileSequential, type SequentialEvaluator } from '../engine/sequentialEvaluator.ts';
-import { judge } from '../engine/simulator.ts';
 import { L14_REFERENCE_ASSEMBLY, programmingCases, type ProgramCase } from './catalog.ts';
 import { programmingMachine, programmingMachineLibrary } from './referenceCircuits.ts';
 
@@ -208,7 +207,8 @@ export function currentLine(state: ProgramState): number | null {
 
 export type ProgramFocus = { readonly kind: 'program'; readonly caseIndex: number; readonly reason: string } | { readonly kind: 'asm'; readonly line: number; readonly message: string };
 
-export function gradeProgram(state: ProgramState): GradeResult {
+/** Grades on the gate-level CPU; the DigitalJS-backed judge is loaded on demand (see gradeCircuit). */
+export async function gradeProgram(state: ProgramState): Promise<GradeResult> {
   if (!state.assembled.ok) {
     return {
       passed: false,
@@ -218,6 +218,7 @@ export function gradeProgram(state: ProgramState): GradeResult {
     };
   }
   const circuit = machineCircuit(state.assembled.words, state.source);
+  const { judge } = await import('../engine/simulator.ts');
   const result = judge(circuit, machineLibrary());
   if (result.error) {
     return { passed: false, summary: result.error, checks: [{ label: '门级 CPU', passed: false, detail: result.error }] };

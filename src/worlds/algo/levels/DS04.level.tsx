@@ -5,7 +5,7 @@ import { createTreeState, gradeTree, reduceTree, serializeTreeDraft, treeDemo, t
 
 const INTRO: readonly IntroShot[] = [
   { position: [0, 4.6, 6.5], target: [0, 4, 0], durationMs: 2200, caption: '一棵二叉树：每个节点最多两个孩子。' },
-  { position: [0, 1.6, 7.5], target: [0, 0.3, 2.2], durationMs: 2200, caption: '不用指针也能存它：根放第 1 格，第 i 格的孩子放 2i 和 2i + 1。' },
+  { position: [0, 2.0, 7.5], target: [0, 1.2, 0.4], durationMs: 2200, caption: '不用指针也能存它：根放第 1 格，第 i 格的孩子放 2i 和 2i + 1。' },
 ];
 
 const module: LevelModule<TreeState, TreeAction> = {
@@ -33,7 +33,7 @@ const module: LevelModule<TreeState, TreeAction> = {
   Scene: TreeScene,
   Panel: TreePanel,
   intro: INTRO,
-  camera: { position: [1.5, 4.0, 12.5], target: [1.5, 2.6, 0] },
+  camera: { position: [1.5, 3.4, 13.5], target: [1.5, 1.9, 0] },
 };
 
 export default module;

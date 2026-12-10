@@ -33,7 +33,7 @@ const module: LevelModule<ListState, ListAction> = {
   Scene: MemoryScene,
   Panel: ListPanel,
   intro: INTRO,
-  camera: { position: [0.6, 8.2, 9.5], target: [0.6, -0.4, -0.6] },
+  camera: { position: [0.4, 10.8, 10.4], target: [0.4, -0.6, 1.9] },
 };
 
 export default module;

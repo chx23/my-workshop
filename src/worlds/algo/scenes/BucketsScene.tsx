@@ -27,6 +27,7 @@ export function BucketsScene({ state }: LevelViewProps<HashState, HashAction>) {
   const cursor = open ? state.cursor : 0;
   const shown = events.slice(0, cursor).flatMap((e) => (e.kind === 'hash' ? [e] : []));
   const last = shown[shown.length - 1];
+  const used = new Set(shown.map((e) => e.bucket));
   const bins = useMemo<CellSpec[]>(
     () =>
       Array.from({ length: n }, (_, b) => {
@@ -35,12 +36,11 @@ export function BucketsScene({ state }: LevelViewProps<HashState, HashAction>) {
       }),
     [n]
   );
-  const used = new Set(shown.map((e) => e.bucket));
   return (
     <group>
       <DieFloor size={30} color={COLORS.world.algo} />
       <InstancedCells cells={bins} size={1} emissive={0.3} />
-      {[0, Math.ceil(n / 2)].map((b) => (
+      {[0, Math.ceil(n / 2)].filter((b) => !used.has(b)).map((b) => (
         <Label key={`row${b}`} position={[bucketPos(b, n)[0] - 0.7, 0.1, bucketPos(b, n)[2]]} size="sm" tone="dim">
           {b}
         </Label>

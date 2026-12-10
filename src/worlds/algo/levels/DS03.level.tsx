@@ -33,7 +33,7 @@ const module: LevelModule<QueueLevelState, QueueLevelAction> = {
   Scene: RingScene,
   Panel: QueuePanel,
   intro: INTRO,
-  camera: { position: [1.2, 6.8, 9.6], target: [1.2, 0.2, -0.6] },
+  camera: { position: [1.0, 10.2, 10.6], target: [1.0, -0.4, 2.3] },
 };
 
 export default module;

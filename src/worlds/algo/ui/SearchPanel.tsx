@@ -52,7 +52,7 @@ export function SearchPanel({ state, dispatch, autoPlaying }: LevelViewProps<Sea
           <div className="atape" aria-label="每次比较的中间记录">
             {probes.slice(0, state.picks.length).map((p, k) => (
               <span key={k} className="atape__cell" data-tone={p.outcome === 'eq' ? 'green' : 'cyan'} title={p.note}>
-                {k + 1}:{p.outcome === 'eq' ? '=' : p.outcome === 'lt' ? '<' : '>'}
+                第 {k + 1} 次 {p.outcome === 'eq' ? '就是它' : p.outcome === 'lt' ? '在前' : '在后'}
               </span>
             ))}
           </div>

@@ -27,7 +27,7 @@ const module: LevelModule<MergeState, MergeAction> = {
   serializeDraft: serializeMergeDraft,
   Scene: TapesScene,
   Panel: MergePanel,
-  camera: { position: [1.4, 5.2, 9.5], target: [1.4, 0.6, 0] },
+  camera: { position: [1.6, 8.2, 9.6], target: [1.6, -0.2, 0.9] },
 };
 
 export default module;

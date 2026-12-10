@@ -14,14 +14,15 @@ const W = 9.6;
 const TOP = 5.4;
 const DY = 1.05;
 const SLOT_X = 0.66;
-const ARR_Z = 2.2;
+const ARR_Z = 0.4;
+const ARR_Y = 1.15;
 
 export function nodePos(i: number): V3 {
   const d = Math.floor(Math.log2(i));
   const k = i - 2 ** d;
   return [((k + 0.5) / 2 ** d - 0.5) * W, TOP - d * DY, 0];
 }
-export const slotPos = (i: number): V3 => [(i - (SLOT_COUNT + 1) / 2) * SLOT_X, 0.25, ARR_Z];
+export const slotPos = (i: number): V3 => [(i - (SLOT_COUNT + 1) / 2) * SLOT_X, ARR_Y, ARR_Z];
 
 export function TreeScene({ state, dispatch, autoPlaying, grade }: LevelViewProps<TreeState, TreeAction>) {
   const nodes = TARGET_SLOTS.map((l, i) => ({ l, i })).filter((n) => n.i > 0 && n.l !== null) as { l: string; i: number }[];
@@ -59,7 +60,7 @@ export function TreeScene({ state, dispatch, autoPlaying, grade }: LevelViewProp
         );
       })}
       {now !== null ? <PulseRing position={[nodePos(now)[0], nodePos(now)[1] - 0.3, 0]} color={COLORS.gold} radius={0.6} trigger={cursor} /> : null}
-      <ChipBlock position={[0, 0.04, ARR_Z]} size={[SLOT_COUNT * SLOT_X + 0.4, 0.08, 0.8]} color={COLORS.world.algo} glow={0.12} />
+      <ChipBlock position={[0, ARR_Y - 0.21, ARR_Z]} size={[SLOT_COUNT * SLOT_X + 0.4, 0.08, 0.8]} color={COLORS.world.algo} glow={0.12} />
       {Array.from({ length: SLOT_COUNT }, (_, k) => {
         const i = k + 1;
         const l = state.slots[i];
@@ -74,11 +75,11 @@ export function TreeScene({ state, dispatch, autoPlaying, grade }: LevelViewProp
               onClick={autoPlaying ? undefined : (e) => (e.stopPropagation(), dispatch(state.selected ? { type: 'place', index: i } : { type: 'clear', index: i }))}
             />
             {l ? (
-              <Label position={[slotPos(i)[0], 0.72, ARR_Z]} size="sm" tone={bad ? 'coral' : 'default'}>
+              <Label position={[slotPos(i)[0], ARR_Y + 0.47, ARR_Z]} size="sm" tone={bad ? 'coral' : 'default'}>
                 {l}
               </Label>
             ) : null}
-            <Label position={[slotPos(i)[0], -0.12, ARR_Z + 0.5]} size="sm" tone="dim">
+            <Label position={[slotPos(i)[0], ARR_Y - 0.45, ARR_Z + 0.3]} size="sm" tone="dim">
               {i}
             </Label>
           </group>

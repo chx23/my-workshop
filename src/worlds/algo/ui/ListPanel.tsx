@@ -66,7 +66,7 @@ export function ListPanel({ state, dispatch, autoPlaying }: LevelViewProps<ListS
                 cursor={unlocked ? state.cursor : 0}
                 length={events.length}
                 onSet={(cursor) => dispatch({ type: 'cursor', cursor })}
-                caption={ev ? ev.note : '点「▶」顺着指针走一遍。'}
+                caption={ev ? ev.note : '点「播放」顺着指针走一遍。'}
                 disabled={autoPlaying}
                 locked={unlocked ? undefined : '先预测经过的地址并确认，才能顺着指针走。'}
                 intervalMs={800}

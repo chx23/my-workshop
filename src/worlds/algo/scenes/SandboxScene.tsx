@@ -10,7 +10,7 @@ import { DownArrow } from './common.tsx';
  */
 
 const DX = 0.62;
-const SCALE = 3.4;
+const SCALE = 2.8;
 
 export function SandboxScene({ state }: LevelViewProps<SandboxState, SandboxAction>) {
   const run = runOf(state);
@@ -42,7 +42,7 @@ export function SandboxScene({ state }: LevelViewProps<SandboxState, SandboxActi
       {ev?.kind === 'probe' ? <DownArrow at={[x(ev.index), 0.3 + (a[ev.index] / max) * SCALE + 0.6, 0]} color={COLORS.gold} height={0.7} /> : null}
       {ev?.kind === 'found' ? <PulseRing position={[x(ev.index), 0.05, 0]} color={COLORS.green} radius={0.5} trigger={cursor} /> : null}
       <Label position={[0, SCALE + 1.4, 0]} size="lg">
-        {ALGO_NAME[state.algo]}：{a.length ? (ev ? ev.note : '点「▶」开始回放') : '先在下面输入几个数'}
+        {ALGO_NAME[state.algo]}：{a.length ? (ev ? ev.note : '点「播放」开始回放') : '先在下面输入几个数'}
       </Label>
     </group>
   );

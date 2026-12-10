@@ -16,9 +16,9 @@ import { Glide } from './common.tsx';
 const SLAB: V3 = [3.0, 0.5, 1.5];
 const GAP = 0.62;
 const TOWER_X = -1.6;
-const TAPE_X0 = 1.6;
+const TAPE_X0 = 1.2;
 const TAPE_Y = 0.32;
-const TAPE_Z = 1.6;
+const TAPE_Z = 0.9;
 const SLOT = 0.62;
 
 export const slabY = (depth: number) => 0.35 + depth * GAP;

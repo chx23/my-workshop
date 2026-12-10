@@ -43,7 +43,7 @@ export function LoopPanel({ state, dispatch, autoPlaying }: LevelViewProps<LoopS
             cursor={unlocked ? state.cursor : 0}
             length={trace.events.length}
             onSet={(cursor) => dispatch({ type: 'cursor', cursor })}
-            caption={runaway ? `已经转了 ${trace.result.bodyRuns} 圈，Count 永远跳过 ${c.program.limit}：这是死循环。` : ev ? ev.note : '点「▶」让小球沿着流程图走一步。'}
+            caption={runaway ? `已经转了 ${trace.result.bodyRuns} 圈，Count 永远跳过 ${c.program.limit}：这是死循环。` : ev ? ev.note : '点「播放」让小球沿着流程图走一步。'}
             disabled={autoPlaying}
             locked={unlocked ? undefined : '先在右边预测这一段循环体执行几次，确认后才能运行。'}
             intervalMs={520}

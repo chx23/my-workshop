@@ -39,7 +39,7 @@ export function RecursionPanel({ state, dispatch, autoPlaying }: LevelViewProps<
             cursor={unlocked ? state.cursor : 0}
             length={trace.events.length}
             onSet={(c) => dispatch({ type: 'cursor', cursor: c })}
-            caption={ev ? ev.note : `${program.title}(${program.arg})：点「▶」一步步看调用栈怎样长高、缩回`}
+            caption={ev ? ev.note : `${program.title}(${program.arg})：点「播放」一步步看调用栈怎样长高、缩回`}
             disabled={autoPlaying}
             locked={unlocked ? undefined : `先在右边预测 ${program.title}(${program.arg}) 的结果并确认，才能运行它`}
             intervalMs={600}

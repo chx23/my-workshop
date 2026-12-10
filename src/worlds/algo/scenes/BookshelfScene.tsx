@@ -188,6 +188,9 @@ export function BookshelfScene({ state, quality }: LevelViewProps<SearchState, S
       {/* where earlier probes landed */}
       {view.past.map((k, n) => {
         const p = bookPosition(k);
+        // Keep the gold / green caption readable: skip numbers that would sit underneath it.
+        const anchor = midPos ?? foundPos;
+        if (anchor && Math.abs(p[0] - anchor[0]) < 2.2 && p[1] > anchor[1] + 0.4 && p[1] < anchor[1] + 1.7) return null;
         return (
           <Label key={n} position={[p[0], p[1] - 0.06, 0.2]} size="sm" tone="cyan">
             {n + 1}

@@ -40,7 +40,7 @@ export function HashPanel({ state, dispatch, autoPlaying }: LevelViewProps<HashS
             cursor={open ? state.cursor : 0}
             length={events.length}
             onSet={(cursor) => dispatch({ type: 'cursor', cursor })}
-            caption={ev ? ev.note : '点「▶」把关键字一个个放进桶。'}
+            caption={ev ? ev.note : '点「播放」把关键字一个个放进桶。'}
             disabled={autoPlaying}
             locked={open ? undefined : `先预测 ${state.size} 个桶时的冲突次数并确认。`}
             intervalMs={600}

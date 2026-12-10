@@ -59,7 +59,7 @@ export function TreePanel({ state, dispatch, autoPlaying }: LevelViewProps<TreeS
             cursor={open ? state.cursor : 0}
             length={events.length}
             onSet={(cursor) => dispatch({ type: 'cursor', cursor })}
-            caption={ev && ev.kind === 'tvisit' ? `${ev.note}：${ev.order.join(' ')}` : '点「▶」按这个顺序走一遍树。'}
+            caption={ev && ev.kind === 'tvisit' ? `${ev.note}：${ev.order.join(' ')}` : '点「播放」按这个顺序走一遍树。'}
             disabled={autoPlaying}
             locked={open ? undefined : `先预测${ORDER_NAME[state.order]}遍历的结果并确认。`}
             intervalMs={550}

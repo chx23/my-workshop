@@ -9,11 +9,11 @@ import { Glide } from './common.tsx';
  * gliding onto the end of the output tape while its tape advances one record.
  */
 
-const HEAD_X = -3.6;
+const HEAD_X = -2.2;
 const DX = 0.78;
 const ROW_Z: [number, number] = [-1.4, -0.1];
 const OUT_Z = 1.6;
-const OUT_X0 = -4.6;
+const OUT_X0 = -3.2;
 
 export function TapesScene({ state }: LevelViewProps<MergeState, MergeAction>) {
   const takes = mergeTakes().slice(0, state.takes.length);
@@ -31,15 +31,15 @@ export function TapesScene({ state }: LevelViewProps<MergeState, MergeAction>) {
       <DieFloor size={30} color={COLORS.world.algo} />
       {([0, 1] as const).map((f) => (
         <group key={f}>
-          <ChipBlock position={[HEAD_X + 3.2, 0.03, ROW_Z[f]]} size={[8.2, 0.06, 0.8]} color={COLORS.oxide2} />
-          <ChipBlock position={[HEAD_X, 0.75, ROW_Z[f]]} size={[0.9, 0.18, 0.9]} color={state.wrong === f ? COLORS.coral : COLORS.cyan} glow={state.wrong === f ? 1 : 0.4} />
-          <Label position={[HEAD_X - 1.3, 0.3, ROW_Z[f]]} size="sm" tone="dim">
+          <ChipBlock position={[HEAD_X + 2.0, 0.03, ROW_Z[f]]} size={[5.4, 0.06, 0.8]} color={COLORS.oxide2} />
+          <ChipBlock position={[HEAD_X, 1.2, ROW_Z[f]]} size={[0.74, 0.05, 0.74]} color={state.wrong === f ? COLORS.coral : COLORS.cyan} glow={state.wrong === f ? 1 : 0.4} opacity={0.55} />
+          <Label position={[HEAD_X - 1.1, 0.3, ROW_Z[f]]} size="sm" tone="dim">
             文件 {f + 1}
           </Label>
         </group>
       ))}
       <ChipBlock position={[OUT_X0 + ((total - 1) * 0.72) / 2, 0.03, OUT_Z]} size={[total * 0.72 + 0.4, 0.06, 0.8]} color={COLORS.world.algo} glow={0.15} />
-      <Label position={[OUT_X0 - 1.0, 0.3, OUT_Z]} size="sm" tone="dim">
+      <Label position={[OUT_X0 - 0.9, 0.3, OUT_Z]} size="sm" tone="dim">
         输出
       </Label>
       {files.map(([keys, p], f) =>
@@ -59,7 +59,7 @@ export function TapesScene({ state }: LevelViewProps<MergeState, MergeAction>) {
         })
       )}
       {last ? <PulseRing position={[OUT_X0 + (takes.length - 1) * 0.72, 0.05, OUT_Z]} color={COLORS.gold} radius={0.5} trigger={state.takes.length} /> : null}
-      <Label position={[0.6, 2.2, -0.8]} size="lg" tone={done ? 'green' : 'default'}>
+      <Label position={[0.4, 1.9, -1.6]} size="lg" tone={done ? 'green' : 'default'}>
         {!mergeOpen(state) ? '先预测要比较几次，再开始合并' : done ? '合并完成：一趟读完两个文件' : last && !last.compared ? '一个文件读完了：剩下的直接抄' : '比一比两个读头下的记录，小的先走'}
       </Label>
     </group>

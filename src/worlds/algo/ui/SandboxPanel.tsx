@@ -25,11 +25,11 @@ export function SandboxPanel({ state, dispatch, autoPlaying }: LevelViewProps<Sa
       >
         <div className="ad__col">
           <div className="ad__row">
-            <label className="ad__row">
+            <label className="ad__row" style={{ flexWrap: 'nowrap' }}>
               数据
               <input
                 className="aq__input"
-                style={{ width: 280 }}
+                style={{ flex: '0 0 280px', maxWidth: 'none' }}
                 value={state.text}
                 disabled={autoPlaying}
                 data-testid="sandbox-data"
@@ -38,11 +38,11 @@ export function SandboxPanel({ state, dispatch, autoPlaying }: LevelViewProps<Sa
               />
             </label>
             {search ? (
-              <label className="ad__row">
-                找
+              <label className="ad__row" style={{ flexWrap: 'nowrap' }}>
+                目标
                 <input
                   className="aq__input"
-                  style={{ width: 70 }}
+                  style={{ flex: '0 0 80px', minWidth: 0 }}
                   type="number"
                   min={0}
                   max={999}
@@ -59,7 +59,7 @@ export function SandboxPanel({ state, dispatch, autoPlaying }: LevelViewProps<Sa
             cursor={state.cursor}
             length={run.events.length}
             onSet={(cursor) => dispatch({ type: 'cursor', cursor })}
-            caption={ev ? ev.note : '点「▶」逐步回放。'}
+            caption={ev ? ev.note : '点「播放」逐步回放。'}
             disabled={autoPlaying}
             intervalMs={700}
             testId="sandbox-replay"

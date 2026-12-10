@@ -23,7 +23,7 @@ const module: LevelModule<SandboxState, SandboxAction> = {
   serializeDraft: serializeSandboxDraft,
   Scene: SandboxScene,
   Panel: SandboxPanel,
-  camera: { position: [1.6, 3.4, 10], target: [1.6, 1.8, 0] },
+  camera: { position: [1.6, 3.0, 11], target: [1.6, 1.3, 0] },
 };
 
 export default module;

@@ -5,7 +5,7 @@ import { arrayDemo, createArrayState, gradeArray, reduceArray, serializeArrayDra
 
 const INTRO: readonly IntroShot[] = [
   { position: [0, 4.2, 6.5], target: [0, 3.6, 0], durationMs: 2200, caption: '我们心里的数组是一张表：4 行 5 列。' },
-  { position: [0, 1.4, 6.5], target: [0, 0.3, 2], durationMs: 2200, caption: '可内存只有一长条格子。表格必须一格格排进去。' },
+  { position: [0, 1.6, 7.5], target: [0, 1.0, 0.5], durationMs: 2200, caption: '可内存只有一长条格子。表格必须一格格排进去。' },
 ];
 
 const module: LevelModule<ArrayState, ArrayAction> = {
@@ -33,7 +33,7 @@ const module: LevelModule<ArrayState, ArrayAction> = {
   Scene: ArrayScene,
   Panel: ArrayPanel,
   intro: INTRO,
-  camera: { position: [1.4, 3.4, 11], target: [1.4, 2.0, 0] },
+  camera: { position: [2.0, 2.6, 13.5], target: [2.0, 1.4, 0] },
 };
 
 export default module;

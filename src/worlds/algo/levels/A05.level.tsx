@@ -27,7 +27,7 @@ const module: LevelModule<GrowthState, GrowthAction> = {
   serializeDraft: serializeGrowthDraft,
   Scene: TerrainScene,
   Panel: GrowthPanel,
-  camera: { position: [-1.5, 7.2, 13.5], target: [1.4, 2.0, 0] },
+  camera: { position: [-1.5, 7.6, 14.5], target: [1.4, 1.3, 0] },
 };
 
 export default module;

@@ -13,12 +13,13 @@ import { Glide } from './common.tsx';
 
 const CX = 0.82;
 const CY = 0.72;
-const BOARD_Y = 2.6;
-const MEM_X = 0.62;
-const MEM_Z = 2.0;
+const BOARD_Y = 2.5;
+const MEM_X = 0.52;
+const MEM_Y = 1.0;
+const MEM_Z = 0.5;
 
 const boardPos = (i: number, j: number): V3 => [(j - 1 - (COLS - 1) / 2) * CX, BOARD_Y + (ROWS - i) * CY, 0];
-const memPos = (offset: number): V3 => [(offset - (ROWS * COLS - 1) / 2) * MEM_X, 0.25, MEM_Z];
+const memPos = (offset: number): V3 => [(offset - (ROWS * COLS - 1) / 2) * MEM_X, MEM_Y + 0.2, MEM_Z];
 const BAND = [COLORS.cyan, COLORS.gold, COLORS.green, COLORS.world.algo, COLORS.coral];
 
 export function ArrayScene({ state, dispatch, autoPlaying }: LevelViewProps<ArrayState, ArrayAction>) {
@@ -34,9 +35,9 @@ export function ArrayScene({ state, dispatch, autoPlaying }: LevelViewProps<Arra
     <group>
       <DieFloor size={30} color={COLORS.world.algo} />
       <ChipBlock position={[0, BOARD_Y + ((ROWS - 1) * CY) / 2, -0.3]} size={[COLS * CX + 0.3, ROWS * CY + 0.3, 0.1]} color={COLORS.oxide2} />
-      <ChipBlock position={[0, 0.05, MEM_Z]} size={[ROWS * COLS * MEM_X + 0.3, 0.1, 0.7]} color={COLORS.world.algo} glow={0.15} />
+      <ChipBlock position={[0, MEM_Y - 0.05, MEM_Z]} size={[ROWS * COLS * MEM_X + 0.3, 0.1, 0.7]} color={COLORS.world.algo} glow={0.15} />
       {Array.from({ length: ROWS * COLS }, (_, k) => (
-        <ChipBlock key={`slot-${k}`} position={[memPos(k)[0], 0.13, MEM_Z]} size={[0.5, 0.06, 0.5]} color={COLORS.bit0} />
+        <ChipBlock key={`slot-${k}`} position={[memPos(k)[0], MEM_Y + 0.03, MEM_Z]} size={[0.42, 0.06, 0.42]} color={COLORS.bit0} />
       ))}
       {entries.map(({ i, j }) => {
         const down = placed.has(`${i},${j}`);
@@ -48,7 +49,7 @@ export function ArrayScene({ state, dispatch, autoPlaying }: LevelViewProps<Arra
           <Glide key={`${i},${j}`} to={down ? memPos(offset) : boardPos(i, j)} speed={6}>
             <ChipBlock
               position={[0, 0, 0]}
-              size={down ? [0.52, 0.34, 0.52] : [0.7, 0.6, 0.22]}
+              size={down ? [0.44, 0.34, 0.44] : [0.7, 0.6, 0.22]}
               color={color}
               glow={isPicked ? 1 : down ? 0.5 : 0.2}
               onClick={autoPlaying ? undefined : (e) => (e.stopPropagation(), dispatch({ type: 'pick', i, j }))}
@@ -62,12 +63,12 @@ export function ArrayScene({ state, dispatch, autoPlaying }: LevelViewProps<Arra
         );
       })}
       {[0, 5, 10, 15, 19].map((k) => (
-        <Label key={k} position={[memPos(k)[0], -0.15, MEM_Z + 0.5]} size="sm" tone="dim">
+        <Label key={k} position={[memPos(k)[0], MEM_Y - 0.35, MEM_Z + 0.3]} size="sm" tone="dim">
           <span className="mono">{BASE + k}</span>
         </Label>
       ))}
       {picked ? (
-        <Label position={[memPos(addressOf(spec, picked.i, picked.j) - BASE)[0], 0.95, MEM_Z + 0.3]} size="md" tone="gold">
+        <Label position={[memPos(addressOf(spec, picked.i, picked.j) - BASE)[0], MEM_Y + 0.85, MEM_Z + 0.3]} size="md" tone="gold">
           {unlocked ? `A[${picked.i},${picked.j}] → ${addressOf(spec, picked.i, picked.j)}` : `A[${picked.i},${picked.j}] → ?`}
         </Label>
       ) : null}
@@ -75,7 +76,7 @@ export function ArrayScene({ state, dispatch, autoPlaying }: LevelViewProps<Arra
         {state.order === 'row' ? '行优先：一行一行地排进内存' : '列优先：一列一列地排进内存'}
       </Label>
       {!unlocked ? (
-        <Label position={[0, 1.2, MEM_Z]} size="md">
+        <Label position={[0, MEM_Y + 0.6, MEM_Z + 0.4]} size="md">
           先预测{state.order === 'row' ? '行' : '列'}优先的地址，再看数组展开
         </Label>
       ) : null}

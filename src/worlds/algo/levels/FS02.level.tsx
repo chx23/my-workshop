@@ -27,7 +27,7 @@ const module: LevelModule<HashState, HashAction> = {
   serializeDraft: serializeHashDraft,
   Scene: BucketsScene,
   Panel: HashPanel,
-  camera: { position: [1.6, 6.2, 8.8], target: [1.6, 0.2, 0.2] },
+  camera: { position: [2.2, 9.8, 11.2], target: [2.2, -0.4, 1.7] },
 };
 
 export default module;

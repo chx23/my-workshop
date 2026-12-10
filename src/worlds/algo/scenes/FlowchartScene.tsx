@@ -99,17 +99,17 @@ export function FlowchartScene({ state }: LevelViewProps<LoopState, LoopAction>)
         </Glide>
       ) : null}
       {ev ? <PulseRing position={[tokenAt[0], tokenAt[1], 0.2]} color={at === 'end' ? COLORS.green : COLORS.gold} radius={0.5} trigger={cursor} /> : null}
-      <Label position={[outX, 3.9, 0]} size="md" tone="cyan">
+      <Label position={[outX, 4.3, 0]} size="md" tone="cyan">
         <span className="mono">Count = {count}</span>
       </Label>
       {printed.slice(-6).map((e, k) => (
-        <ChipBlock key={k} position={[outX + 0.9, 0.22 + k * 0.36, 0]} size={[0.5, 0.3, 0.4]} color={COLORS.cyan} glow={k === printed.slice(-6).length - 1 ? 0.9 : 0.3} />
+        <ChipBlock key={k} position={[outX, 3.2 - k * 0.36, 0]} size={[0.5, 0.3, 0.4]} color={COLORS.cyan} glow={k === printed.slice(-6).length - 1 ? 0.9 : 0.3} />
       ))}
-      <Label position={[outX + 0.9, 0.3 + Math.min(printed.length, 6) * 0.36 + 0.2, 0]} size="sm" tone={runaway ? 'coral' : 'default'}>
+      <Label position={[outX, 3.72, 0]} size="sm" tone={runaway ? 'coral' : 'default'}>
         {runaway ? `转了 ${printed.length} 圈还没停` : `循环体执行 ${printed.length} 次${printed.length ? `：${printed.map((e) => (e.kind === 'node' ? e.printed : '')).join(' ')}` : ''}`}
       </Label>
       {!unlocked ? (
-        <Label position={[0, 0.25, 1.2]} size="md" tone="default">
+        <Label position={[1.0, 5.7, 0]} size="md" tone="default">
           先在下面选出你的预测，确认后小球才会沿着流程图走
         </Label>
       ) : null}

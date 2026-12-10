@@ -5,14 +5,14 @@ import { createRecState, gradeRec, recDemo, reduceRec, serializeRecDraft, type R
 
 const INTRO: readonly IntroShot[] = [
   { position: [-1.6, 1.6, 6], target: [-1.6, 1, 0], durationMs: 2400, caption: '每调用一次过程，栈上就多压一块：它记着这一层的参数和下一步要做什么。' },
-  { position: [2.4, 1.8, 6.5], target: [2.4, 0.6, 1.2], durationMs: 2400, caption: '右边是打印纸带。先打印还是先递归，决定了数字在上楼还是下楼时出现。' },
+  { position: [2.4, 1.8, 6.5], target: [2.4, 0.6, 0.9], durationMs: 2400, caption: '右边是打印纸带。先打印还是先递归，决定了数字在上楼还是下楼时出现。' },
 ];
 
 const module: LevelModule<RecState, RecAction> = {
   id: 'A04',
   brief: {
     goal: '先预测 Test1、Test2、MysteryPrint 打印什么、Factorial 的栈有多高，再运行它们看调用栈验证。',
-    steps: ['读左边的伪代码，在右边写下你的预测并确认', '点「▶」一步步运行：看栈怎样一层层长高、再一层层缩回', '对比 Test1 和 Test2：同样两句，换个顺序输出就倒过来了'],
+    steps: ['读左边的伪代码，在右边写下你的预测并确认', '点「播放」一步步运行：看栈怎样一层层长高、再一层层缩回', '对比 Test1 和 Test2：同样两句，换个顺序输出就倒过来了'],
     hints: [
       '每次调用都会在栈顶压一层，这一层要等它调用的下一层全部做完，才继续往下执行。',
       '打印写在递归调用之前，数字在“上楼”时出现；写在之后，就得等“下楼”时才出现，最深的那层最先打印。',
@@ -33,7 +33,7 @@ const module: LevelModule<RecState, RecAction> = {
   Scene: StackTowerScene,
   Panel: RecursionPanel,
   intro: INTRO,
-  camera: { position: [1.0, 2.8, 10.5], target: [1.0, 1.2, 0] },
+  camera: { position: [1.2, 3.4, 11.5], target: [1.2, 0.5, 0.6] },
 };
 
 export default module;

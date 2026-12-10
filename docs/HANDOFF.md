@@ -1,18 +1,19 @@
 # HANDOFF.md — 最新会话交接快照
 
-- **阶段**：v3「芯片宇宙」已合入 `main`（`5871aa1`）。收尾分支 `v3/finish` 补完帧率、包体、无障碍、构图四项，已合回 `main`（SHA 见 `git log`）。上一版交接见 [archive/HANDOFF_HISTORY.md](./archive/HANDOFF_HISTORY.md)。
-- **本轮交付**：
-  - 包体：logic 判题改为提交时才加载 digitaljs（`circuitModule` 240 → 44 KB gzip，新 `simulator` 块 199 KB），并在空闲时预取。
-  - 帧率：high 档加自适应分辨率（drei `PerformanceMonitor`，均帧 < 50 时降 DPR，到 1 时关 MSAA）。
-  - 无障碍：axe WCAG 2.1 A/AA 覆盖地图与 81 关全部通过（`--ink-3` 提亮、名称与可见文字一致、合法 role、可键盘滚动），`tests/e2e/a11y.spec.ts` 默认抽 10 页，`A11Y_ALL=1` 跑全量。
-  - 构图：A02 改三分之四视角；I03 树离开面板；N08 降柱高；T01 纸带按舞台宽度显示格数、两端淡出。
-  - e2e 画布检查修正：原先把透明像素算作「亮」，未渲染的画布也能通过；现要求 ≥95% 不透明，并只统计可见舞台区域（门槛 0.01，81 关实测最低 0.019）。
-- **实测**：hygiene OK；`npm test` 652 通过；`npm run build` 通过（首屏 index 31.6 + three 378.8 KB gzip）；`npm run test:e2e` 103 通过（连跑两次）。
-- **帧率实测（仅 M3 Max，1440×900，DPR 2）**：地图 high 120 fps；high 档关卡 R07 120、L13 118、R04 114、A02 109、D02 102、O07 100、N08 90、I02 81、C01 68；C01 / I02 切到 low 为 100 / 120 fps，说明 high 档受填充率限制。
-- **未验证 / 已知缺口**：
-  - 没有中端机，自适应 DPR 的降档只在代码与本机上确认过不误触发，未见其实际降档效果。
-  - digitaljs 仍在 Worker 块与 `simulator` 块各打包一份（与以前相同）。
-  - 本机 Vite 文件监听常漏改动：改完若页面没变，停掉 dev、`rm -rf node_modules/.vite` 再起。
-  - 课本答案出入已在关卡注明：O03 §3.3 Q5（50000/50001），T04 路线数按 (n−1)!/2。
+- **记录时 HEAD**：`38c49fa7fc5c8cc335934ce6a81074eb2abaa568`（部署运维代码）；本文后的文档提交见 `git log -1`。
+- **阶段**：v3 应用基线 `7dfa5c4` 保持；已部署 [chx-workshop.wenai.tech](https://chx-workshop.wenai.tech/)。旧交接原文见 [archive/HANDOFF_HISTORY.md](./archive/HANDOFF_HISTORY.md)。
+- **部署说明**：[deployment-chx-workshop.md](./deployment-chx-workshop.md)，涵盖路径、规则、证据、更新和回滚。
+- **Windows**：`E:\CHX's Mac\chx-workshop`，Tailscale 上传/管理；任务 `CHXWorkshop-Web`，实际 LOCAL SERVICE / Limited；仅监听 `10.254.83.2:19480`。
+- **公网**：1Panel 原生网站与自动续签证书；443 中转经既有 WireGuard；新 DNS 为独立 A 记录。
+- **运行构建**：`20261210T085929Z-c3e15e7d`，发布源码 `c3e15e7d26f97c85341ea8ef56d069fc52c03602`，140 资源。
+- **防火墙**：只为19480补私网例外；保留其他服务/端口；共享阻止规则原范围另存备份。
+- **Mac**：两处持久 managementHosts 追加精确域名，8 个 Selector 保留；实际 HTTPS 连接命中 DIRECT。
+- **本轮实测**：工作树 `npm test` 652 通过，`npm run build` 通过；`test:deployment` 1 项真实 HTTP 测试通过；公网5类资源哈希/MIME/TLS匹配；nginx -t成功。
+- **真实远端验证**：正常启动、故意坏版本实际执行后自动回滚、旧版本健康；任务/实际进程身份/监听地址核对；本项目 Linux 防火墙服务重启后 enabled/active。
+- **浏览器**：新站0/73，经真实UI完成D01，4/4判题通过、1/73、3D呈现，error日志为空。不是全73关重测。
+- **证据**：课程 `output/deployment/chx-workshop-20261210/`；其中 private-mac-before 含原凭据，禁止分享。
+- **审查**：独立部署审查通过；完整配置断言泄密风险已修复并复核。
+- **未验证**：整机冷启动、实际证书续期、负载和中端机表现；未改既有应用逻辑与课程关卡。
+- **此前已知项**：digitaljs Worker/simulator 重复打包；高档自适应DPR仍待中端机验证；本机Vite监听偶有漏改动。
+- **后续**：日常维护按部署说明核对健康/证书；如更新应用，发布新目录，禁止覆盖旧版本。原性能后续保持。
 - **需要用户决定**：无。
-- **下一步**：在中端机或核显笔记本上实测 high 档；考虑让 Worker 复用 `simulator` 块去掉重复的 digitaljs。

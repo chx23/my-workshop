@@ -6,7 +6,7 @@
 
 - **仓库**：`/Users/chenhongxuan/Downloads/计算机科学基础/my-workshop`
 - **集成分支**：`overhaul/v3` 已合入 `main`（`5871aa1`）；收尾分支 `v3/finish`、`v3/logic-bundle` 已合回 `main`
-- **当前阶段**：v3 完成并在 `main` 上（四门禁全绿：652 单测、103 e2e，含 axe 无障碍）
+- **当前阶段**：v3 完成；本轮增加 Windows + 1Panel 公网部署，应用逻辑不变。历史 103 e2e 结果保留为旧记录，本轮公网实际验收 D01。
 - **集成基线 SHA**：`4b2e396`（P1 收口：平台壳层 `38c3cbf`、规范与边界 `7f8465a`、R04 样板关 `911d70f`、世界作者简报 `4b2e396`）
 - **世界作者契约**：[v3/world-agent-brief.md](./v3/world-agent-brief.md)
 - **只读参考边界**：`../logic-workshop` 零修改
@@ -41,3 +41,12 @@
 
 1. 每轨完成后由协调者审查（REVIEW.md 防假通过清单 + 截图），先完成先合入；compiler 依赖 cpu 引擎 API，cpu 轨须保持向后兼容。
 2. 每次合入后复跑 `check:hygiene`、`npm test`、`tsc`，再移除对应工作树（分支保留 7 天）。
+
+
+## 2026-12-10 公网部署轨
+
+| 工作树 / 分支 | 范围 | 状态与证据 |
+|---|---|---|
+| `.worktrees/chx-workshop-deploy` / `deploy/chx-workshop-20261210` | `deploy/**`、`tests/deployment-server.test.mjs`、部署 npm script；协调者收口部署说明/看板/交接 | 实现 `c3e15e7`，运维 `38c49fa`；Windows 正常启动/故意坏版本回滚、HTTPS、D01、Mac DIRECT 实测通过；本轨以 ff-only 集成至 main，最终文档提交见 git log |
+
+部署入口及验证边界见 [deployment-chx-workshop.md](./deployment-chx-workshop.md)。应用发布标识仍为 `c3e15e7`，之后的运维及文档提交不改变其140个资源。集成后移除本轨工作树，分支至少保留到2026-12-17。

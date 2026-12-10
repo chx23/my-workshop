@@ -4,10 +4,16 @@ import { applyActions, gradeAutoSolve } from '../../src/platform/level/runLevel.
 import { levels } from '../../src/worlds/theory/index.ts';
 import { THEORY_LESSONS } from '../../src/worlds/theory/meta.ts';
 import T01 from '../../src/worlds/theory/levels/T01.level.tsx';
+import T02 from '../../src/worlds/theory/levels/T02.level.tsx';
+import { T02_TASKS, checkCase, createT02State, gradeT02, reduceT02 } from '../../src/worlds/theory/levels/T02.runtime.ts';
+import { BB_COPY, BB_MULTIPLY } from '../../src/worlds/theory/engine/barebones.ts';
 import { checkDesign, createT01State, gradeT01, invertTape, reduceT01, type T01Action, type T01State } from '../../src/worlds/theory/levels/T01.runtime.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const LESSON_MODULES: [string, LevelModule<any, any>][] = [['T01', T01]];
+const LESSON_MODULES: [string, LevelModule<any, any>][] = [
+  ['T01', T01],
+  ['T02', T02],
+];
 
 function fold<S, A>(m: Pick<LevelModule<S, A>, 'reduce'>, s: S, actions: readonly A[]): S {
   return actions.reduce((acc, a) => m.reduce(acc, a), s);
@@ -135,5 +141,39 @@ describe('T01 Turing machine', () => {
     s = reduceT01(s, { type: 'back' });
     expect(s.trace.step).toBe(4);
     expect(invertTape('*1011*')).toBe('*0100*');
+  });
+});
+
+describe('T02 Bare Bones', () => {
+  it('grades by running the program on public and hidden inputs', () => {
+    let s = createT02State();
+    s = reduceT02(s, { type: 'edit', task: 0, source: BB_COPY });
+    s = reduceT02(s, { type: 'edit', task: 1, source: BB_MULTIPLY });
+    const g = gradeT02(s);
+    expect(g.passed, JSON.stringify(g.checks)).toBe(true);
+    expect(g.checks).toHaveLength(T02_TASKS[0].publicCases.length + T02_TASKS[0].hiddenCases.length + T02_TASKS[1].publicCases.length + T02_TASKS[1].hiddenCases.length);
+  });
+
+  it('a destructive copy (the textbook transfer loop) fails because X ends at 0', () => {
+    const c = checkCase(T02_TASKS[0], 'clear Y;\nwhile X not 0 do;\n  incr Y;\n  decr X;\nend;', { init: { X: 3, Y: 5 } });
+    expect(c.passed).toBe(false);
+    expect(c.detail).toContain('X 从 3 变成了 0');
+  });
+
+  it('forgetting to clear Z fails a case where Z starts non-zero; syntax errors carry the line', () => {
+    const noClear = BB_MULTIPLY.replace('clear Z;\n', '');
+    expect(checkCase(T02_TASKS[1], noClear, { init: { X: 2, Y: 3, Z: 4 } }).detail).toContain('应当是 2 × 3 = 6');
+    expect(checkCase(T02_TASKS[1], 'clear Z;\nwhile X not 0 do;\n', { init: { X: 1, Y: 1, Z: 0 } }).detail).toContain('第 2 行');
+    expect(checkCase(T02_TASKS[1], 'incr X;\nwhile X not 0 do;\nincr Z;\nend;', { init: { X: 1, Y: 1, Z: 0 } }).detail).toContain('还没停');
+  });
+
+  it('stepping follows the trace and clamps at the end; editing resets the step', () => {
+    let s = reduceT02(createT02State(), { type: 'edit', task: 0, source: BB_COPY });
+    for (let i = 0; i < 500; i += 1) s = reduceT02(s, { type: 'step' });
+    const end = s.step;
+    expect(end).toBeGreaterThan(10);
+    expect(reduceT02(s, { type: 'step' })).toBe(s);
+    s = reduceT02(s, { type: 'edit', task: 0, source: BB_COPY + '\n' });
+    expect(s.step).toBe(0);
   });
 });

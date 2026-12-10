@@ -296,3 +296,20 @@ describe('R07 pipeline level', () => {
     expect(createR07State({ order: [0, 0, 1, 2, 3, 4, 5, 6, 7], forwarding: true }).order).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
   });
 });
+
+describe('R08 cache level', () => {
+  it('hit rates come from the real access trace: only row order with 8-word blocks reaches 85%', async () => {
+    const { createR08State, gradeR08, r08Cache, r08Run, R08_SUM } = await import('../../src/worlds/cpu/levels/r08Runtime.ts');
+    for (const o of ['row', 'col'] as const) {
+      const run = r08Run(o);
+      expect(run.output).toEqual([R08_SUM]);
+      expect(run.accesses).toHaveLength(64);
+    }
+    expect(r08Run('col').accesses.slice(0, 3).map((a) => a.addr)).toEqual([0x600, 0x608, 0x610]);
+    expect([0, 1, 2, 3].map((c) => r08Cache('row', c).hitRate)).toEqual([0, 0.5, 0.75, 0.875]);
+    expect([0, 1, 2, 3].map((c) => r08Cache('col', c).hitRate)).toEqual([0, 0, 0, 0]);
+    expect(gradeR08(createR08State({ order: 'row', config: 2 })).passed).toBe(false);
+    expect(gradeR08(createR08State({ order: 'col', config: 3 })).passed).toBe(false);
+    expect(gradeR08(createR08State({ order: 'row', config: 3 })).passed).toBe(true);
+  });
+});

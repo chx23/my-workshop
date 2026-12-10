@@ -186,6 +186,8 @@ describe('workspace storage v2', () => {
     expect(ws.activeLessons).toEqual({ logic: 'L03', cpu: 'R02', compiler: 'C01', ai: 'N05' });
     expect(ws.completions.L01.origin).toBe('auto');
     expect(ws.drafts['risc:R02']).toEqual({ source: 'HLT', loadedFromDemo: false });
+    // Copied under the v3 key so the R02 level can pick the code back up.
+    expect(ws.drafts['v3:R02']).toEqual({ source: 'HLT', loadedFromDemo: false });
   });
 
   it('rejects malformed input without throwing', () => {

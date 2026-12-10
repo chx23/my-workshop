@@ -246,6 +246,13 @@ export function migrateV1Workspace(input: Record<string, unknown>): ValidationRe
   if (!completions.ok) return completions;
   const drafts = validateJsonRecord(input.drafts ?? {}, 'drafts');
   if (!drafts.ok) return drafts;
+  // v1 keyed drafts by workbench ("risc:R02"); v3 levels read "v3:<lessonId>". Copy them across and
+  // let each level's own draft parser decide whether the old payload is still usable.
+  const migratedDrafts: Record<string, unknown> = { ...drafts.value };
+  for (const [key, value] of Object.entries(drafts.value)) {
+    const m = /^(?:logic|risc|compiler|neural):([A-Za-z0-9-]+)$/.exec(key);
+    if (m && Object.prototype.hasOwnProperty.call(LESSON_BY_ID, m[1]) && !(`v3:${m[1]}` in migratedDrafts)) migratedDrafts[`v3:${m[1]}`] = value;
+  }
   return {
     ok: true,
     value: {
@@ -256,7 +263,7 @@ export function migrateV1Workspace(input: Record<string, unknown>): ValidationRe
       introsSeen: {},
       activeLessons: active.value,
       completions: completions.value,
-      drafts: drafts.value,
+      drafts: migratedDrafts,
     },
   };
 }

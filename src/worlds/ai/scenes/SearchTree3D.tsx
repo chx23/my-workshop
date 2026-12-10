@@ -133,7 +133,7 @@ export function SearchTree3D({
 
   return (
     <group>
-      <InstancedCells cells={cells} size={useTiles ? scale / 3.2 : dots ? 0.3 : scale * 0.8} emissive={0.55} />
+      <InstancedCells cells={cells} size={useTiles ? scale / 3.2 : scale * 0.8} emissive={0.55} />
       <lineSegments geometry={edges}>
         <lineBasicMaterial vertexColors toneMapped={false} transparent opacity={0.85} />
       </lineSegments>

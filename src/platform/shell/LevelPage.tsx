@@ -3,6 +3,7 @@ import { useAutoSolveRunner, type AutoSolveSpeed } from '../autoSolve.ts';
 import { LESSON_BY_ID, WORLD_BY_ID, getLevelLoader, getMissingPrerequisites, getNextLesson } from '../catalog.ts';
 import type { GradeResult, LessonMeta, LevelModule, LevelPhase, ResolvedQuality } from '../contracts.ts';
 import { toAutoSolveSteps } from '../level/runLevel.ts';
+import { linksFor } from '../links.ts';
 import { lessonRoute, navigate } from '../router.ts';
 import { useWorkspace } from '../store.ts';
 import { Stage } from '../three/Stage.tsx';
@@ -284,6 +285,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
                   ))}
                 </ol>
               ) : null}
+              <CrossLinks lessonId={lesson.id} />
             </div>
           ) : null}
           {panelTab === 'hints' ? (
@@ -408,6 +410,36 @@ function AutoBar({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Lessons in other worlds that show the same idea from another angle. */
+function CrossLinks({ lessonId }: { lessonId: string }) {
+  const links = linksFor(lessonId).filter((l) => LESSON_BY_ID[l.id]);
+  if (links.length === 0) return null;
+  return (
+    <section className="level-links" data-testid="cross-links" aria-label="其他世界里的同一个想法">
+      <h3>换个世界再看一遍</h3>
+      {links.map((l) => {
+        const target = LESSON_BY_ID[l.id];
+        return (
+          <button
+            key={l.id}
+            type="button"
+            className="level-link"
+            data-testid={`cross-link-${l.id}`}
+            style={{ ['--link-accent' as string]: `var(${WORLD_BY_ID[target.world].meta.accentVar})` }}
+            onClick={() => navigate(lessonRoute(l.id))}
+          >
+            <span className="level-link__title">
+              <span className="mono">{target.id}</span> {target.title}
+              <span className="faint">　{WORLD_BY_ID[target.world].meta.title}</span>
+            </span>
+            <span className="level-link__idea">{l.idea}</span>
+          </button>
+        );
+      })}
+    </section>
   );
 }
 

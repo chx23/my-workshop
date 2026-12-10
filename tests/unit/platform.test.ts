@@ -805,3 +805,20 @@ describe('timed-action captions follow their actions', () => {
     expect(seenAtCaption[0]).toEqual({ label: '演示开始', dispatched: [] });
   });
 });
+
+describe('cross-world links', () => {
+  it('connect real lessons in different worlds, without duplicates', async () => {
+    const { CROSS_LINKS, linksFor } = await import('../../src/platform/links.ts');
+    const seen = new Set<string>();
+    for (const l of CROSS_LINKS) {
+      expect(LESSON_BY_ID[l.a], l.a).toBeDefined();
+      expect(LESSON_BY_ID[l.b], l.b).toBeDefined();
+      expect(LESSON_BY_ID[l.a].world).not.toBe(LESSON_BY_ID[l.b].world);
+      const key = [l.a, l.b].sort().join('|');
+      expect(seen.has(key), key).toBe(false);
+      seen.add(key);
+    }
+    expect(linksFor('A04').map((x) => x.id).sort()).toEqual(['C05', 'R05']);
+    expect(linksFor('S-LOGIC')).toEqual([]);
+  });
+});

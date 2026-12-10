@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { mergeCompletion, type CompletionRecord, type QualityMode, type UnifiedWorkspace, type UnlockMode, type WorldId } from './contracts.ts';
-import { createDefaultWorkspace, loadWorkspace, resetWorkspaceProgress, saveWorkspace } from './storage.ts';
+import { createDefaultWorkspace, loadWorkspace, resetWorkspaceProgress, saveWorkspace, LEGACY_STORAGE_KEY, STORAGE_KEY } from './storage.ts';
 
 interface WorkspaceStore {
   readonly ws: UnifiedWorkspace;
@@ -40,6 +40,12 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
 /** Persists the workspace (debounced) whenever it changes. */
 export function startWorkspacePersistence(): () => void {
   let timer: number | undefined;
+  // A save that was just migrated from v1 is written back as v2 right away.
+  try {
+    if (!localStorage.getItem(STORAGE_KEY) && localStorage.getItem(LEGACY_STORAGE_KEY)) saveWorkspace(useWorkspace.getState().ws);
+  } catch {
+    // Storage unavailable (private mode): keep running in memory.
+  }
   const unsub = useWorkspace.subscribe((s, prev) => {
     if (s.ws === prev.ws) return;
     window.clearTimeout(timer);

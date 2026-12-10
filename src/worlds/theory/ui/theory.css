@@ -469,3 +469,13 @@
 .th-choices--col .th-choice {
   font-size: var(--t-xs);
 }
+
+/* ---------- T04 growth tab ---------- */
+.th-t04g {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.th-dock .chip__head .tabs {
+  padding: 0;
+}

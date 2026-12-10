@@ -10,6 +10,8 @@ import { BB_COPY, BB_MULTIPLY } from '../../src/worlds/theory/engine/barebones.t
 import T03 from '../../src/worlds/theory/levels/T03.level.tsx';
 import { createT03State, diagonalFor, gradeT03, reduceT03, type T03Action } from '../../src/worlds/theory/levels/T03.runtime.ts';
 import { DECIDERS } from '../../src/worlds/theory/engine/halting.ts';
+import T04 from '../../src/worlds/theory/levels/T04.level.tsx';
+import { Q1_CHOICES, createT04State, gradeT04, reduceT04, timeBucket } from '../../src/worlds/theory/levels/T04.runtime.ts';
 import { checkDesign, createT01State, gradeT01, invertTape, reduceT01, type T01Action, type T01State } from '../../src/worlds/theory/levels/T01.runtime.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -17,6 +19,7 @@ const LESSON_MODULES: [string, LevelModule<any, any>][] = [
   ['T01', T01],
   ['T02', T02],
   ['T03', T03],
+  ['T04', T04],
 ];
 
 function fold<S, A>(m: Pick<LevelModule<S, A>, 'reduce'>, s: S, actions: readonly A[]): S {
@@ -223,5 +226,38 @@ describe('T03 halting problem', () => {
     expect(g.checks.find((c) => c.label.startsWith('至少'))!.passed).toBe(true);
     expect(g.checks.find((c) => c.label.includes('样例全对'))!.passed).toBe(false);
     expect(g.passed).toBe(false);
+  });
+});
+
+describe('T04 traveling salesman', () => {
+  it('a complete but longer tour fails with the brute-force count; the shortest passes', () => {
+    let s = fold(T04, createT04State(), [{ type: 'visit', city: 2 }, { type: 'visit', city: 1 }, { type: 'visit', city: 3 }]);
+    let g = gradeT04(s);
+    expect(g.checks[0].passed).toBe(false);
+    expect(g.checks[0].detail).toContain('19');
+    expect(g.checks[0].detail).toContain('3 条');
+    s = fold(T04, s, [{ type: 'clearPath' }, { type: 'visit', city: 3 }, { type: 'visit', city: 2 }, { type: 'visit', city: 1 }]);
+    g = gradeT04(s);
+    expect(g.checks[0].passed, g.checks[0].detail).toBe(true); // the reverse of A-B-C-D is the same tour
+  });
+
+  it('visits ignore repeats and out-of-range cities; undo pops one city', () => {
+    let s = reduceT04(createT04State(), { type: 'visit', city: 1 });
+    expect(reduceT04(s, { type: 'visit', city: 1 })).toBe(s);
+    expect(reduceT04(s, { type: 'visit', city: 9 })).toBe(s);
+    s = reduceT04(s, { type: 'undo' });
+    expect(s.paths[0]).toEqual([0]);
+  });
+
+  it('growth answers come from (n−1)!/2: n = 15 is about 10^10, n = 20 takes years at 10^9 per second', () => {
+    expect(Q1_CHOICES.indexOf(10)).toBeGreaterThanOrEqual(0);
+    const s = fold(T04, createT04State(), [{ type: 'q1', index: Q1_CHOICES.indexOf(10) }, { type: 'q2', index: 2 }]);
+    const g = gradeT04(s);
+    expect(g.checks[2].passed).toBe(true);
+    expect(g.checks[3].passed).toBe(true);
+    expect(timeBucket(30)).toBe(0);
+    expect(timeBucket(1e12)).toBe(3);
+    const wrong = gradeT04(reduceT04(s, { type: 'q1', index: Q1_CHOICES.indexOf(13) }));
+    expect(wrong.checks[2].passed).toBe(false);
   });
 });

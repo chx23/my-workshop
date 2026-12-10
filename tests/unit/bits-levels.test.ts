@@ -10,6 +10,8 @@ import D02 from '../../src/worlds/bits/levels/D02.level.tsx';
 import { D02_ROUNDS, createD02State, gradeD02, reduceD02 } from '../../src/worlds/bits/levels/D02.runtime.ts';
 import D03 from '../../src/worlds/bits/levels/D03.level.tsx';
 import D04 from '../../src/worlds/bits/levels/D04.level.tsx';
+import D05 from '../../src/worlds/bits/levels/D05.level.tsx';
+import { RLE_ROUND, createD05State, gradeD05, reduceD05, replayForest, D05_PUZZLES } from '../../src/worlds/bits/levels/D05.runtime.ts';
 import { createD04State, gradeD04, parseSize, reduceD04 } from '../../src/worlds/bits/levels/D04.runtime.ts';
 import { createD03State, gradeD03, orderSum, reduceD03 } from '../../src/worlds/bits/levels/D03.runtime.ts';
 
@@ -19,6 +21,7 @@ const LESSON_MODULES: [string, LevelModule<any, any>][] = [
   ['D02', D02],
   ['D03', D03],
   ['D04', D04],
+  ['D05', D05],
 ];
 
 function fold<S, A>(m: LevelModule<S, A>, s: S, actions: A[]): S {
@@ -189,5 +192,59 @@ describe('D04 text and pixels', () => {
     expect(parseSize('9 2 1 6 0 0')).toBe(921600);
     expect(parseSize('abc')).toBeNull();
     expect(parseSize('')).toBeNull();
+  });
+});
+
+describe('D05 Huffman forest', () => {
+  it('two picks merge, re-picking deselects, undo and reset replay the history', () => {
+    let s = createD05State();
+    s = reduceD05(s, { type: 'pick', id: 3 });
+    expect(s.selected).toBe(3);
+    expect(reduceD05(s, { type: 'pick', id: 3 }).selected).toBeNull();
+    s = reduceD05(s, { type: 'pick', id: 2 });
+    expect(s.forests[0]).toHaveLength(3);
+    expect(s.selected).toBeNull();
+    // clicking a child picks its root
+    const merged = s.forests[0].find((r) => r.kind === 'node')!;
+    expect(reduceD05(s, { type: 'pick', id: 3 }).selected).toBe(merged.id);
+    s = reduceD05(s, { type: 'undo' });
+    expect(s.forests[0]).toHaveLength(4);
+    expect(reduceD05(s, { type: 'undo' })).toBe(s);
+    expect(reduceD05(s, { type: 'pick', id: 42 })).toBe(s);
+  });
+
+  it('a complete but non-optimal tree fails with the engine cost; the optimal one passes', () => {
+    let s = createD05State();
+    // A+B first, then C, then D: a valid tree but not the Huffman tree.
+    for (const id of [0, 1]) s = reduceD05(s, { type: 'pick', id });
+    for (const id of [2, 4]) s = reduceD05(s, { type: 'pick', id });
+    for (const id of [3, 5]) s = reduceD05(s, { type: 'pick', id });
+    expect(s.forests[0]).toHaveLength(1);
+    const bad = gradeD05(s).checks[0];
+    expect(bad.passed).toBe(false);
+    expect(bad.detail).toContain('最优是 平均 1.70');
+    s = reduceD05(s, { type: 'resetForest' });
+    for (const [a, b] of [[3, 2], [4, 1], [5, 0]]) {
+      s = reduceD05(s, { type: 'pick', id: a });
+      s = reduceD05(s, { type: 'pick', id: b });
+    }
+    const good = gradeD05(s).checks[0];
+    expect(good.passed).toBe(true);
+    expect(good.detail).toContain('A=0 B=10 C=110 D=111');
+  });
+
+  it('RLE accepts any field width that reaches the minimum (k = 4 and k = 5 both give 30 bits)', () => {
+    let s = reduceD05(createD05State(), { type: 'selectRound', index: RLE_ROUND });
+    expect(reduceD05(s, { type: 'pick', id: 0 })).toBe(s);
+    expect(reduceD05(s, { type: 'setRleBits', bits: 9 })).toBe(s);
+    s = reduceD05(s, { type: 'setRleBits', bits: 3 });
+    expect(gradeD05(s).checks[2].passed).toBe(false);
+    expect(gradeD05(s).checks[2].detail).toContain('36');
+    for (const bits of [4, 5]) expect(gradeD05(reduceD05(s, { type: 'setRleBits', bits })).checks[2].passed).toBe(true);
+  });
+
+  it('replayForest rejects histories that reuse a merged root', () => {
+    expect(replayForest(D05_PUZZLES[0], [[0, 1], [0, 2]])).toBeNull();
+    expect(createD05State({ round: 0, merges: [[[0, 1], [0, 2]], []], rleBits: null }).merges[0]).toEqual([]);
   });
 });

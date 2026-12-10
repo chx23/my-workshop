@@ -1,3 +1,4 @@
+import { searchForWorkspaceRoot } from 'vite';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { existsSync } from 'node:fs';
@@ -38,6 +39,19 @@ function resolveModuleEntry(pkgName: string, subpath: string): string {
   }
 }
 
+function ancestorNodeModules(): string[] {
+  const out: string[] = [];
+  let dir = path.dirname(configDir);
+  for (let i = 0; i < 4; i += 1) {
+    const candidate = path.join(dir, 'node_modules');
+    if (existsSync(candidate)) out.push(candidate);
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return out;
+}
+
 export default defineConfig({
   base: './',
   plugins: [react()],
@@ -45,6 +59,12 @@ export default defineConfig({
     alias: {
       digitaljs: resolveModuleEntry('digitaljs', 'src/circuit.mjs'),
       '@joint/core': resolveModuleEntry('@joint/core', 'joint.mjs'),
+    },
+  },
+  server: {
+    fs: {
+      // Inside .worktrees/<name>/ packages (e.g. fonts) resolve from the parent checkout's node_modules.
+      allow: [searchForWorkspaceRoot(process.cwd()), ...ancestorNodeModules()],
     },
   },
   build: {

@@ -40,7 +40,7 @@
   - `npx tsc --noEmit -p tsconfig.json`
   - `npx vitest run`
   - `node scripts/repo-hygiene.mjs`
-- 视觉自检：用分配给你的端口起 dev server（需要关闭沙盒运行），例如 `npx vite --host 127.0.0.1 --port <PORT> --strictPort`（后台运行），再用 `W=1440 H=900 WAIT=4000 node scripts/visual-shots.mjs http://127.0.0.1:<PORT>/ "$TMPDIR/<id>-shots" "L01=#/w/<world>/<ID>?quality=low|<可选 JS>" ...`（同样关闭沙盒运行）。逐张看截图，确认零 console error、构图正确、文字不溢出。演示前可在 JS 里点 `[data-testid=skip-intro-btn]`；“全部解锁”在顶栏。结束时停掉你的 dev server。
+- 视觉自检：用分配给你的端口起 dev server（需要关闭沙盒运行），例如 `npx vite --host 127.0.0.1 --port <PORT> --strictPort --force`（后台运行），再用 `W=1440 H=900 WAIT=4000 node scripts/visual-shots.mjs http://127.0.0.1:<PORT>/ "$TMPDIR/<id>-shots" "L01=?quality=low#/w/<world>/<ID>|<可选 JS>"`（同样关闭沙盒运行；`quality` 读的是查询串，必须写在 `#` 之前）。逐张看截图，确认零 console error、构图正确、文字不溢出。演示前可在 JS 里点 `[data-testid=skip-intro-btn]`；“全部解锁”在顶栏。结束时停掉你的 dev server。工作树里 Vite 偶尔不刷新改动，截图前用 `--force` 重启；工作树里的 git 写操作需要关闭沙盒。
 
 ## 5. Git 纪律
 

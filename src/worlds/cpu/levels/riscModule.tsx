@@ -5,7 +5,7 @@ import { DatapathScene, type DatapathOptions } from '../scenes/DatapathScene.tsx
 import { AsmWorkbench } from '../ui/AsmWorkbench.tsx';
 import { createRiscState, gradeRisc, reduceRisc, serializeRiscDraft, type RiscAction, type RiscState } from './riscRuntime.ts';
 
-export const DATAPATH_CAMERA = { position: [0.2, 17, 13], target: [0, 0, -4.6] } as const;
+export const DATAPATH_CAMERA = { position: [-0.5, 18, 14], target: [-0.6, 0, -4.4] } as const;
 
 export const DATAPATH_INTRO: readonly IntroShot[] = [
   { position: [0, 3.6, -1.2], target: [0, 1, -9], durationMs: 2600, caption: '这是一整块内存：4096 个字，代码、数据、栈和显存都住在这里。' },

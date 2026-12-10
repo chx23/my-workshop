@@ -11,6 +11,8 @@ import { D02_ROUNDS, createD02State, gradeD02, reduceD02 } from '../../src/world
 import D03 from '../../src/worlds/bits/levels/D03.level.tsx';
 import D04 from '../../src/worlds/bits/levels/D04.level.tsx';
 import D05 from '../../src/worlds/bits/levels/D05.level.tsx';
+import D06 from '../../src/worlds/bits/levels/D06.level.tsx';
+import { createD06State, gradeD06, minimalHitRate, reduceD06 } from '../../src/worlds/bits/levels/D06.runtime.ts';
 import { RLE_ROUND, createD05State, gradeD05, reduceD05, replayForest, D05_PUZZLES } from '../../src/worlds/bits/levels/D05.runtime.ts';
 import { createD04State, gradeD04, parseSize, reduceD04 } from '../../src/worlds/bits/levels/D04.runtime.ts';
 import { createD03State, gradeD03, orderSum, reduceD03 } from '../../src/worlds/bits/levels/D03.runtime.ts';
@@ -22,6 +24,7 @@ const LESSON_MODULES: [string, LevelModule<any, any>][] = [
   ['D03', D03],
   ['D04', D04],
   ['D05', D05],
+  ['D06', D06],
 ];
 
 function fold<S, A>(m: LevelModule<S, A>, s: S, actions: A[]): S {
@@ -246,5 +249,31 @@ describe('D05 Huffman forest', () => {
   it('replayForest rejects histories that reuse a merged root', () => {
     expect(replayForest(D05_PUZZLES[0], [[0, 1], [0, 2]])).toBeNull();
     expect(createD05State({ round: 0, merges: [[[0, 1], [0, 2]], []], rleBits: null }).merges[0]).toEqual([]);
+  });
+});
+
+describe('D06 storage tower', () => {
+  it('swaps neighbours and grades the order with checkTower', () => {
+    let s = createD06State();
+    expect(gradeD06(s).checks[0].passed).toBe(false);
+    expect(reduceD06(s, { type: 'swap', index: 4 })).toBe(s);
+    s = reduceD06(s, { type: 'swap', index: 0 });
+    expect(s.order.slice(0, 2)).toEqual(['register', 'ssd']);
+    for (const i of [2, 1, 3, 2]) s = reduceD06(s, { type: 'swap', index: i });
+    expect(s.order).toEqual(['register', 'cache', 'ram', 'ssd', 'hdd']);
+    expect(gradeD06(s).checks[0].passed).toBe(true);
+  });
+
+  it('the hit rate must meet the budget and be the smallest whole percent that does', () => {
+    expect(minimalHitRate()).toBe(95);
+    let s = reduceD06(createD06State(), { type: 'setHitRate', value: 94 });
+    expect(gradeD06(s).checks[1].passed).toBe(false);
+    s = reduceD06(s, { type: 'setHitRate', value: 99 });
+    expect(gradeD06(s).checks[1].detail).toContain('再往下找');
+    s = reduceD06(s, { type: 'setHitRate', value: 95 });
+    expect(gradeD06(s).checks[1].passed).toBe(true);
+    expect(reduceD06(s, { type: 'setHitRate', value: 101 })).toBe(s);
+    expect(reduceD06(s, { type: 'send' }).sent).toBe(s.sent + 1);
+    expect(createD06State({ round: 1, order: ['ram', 'ram', 'ram', 'ram', 'ram'], hitRate: 3 }).hitRate).toBe(50);
   });
 });

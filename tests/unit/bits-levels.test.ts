@@ -12,6 +12,8 @@ import D03 from '../../src/worlds/bits/levels/D03.level.tsx';
 import D04 from '../../src/worlds/bits/levels/D04.level.tsx';
 import D05 from '../../src/worlds/bits/levels/D05.level.tsx';
 import D06 from '../../src/worlds/bits/levels/D06.level.tsx';
+import SBITS from '../../src/worlds/bits/levels/S-BITS.level.tsx';
+import { createSBitsState, parseNumber, reduceSBits } from '../../src/worlds/bits/levels/SBITS.runtime.ts';
 import { createD06State, gradeD06, minimalHitRate, reduceD06 } from '../../src/worlds/bits/levels/D06.runtime.ts';
 import { RLE_ROUND, createD05State, gradeD05, reduceD05, replayForest, D05_PUZZLES } from '../../src/worlds/bits/levels/D05.runtime.ts';
 import { createD04State, gradeD04, parseSize, reduceD04 } from '../../src/worlds/bits/levels/D04.runtime.ts';
@@ -35,7 +37,8 @@ describe('bits world level contract', () => {
   it('every lesson in meta has a registered loader that resolves to a module with the same id', async () => {
     for (const lesson of BITS_LESSONS) {
       const loader = levels[lesson.id];
-      if (!loader) continue; // sandbox is checked separately once it lands
+      expect(loader, lesson.id).toBeTypeOf('function');
+      if (!loader) continue;
       const mod = await loader();
       expect(mod.id).toBe(lesson.id);
     }
@@ -275,5 +278,40 @@ describe('D06 storage tower', () => {
     expect(reduceD06(s, { type: 'setHitRate', value: 101 })).toBe(s);
     expect(reduceD06(s, { type: 'send' }).sent).toBe(s.sent + 1);
     expect(createD06State({ round: 1, order: ['ram', 'ram', 'ram', 'ram', 'ram'], hitRate: 3 }).hitRate).toBe(50);
+  });
+});
+
+describe('S-BITS sandbox', () => {
+  it('has no demo and grades anything as fine', async () => {
+    expect(SBITS.autoSolve(SBITS.createInitialState())).toEqual([]);
+    expect((await SBITS.grade(SBITS.createInitialState())).passed).toBe(true);
+  });
+
+  it('integer, float and text tools update through the reducer', () => {
+    let s = createSBitsState();
+    s = reduceSBits(s, { type: 'setIntBits', bits: 8 });
+    expect(s.intBits).toBe(8);
+    s = reduceSBits(s, { type: 'toggleInt', bit: 7 });
+    expect(s.intPattern).toBe(0b10001011);
+    expect(reduceSBits(s, { type: 'toggleInt', bit: 8 })).toBe(s);
+    s = reduceSBits(s, { type: 'setIntBits', bits: 4 });
+    expect(s.intPattern).toBe(0b1011);
+    expect(reduceSBits(s, { type: 'setIntPattern', pattern: 16 })).toBe(s);
+    s = reduceSBits(s, { type: 'setFloatInput', text: '2 5/8' });
+    expect(s.floatPattern).toBe(0b01101010);
+    s = reduceSBits(s, { type: 'setFloatInput', text: 'abc' });
+    expect(s.floatInput).toBe('abc');
+    expect(s.floatPattern).toBe(0b01101010);
+    s = reduceSBits(s, { type: 'setText', text: '一二三四五六七八九十甲乙丙丁' });
+    expect([...s.text]).toHaveLength(12);
+    expect(parseNumber('−3/8')).toBe(-0.375);
+    expect(parseNumber('.5')).toBe(0.5);
+    expect(parseNumber('1/0')).toBeNull();
+  });
+
+  it('drafts round-trip and junk falls back', () => {
+    const s = reduceSBits(reduceSBits(createSBitsState(), { type: 'setTab', tab: 'text' }), { type: 'setText', text: 'é' });
+    expect(createSBitsState(JSON.parse(JSON.stringify(SBITS.serializeDraft!(s))))).toEqual({ ...s, tick: 0 });
+    expect(createSBitsState({ tab: 'int', intBits: 4, intPattern: 99 })).toEqual(createSBitsState());
   });
 });

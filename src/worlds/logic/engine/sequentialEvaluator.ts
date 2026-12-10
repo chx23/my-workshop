@@ -12,6 +12,8 @@ export interface SequentialEvaluator {
   step(inputs: Inputs, tick: boolean): Record<string, Signal>;
   state(): RuntimeState;
   reset(state?: RuntimeState): void;
+  /** Value on an output port of a top-level node after the last `step`. */
+  readPort(nodeId: string, handle: string, bits: number): Signal;
 }
 
 /** Synchronous gate-level evaluator. Zero ISA semantics live here. */
@@ -56,6 +58,7 @@ export function compileSequential(
       return cycle;
     },
     reset,
+    readPort: (nodeId, handle, bits) => kernel.readPort(nodeId, handle, bits),
     state: () => ({
       cycle,
       registers: Object.fromEntries(

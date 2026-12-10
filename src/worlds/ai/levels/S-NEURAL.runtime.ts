@@ -132,7 +132,7 @@ export function serializeSandbox(s: SandboxState): unknown {
 }
 
 export function generatedCount(s: SandboxState): number {
-  return s.gen.steps.length;
+  return s.gen.log.filter((x) => x !== null).length;
 }
 
 export function gradeSandbox(s: SandboxState): GradeResult {

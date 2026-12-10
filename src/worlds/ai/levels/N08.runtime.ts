@@ -28,7 +28,11 @@ export interface N08LevelState extends N08State {
   readonly promptId: string;
   /** Settings used for each generated token, in order (kept so drafts can replay generation). */
   readonly steps: readonly GenStep[];
+  /** Every generate (its settings) and clear (null) since the prompt was chosen; drafts replay it. */
+  readonly log: readonly (GenStep | null)[];
 }
+
+const MAX_LOG = 64;
 
 export type N08Action =
   | { readonly type: 'selectRound'; readonly index: number }
@@ -52,7 +56,7 @@ export function promptIds(s: N08State): number[] {
 function fresh(promptId: string): N08LevelState {
   const base = createN08InitialState();
   const text = promptText(promptId);
-  return { ...base, promptText: text, generatedIds: tokenize(text).tokenIds, round: 0, promptId, steps: [] };
+  return { ...base, promptText: text, generatedIds: tokenize(text).tokenIds, round: 0, promptId, steps: [], log: [] };
 }
 
 const isBit = (v: unknown): v is 0 | 1 => v === 0 || v === 1;
@@ -78,15 +82,22 @@ export function createN08State(draft?: unknown): N08LevelState {
   ) {
     return base;
   }
-  // Experiment records are rebuilt by replaying generation, never trusted from the draft.
-  let s: N08LevelState = { ...start, round: draft.round, temperature: draft.temperature, topK: draft.topK, topP: draft.topP };
-  const recs = Array.isArray(draft.steps) ? draft.steps : [];
-  for (const r of recs.slice(0, MINI_GPT_CONFIG.maxSeqLen)) {
+  // Experiment records are rebuilt by replaying every generate and clear, never trusted from the draft.
+  let s: N08LevelState = { ...start, round: draft.round };
+  const log = Array.isArray(draft.log) ? draft.log : [];
+  if (log.length > MAX_LOG) return base;
+  for (const r of log) {
+    if (r === null) {
+      s = reduceN08(s, { type: 'resetGeneration' });
+      continue;
+    }
     if (!isRecord(r) || !isNumIn(r.t, TEMP_RANGE[0], TEMP_RANGE[1]) || !oneOf(r.k, TOPK_OPTIONS) || !oneOf(r.p, TOPP_OPTIONS)) return base;
+    const before = s.generatedIds.length;
     s = generate({ ...s, temperature: r.t, topK: r.k, topP: r.p });
+    if (s.generatedIds.length === before) return base;
   }
-  if (s.generatedIds.join(',') !== gen.join(',') || recs.length !== gen.length - prompt.length) return base;
-  return { ...s, temperature: draft.temperature, topK: draft.topK, topP: draft.topP, inspectLayer: draft.inspectLayer, inspectHead: draft.inspectHead, attributionChoice: draft.attributionChoice, steps: s.steps };
+  if (s.generatedIds.join(',') !== gen.join(',')) return base;
+  return { ...s, temperature: draft.temperature, topK: draft.topK, topP: draft.topP, inspectLayer: draft.inspectLayer, inspectHead: draft.inspectHead, attributionChoice: draft.attributionChoice };
 }
 
 export function serializeN08(s: N08LevelState): unknown {
@@ -100,7 +111,7 @@ export function serializeN08(s: N08LevelState): unknown {
     inspectHead: s.inspectHead,
     attributionChoice: s.attributionChoice,
     generatedIds: s.generatedIds,
-    steps: s.steps,
+    log: s.log,
   };
 }
 
@@ -111,10 +122,10 @@ export function nextForward(s: N08State): MiniGptForwardResult {
 }
 
 function generate(s: N08LevelState): N08LevelState {
-  if (s.generatedIds.length >= MINI_GPT_CONFIG.maxSeqLen) return s;
+  if (s.generatedIds.length >= MINI_GPT_CONFIG.maxSeqLen || s.log.length >= MAX_LOG) return s;
   const res = nextForward(s);
   const ctx = s.generatedIds.slice();
-  const next: N08LevelState = { ...s, generatedIds: [...ctx, res.nextTokenId], steps: [...s.steps, { t: s.temperature, k: s.topK, p: s.topP }] };
+  const next: N08LevelState = { ...s, generatedIds: [...ctx, res.nextTokenId], steps: [...s.steps, { t: s.temperature, k: s.topK, p: s.topP }], log: [...s.log, { t: s.temperature, k: s.topK, p: s.topP }] };
   if (s.temperature <= 0.05) {
     return { ...next, greedyRecord: { temperature: s.temperature, promptIds: ctx, nextToken: res.nextToken, topProb: res.probs[res.nextTokenId], entropy: res.sample.entropy } };
   }
@@ -144,7 +155,7 @@ export function reduceN08(s: N08LevelState, a: N08Action): N08LevelState {
     case 'generate':
       return generate(s);
     case 'resetGeneration':
-      return { ...s, generatedIds: promptIds(s), steps: [] };
+      return s.steps.length === 0 || s.log.length >= MAX_LOG ? s : { ...s, generatedIds: promptIds(s), steps: [], log: [...s.log, null] };
     case 'inspect':
       return isBit(a.layer) && isBit(a.head) ? { ...s, inspectLayer: a.layer, inspectHead: a.head, attributionChoice: '' } : s;
     case 'attribute':

@@ -407,3 +407,53 @@ export function projectEmbeddingsTo2D(
   }
   return points;
 }
+
+export interface EmbeddingPoint3D extends EmbeddingPoint2D {
+  readonly z: number;
+}
+
+/**
+ * Projects the 16-d token embeddings (ids ≥ 3) onto their first three principal components,
+ * found by deterministic power iteration with deflation. Each axis is scaled to unit max |coord|
+ * and its sign fixed so the largest-magnitude coordinate is positive.
+ */
+export function projectEmbeddingsTo3D(weights: MiniGptWeights = MINI_GPT_WEIGHTS): EmbeddingPoint3D[] {
+  const ids: number[] = [];
+  for (let id = 3; id < MINI_GPT_VOCAB.length; id += 1) ids.push(id);
+  const dim = weights.tokenEmbedding[ids[0]].length;
+  const mean = new Array<number>(dim).fill(0);
+  for (const id of ids) weights.tokenEmbedding[id].forEach((v, k) => (mean[k] += v / ids.length));
+  const rows = ids.map((id) => weights.tokenEmbedding[id].map((v, k) => v - mean[k]));
+  // covariance (dim × dim)
+  let cov: number[][] = Array.from({ length: dim }, (_, i) =>
+    Array.from({ length: dim }, (_, j) => rows.reduce((s, r) => s + r[i] * r[j], 0) / rows.length)
+  );
+  const axes: number[][] = [];
+  for (let c = 0; c < 3; c += 1) {
+    let v = Array.from({ length: dim }, (_, k) => 1 + ((k * 7 + c * 3) % 5) * 0.1);
+    let lambda = 0;
+    for (let it = 0; it < 200; it += 1) {
+      const next = cov.map((row) => row.reduce((s, x, k) => s + x * v[k], 0));
+      const norm = Math.sqrt(next.reduce((s, x) => s + x * x, 0)) || 1;
+      lambda = norm;
+      v = next.map((x) => x / norm);
+    }
+    axes.push(v);
+    cov = cov.map((row, i) => row.map((x, j) => x - lambda * v[i] * v[j]));
+  }
+  const coords = rows.map((r) => axes.map((a) => r.reduce((s, x, k) => s + x * a[k], 0)));
+  for (let c = 0; c < 3; c += 1) {
+    let peak = 0;
+    for (const p of coords) if (Math.abs(p[c]) > Math.abs(peak)) peak = p[c];
+    const scale = peak === 0 ? 1 : 1 / peak; // also flips the sign so the peak is +1
+    for (const p of coords) p[c] *= scale;
+  }
+  return ids.map((id, i) => ({
+    tokenId: id,
+    token: MINI_GPT_VOCAB[id],
+    category: TOKEN_CATEGORIES[id],
+    x: coords[i][0],
+    y: coords[i][1],
+    z: coords[i][2],
+  }));
+}

@@ -1,0 +1,88 @@
+import type { GradeResult, TimedAction } from '../../../platform/contracts.ts';
+import { applyActivation, applyActivationDeriv, type ActivationName } from '../engine/tensor.ts';
+import { fmt, gradeFromChecks, isBool, isNumIn, isRecord, neuralChecks, oneOf, scriptBuilder, snap } from './common.ts';
+import { createN02InitialState, gradeN02, type N02State } from './neuralLevels.ts';
+
+/** N02 激活函数: slide a probe along four activation ribbons and their derivatives. */
+
+export const ACTIVATIONS: readonly ActivationName[] = ['step', 'sigmoid', 'tanh', 'relu'];
+export const ACT_ZH: Readonly<Record<ActivationName, string>> = { step: '阶跃', sigmoid: 'Sigmoid', tanh: 'Tanh', relu: 'ReLU' };
+export const PROBE_RANGE = [-6, 6] as const;
+export const SATURATION_X = 4.5;
+
+export type N02Question = 'saturatedFn' | 'zeroGradientFn' | 'nonSaturatingPosFn';
+export const N02_QUESTIONS: readonly { readonly key: N02Question; readonly text: string }[] = [
+  { key: 'saturatedFn', text: '输出夹在 0 和 1 之间、x 一大导数就几乎为 0 的是' },
+  { key: 'zeroGradientFn', text: '除了原点，导数处处是 0、没法用梯度下降训练的是' },
+  { key: 'nonSaturatingPosFn', text: '正半轴导数一直是 1、不会饱和的是' },
+];
+
+export type N02Action =
+  | { readonly type: 'setProbe'; readonly x: number }
+  | { readonly type: 'toggleVisible'; readonly fn: ActivationName }
+  | { readonly type: 'answer'; readonly question: N02Question; readonly fn: ActivationName };
+
+const isAnswer = (v: unknown): v is ActivationName | '' => v === '' || oneOf(v, ACTIVATIONS);
+
+export function createN02State(draft?: unknown): N02State {
+  const base = createN02InitialState();
+  if (!isRecord(draft) || !isRecord(draft.visibleActivations)) return base;
+  const vis = draft.visibleActivations;
+  if (
+    !ACTIVATIONS.every((f) => isBool(vis[f])) ||
+    !isNumIn(draft.probeX, PROBE_RANGE[0], PROBE_RANGE[1]) ||
+    !isBool(draft.probeObservedSaturation) ||
+    !N02_QUESTIONS.every((q) => isAnswer(draft[q.key]))
+  ) {
+    return base;
+  }
+  return {
+    visibleActivations: Object.fromEntries(ACTIVATIONS.map((f) => [f, vis[f] as boolean])) as Record<ActivationName, boolean>,
+    probeX: draft.probeX,
+    probeObservedSaturation: draft.probeObservedSaturation,
+    saturatedFn: draft.saturatedFn as ActivationName | '',
+    zeroGradientFn: draft.zeroGradientFn as ActivationName | '',
+    nonSaturatingPosFn: draft.nonSaturatingPosFn as ActivationName | '',
+  };
+}
+
+export function serializeN02(s: N02State): unknown {
+  return { ...s };
+}
+
+export function reduceN02(s: N02State, a: N02Action): N02State {
+  switch (a.type) {
+    case 'setProbe': {
+      if (!Number.isFinite(a.x)) return s;
+      const x = snap(Math.max(PROBE_RANGE[0], Math.min(PROBE_RANGE[1], a.x)), 0.25);
+      return { ...s, probeX: x, probeObservedSaturation: s.probeObservedSaturation || Math.abs(x) >= SATURATION_X };
+    }
+    case 'toggleVisible':
+      return oneOf(a.fn, ACTIVATIONS) ? { ...s, visibleActivations: { ...s.visibleActivations, [a.fn]: !s.visibleActivations[a.fn] } } : s;
+    case 'answer':
+      return oneOf(a.fn, ACTIVATIONS) && N02_QUESTIONS.some((q) => q.key === a.question) ? { ...s, [a.question]: a.fn } : s;
+    default:
+      return s;
+  }
+}
+
+export function gradeN02Level(s: N02State): GradeResult {
+  return gradeFromChecks(neuralChecks(gradeN02(s)), [0, 1, 1, 1]);
+}
+
+export function probeReadout(fn: ActivationName, x: number): string {
+  return `${ACT_ZH[fn]}(${fmt(x, 1)}) = ${fmt(applyActivation(fn, x), 3)}，导数 ${fmt(applyActivationDeriv(fn, x), 3)}`;
+}
+
+export function autoSolveN02(start: N02State): TimedAction<N02Action>[] {
+  const b = scriptBuilder(start, reduceN02, 1.7);
+  for (const fn of ACTIVATIONS) if (!b.state.visibleActivations[fn]) b.push({ type: 'toggleVisible', fn }, 500, `把 ${ACT_ZH[fn]} 也显示出来。`);
+  b.push({ type: 'setProbe', x: 0 }, 900, `探针放在原点：${probeReadout('sigmoid', 0)}，坡最陡。`);
+  b.push({ type: 'setProbe', x: 2 }, 1500, `往右挪到 2：${probeReadout('sigmoid', 2)}，开始变平。`);
+  b.push({ type: 'setProbe', x: 5 }, 1600, `挪到 5：${probeReadout('sigmoid', 5)}，几乎平了；ReLU 的导数还是 1。`);
+  b.push({ type: 'setProbe', x: -3 }, 1600, `负半轴 −3：${probeReadout('relu', -3)}，ReLU 在这里完全不传梯度。`);
+  b.push({ type: 'answer', question: 'saturatedFn', fn: 'sigmoid' }, 1500, 'Sigmoid 输出在 0 和 1 之间，两端变平：叫饱和。');
+  b.push({ type: 'answer', question: 'zeroGradientFn', fn: 'step' }, 1400, '阶跃函数除了原点全是平台，导数是 0，误差信号传不回去。');
+  b.push({ type: 'answer', question: 'nonSaturatingPosFn', fn: 'relu' }, 1400, 'ReLU 正半轴是一条斜率为 1 的直线，导数一直是 1。');
+  return b.actions;
+}

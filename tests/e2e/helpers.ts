@@ -50,10 +50,10 @@ export async function expectZeroOuterScroll(page: Page): Promise<void> {
 
 /**
  * The 3D stage really drew something: samples the WebGL canvas (preserveDrawingBuffer is on)
- * and requires a meaningful share of pixels to be clearly brighter than the wafer background.
- * Sparse stars alone stay well below the threshold.
+ * and requires a meaningful share of pixels to differ visibly from the wafer background
+ * (#070816). A canvas showing only background and sparse stars stays well below the threshold.
  */
-export async function expectCanvasPainted(page: Page, selector = '[data-testid$="stage"] canvas, .stage canvas', minShare = 0.02): Promise<number> {
+export async function expectCanvasPainted(page: Page, selector = '[data-testid$="stage"] canvas, .stage canvas', minShare = 0.05): Promise<number> {
   const canvas = page.locator(selector).first();
   await expect(canvas).toBeVisible();
   let share = 0;
@@ -69,8 +69,8 @@ export async function expectCanvasPainted(page: Page, selector = '[data-testid$=
       const { data } = ctx.getImageData(0, 0, probe.width, probe.height);
       let lit = 0;
       for (let i = 0; i < data.length; i += 4) {
-        const lum = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
-        if (lum > 34) lit += 1;
+        const diff = Math.max(Math.abs(data[i] - 7), Math.abs(data[i + 1] - 8), Math.abs(data[i + 2] - 22));
+        if (diff > 10) lit += 1;
       }
       return lit / (probe.width * probe.height);
     });

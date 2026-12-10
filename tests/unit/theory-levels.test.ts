@@ -12,6 +12,8 @@ import { createT03State, diagonalFor, gradeT03, reduceT03, type T03Action } from
 import { DECIDERS } from '../../src/worlds/theory/engine/halting.ts';
 import T04 from '../../src/worlds/theory/levels/T04.level.tsx';
 import { Q1_CHOICES, createT04State, gradeT04, reduceT04, timeBucket } from '../../src/worlds/theory/levels/T04.runtime.ts';
+import T05 from '../../src/worlds/theory/levels/T05.level.tsx';
+import { createT05State, gradeT05, reduceT05, replyCipher } from '../../src/worlds/theory/levels/T05.runtime.ts';
 import { checkDesign, createT01State, gradeT01, invertTape, reduceT01, type T01Action, type T01State } from '../../src/worlds/theory/levels/T01.runtime.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -20,6 +22,7 @@ const LESSON_MODULES: [string, LevelModule<any, any>][] = [
   ['T02', T02],
   ['T03', T03],
   ['T04', T04],
+  ['T05', T05],
 ];
 
 function fold<S, A>(m: Pick<LevelModule<S, A>, 'reduce'>, s: S, actions: readonly A[]): S {
@@ -259,5 +262,47 @@ describe('T04 traveling salesman', () => {
     expect(timeBucket(1e12)).toBe(3);
     const wrong = gradeT04(reduceT04(s, { type: 'q1', index: Q1_CHOICES.indexOf(13) }));
     expect(wrong.checks[2].passed).toBe(false);
+  });
+});
+
+describe('T05 RSA', () => {
+  const keyed = (e: number, d: string) =>
+    fold(T05, createT05State(), [
+      { type: 'field', field: 'n', text: '91' },
+      { type: 'field', field: 'phi', text: '72' },
+      { type: 'pickE', e },
+      { type: 'field', field: 'd', text: d },
+    ]);
+
+  it('an e that shares a factor with φ fails and leaves no reply to decrypt', () => {
+    const s = keyed(6, '12');
+    const g = gradeT05(s);
+    expect(g.checks[2].passed).toBe(false);
+    expect(g.checks[2].detail).toContain('gcd(6, 72) = 6');
+    expect(replyCipher(s)).toBeNull();
+  });
+
+  it('the ring computes 72^5 mod 91 with multiply and square steps, as the engine does', () => {
+    let s = reduceT05(keyed(5, '29'), { type: 'tab', tab: 'enc' });
+    for (const a of ['mul', 'square', 'square', 'mul'] as const) s = reduceT05(s, { type: a });
+    expect(s.ring.k).toBe(5);
+    expect(s.ring.value).toBe(Number((72n ** 5n) % 91n));
+    s = reduceT05(s, { type: 'commit' });
+    expect(gradeT05(s).checks[4].passed).toBe(true);
+  });
+
+  it('e = 11 works too: the reply and the required d follow the chosen key', () => {
+    const s = keyed(11, '59');
+    const g = gradeT05(s);
+    expect(g.checks[3].passed, g.checks[3].detail).toBe(true); // 11 × 59 = 649 = 9 × 72 + 1
+    expect(replyCipher(s)).toEqual([79, 75].map((m) => Number(BigInt(m) ** 11n % 91n)));
+    expect(gradeT05(keyed(11, '29')).checks[3].passed).toBe(false);
+  });
+
+  it('decrypting with the wrong exponent is caught', () => {
+    let s = reduceT05(keyed(5, '29'), { type: 'tab', tab: 'dec' });
+    s = reduceT05(s, { type: 'mul' });
+    s = reduceT05(s, { type: 'commit' });
+    expect(gradeT05(s).checks[6].passed).toBe(false);
   });
 });

@@ -479,3 +479,10 @@
 .th-dock .chip__head .tabs {
   padding: 0;
 }
+
+/* ---------- T05 key fields ---------- */
+.th-kv__k {
+  min-width: 112px;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}

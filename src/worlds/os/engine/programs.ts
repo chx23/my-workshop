@@ -146,10 +146,11 @@ export function pcSystem(cfg: PcConfig): System {
 
 /* ---------------- 哲学家就餐 ---------------- */
 
-export type DiningStrategy = 'naive' | 'ordered' | 'waiter';
+export type DiningStrategy = 'naive' | 'rightFirst' | 'ordered' | 'waiter';
 
 export const DINING_STRATEGIES: readonly { readonly id: DiningStrategy; readonly name: string; readonly idea: string }[] = [
   { id: 'naive', name: '各拿左手边', idea: '每人先拿左边的叉子，再拿右边的。' },
+  { id: 'rightFirst', name: '各拿右手边', idea: '每人先拿右边的叉子，再拿左边的。' },
   { id: 'ordered', name: '按编号拿', idea: '每人先拿两把叉子里编号小的那把，再拿编号大的。' },
   { id: 'waiter', name: '服务员限座', idea: '服务员最多让 N − 1 个人同时坐下拿叉子。' },
 ];
@@ -165,7 +166,7 @@ export function forksOf(i: number, n: number): [number, number] {
 
 export function philosopherProgram(i: number, n: number, strategy: DiningStrategy): Program {
   const [left, right] = forksOf(i, n);
-  const [first, second] = strategy === 'ordered' ? [Math.min(left, right), Math.max(left, right)] : [left, right];
+  const [first, second] = strategy === 'ordered' ? [Math.min(left, right), Math.max(left, right)] : strategy === 'rightFirst' ? [right, left] : [left, right];
   const take = (k: number): Instr => ({ op: 'acquire', v: forkVar(k), text: `拿起叉子 ${k}` });
   const put = (k: number): Instr => ({ op: 'release', v: forkVar(k), text: `放下叉子 ${k}` });
   const meal: Instr[] = [take(first), take(second), { op: 'noop', text: '吃饭' }, put(second), put(first)];

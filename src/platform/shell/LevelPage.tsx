@@ -83,6 +83,11 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   const [payoff, setPayoff] = useState(false);
   const autoOrigin = useRef(false);
   const auto = useAutoSolveRunner([lesson.id]);
+  /* every lesson has a demo; a sandbox shows the button only if its module scripts one */
+  const hasDemo = useMemo(
+    () => lesson.kind === 'lesson' || module.autoSolve(module.createInitialState()).length > 0,
+    [lesson.kind, module]
+  );
   const autoPlaying = auto.status === 'running';
 
   /* dispatch: player actions mark the attempt as their own */
@@ -172,7 +177,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
 
   const actions = (
     <div className="level-actions" data-testid="lesson-action-header">
-      {lesson.kind === 'lesson' ? (
+      {hasDemo ? (
         <Button variant="auto" size="sm" data-testid="auto-solve-btn" disabled={autoPlaying || phase === 'intro'} onClick={startAuto}>
           看演示
         </Button>
@@ -246,6 +251,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
         {actions}
         {auto.status !== 'idle' && auto.status !== 'cancelled' ? (
           <AutoBar
+            sandbox={lesson.kind === 'sandbox'}
             status={auto.status}
             label={auto.stepLabel}
             percent={auto.progressPercent}
@@ -352,6 +358,7 @@ function useIntroCaption(shots: LevelModule['intro']): string | null {
 
 function AutoBar({
   status,
+  sandbox,
   label,
   percent,
   speed,
@@ -360,6 +367,7 @@ function AutoBar({
   onPause,
   onStop,
 }: {
+  sandbox: boolean;
   status: string;
   label: string;
   percent: number;
@@ -373,7 +381,7 @@ function AutoBar({
   return (
     <div className="autobar" data-testid="auto-solve-bar" data-status={status}>
       <div className="autobar__row">
-        <span className="autobar__label">{ready ? '演示完成，点「提交判题」让引擎验证' : paused ? `已暂停：${label}` : label}</span>
+        <span className="autobar__label">{ready ? (sandbox ? '演示完成，接着自己改改看' : '演示完成，点「提交判题」让引擎验证') : paused ? `已暂停：${label}` : label}</span>
       </div>
       <div className="autobar__track" aria-hidden>
         <span style={{ width: `${ready ? 100 : percent}%` }} />

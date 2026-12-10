@@ -768,3 +768,40 @@ describe('generic cancellable Auto-Solve core', () => {
     }
   });
 });
+
+describe('timed-action captions follow their actions', () => {
+  it('shows each caption only after its action has been dispatched, and keeps total timing', async () => {
+    const { toAutoSolveSteps, AUTO_SOLVE_TAIL_MS } = await import('../../src/platform/level/runLevel.ts');
+    const dispatched: string[] = [];
+    const seenAtCaption: Array<{ label: string; dispatched: string[] }> = [];
+    const actions = [
+      { action: 'push-4', delayMs: 30, caption: '压入第 4 层' },
+      { action: 'type-a', delayMs: 20 },
+      { action: 'pop', delayMs: 20, caption: '弹出一层' },
+    ];
+    const steps = toAutoSolveSteps(actions, (a: string) => dispatched.push(a));
+
+    // lead-in, then one step per action; captions carry forward; holds are the next delays.
+    expect(steps.map((s) => s.label)).toEqual(['演示开始', '压入第 4 层', '压入第 4 层', '弹出一层']);
+    expect(steps.map((s) => s.durationMs)).toEqual([30, 20, 20, AUTO_SOLVE_TAIL_MS]);
+
+    const ok = await runAutoSolveSequence(
+      steps,
+      {
+        onStepStart: (_i, step) => {
+          // the runner publishes the label at step start; record what is on screen a tick later
+          queueMicrotask(() => seenAtCaption.push({ label: step.label, dispatched: [...dispatched] }));
+        },
+      },
+      new AbortController().signal,
+      { getSpeed: () => 4 }
+    );
+    expect(ok).toBe(true);
+    expect(dispatched).toEqual(['push-4', 'type-a', 'pop']);
+    const firstPush = seenAtCaption.find((s) => s.label === '压入第 4 层');
+    const firstPop = seenAtCaption.find((s) => s.label === '弹出一层');
+    expect(firstPush?.dispatched).toContain('push-4');
+    expect(firstPop?.dispatched).toContain('pop');
+    expect(seenAtCaption[0]).toEqual({ label: '演示开始', dispatched: [] });
+  });
+});

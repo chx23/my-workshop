@@ -16,14 +16,42 @@ export async function gradeAutoSolve<S, A>(module: LevelModule<S, A>, draft?: un
   return module.grade(final);
 }
 
-/** Converts timed actions into steps for the shared pause/speed-aware auto-solve runner. */
+/** How long the last caption stays on screen after the final action lands (1x). */
+export const AUTO_SOLVE_TAIL_MS = 700;
+
+/**
+ * Converts timed actions into steps for the shared pause/speed-aware auto-solve runner.
+ *
+ * A caption describes what its action does, so it appears the moment that action lands and
+ * stays up while the runner waits for the next one (the next action's `delayMs`). The first
+ * action's lead-in delay becomes a short "starting" step. Actions without a caption keep the
+ * previous caption on screen.
+ */
 export function toAutoSolveSteps<A>(actions: readonly TimedAction<A>[], dispatch: (action: A) => void): AutoSolveStep[] {
-  return actions.map((step, i) => ({
-    label: step.caption ?? `第 ${i + 1} 步`,
-    durationMs: step.delayMs,
-    run: async (signal, runtime) => {
-      if (runtime) await runtime.sleep(step.delayMs);
-      if (!signal.aborted) dispatch(step.action);
-    },
-  }));
+  const steps: AutoSolveStep[] = [];
+  const leadIn = actions[0]?.delayMs ?? 0;
+  if (leadIn > 0) {
+    steps.push({
+      label: '演示开始',
+      durationMs: leadIn,
+      run: async (_signal, runtime) => {
+        if (runtime) await runtime.sleep(leadIn);
+      },
+    });
+  }
+  let label = '演示开始';
+  actions.forEach((step, i) => {
+    label = step.caption ?? label;
+    const hold = i + 1 < actions.length ? actions[i + 1].delayMs : AUTO_SOLVE_TAIL_MS;
+    steps.push({
+      label,
+      durationMs: hold,
+      run: async (signal, runtime) => {
+        if (signal.aborted) return;
+        dispatch(step.action);
+        if (runtime) await runtime.sleep(hold);
+      },
+    });
+  });
+  return steps;
 }

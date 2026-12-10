@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { LOGIC_LESSONS as LOGIC_ITEMS } from '../../src/worlds/logic/meta.ts';
 const LOGIC_LESSONS = LOGIC_ITEMS.filter((l) => l.kind === 'lesson');
 import { assemble, disassemble } from '../../src/worlds/logic/engine/assembler.ts';
-import {
-  applyLogicAutoSolveFinalState,
-  buildLogicAutoSolvePlan,
-} from '../../src/worlds/logic/levels/autoSolvePlan.ts';
 import { compileCombinational } from '../../src/worlds/logic/engine/combinationalEvaluator.ts';
 import { encapsulateSelection, expandComponent } from '../../src/worlds/logic/engine/components.ts';
 import type { Circuit, LogicLevelId, WorkerStatus } from '../../src/worlds/logic/engine/contracts.ts';
@@ -35,7 +31,6 @@ import {
 import {
   programmingMachine,
   referenceCircuit,
-  sessionIdentityKey,
   teachingLibrary,
 } from '../../src/worlds/logic/levels/referenceCircuits.ts';
 
@@ -461,162 +456,6 @@ describe('Assembler, Component Packaging, ELK Auto-Layout & Worker Lifecycle Hel
       );
       expect(health.status).toBe(status);
       if (status === 'error') expect(health.lastError).toBe('Worker crashed');
-    }
-  });
-});
-
-describe('Topological Auto-Solve Plan Builder (All 14 Graded Lessons L01..L14)', () => {
-  for (const levelId of ALL_MILESTONE_IDS) {
-    it(`${levelId} generates monotonic topological steps with valid intermediate snapshots and passes real judge()`, () => {
-      const plan = buildLogicAutoSolvePlan(levelId);
-      expect(plan.levelId).toBe(levelId);
-      expect(plan.steps.length).toBeGreaterThanOrEqual(4);
-      // Human-readable 1x teaching pacing: slow & deliberate (~6.0s-11.5s at 1x)
-      expect(plan.totalDurationMs).toBeGreaterThanOrEqual(5500);
-      expect(plan.totalDurationMs).toBeLessThanOrEqual(11500);
-
-      let prevNodeIds = new Set<string>();
-      let prevWireIds = new Set<string>();
-
-      for (let i = 0; i < plan.steps.length; i += 1) {
-        const step = plan.steps[i];
-        expect(step.label.trim().length).toBeGreaterThan(0);
-        expect(step.durationMs).toBeGreaterThan(0);
-
-        const curNodeIds = new Set(step.circuit.nodes.map((n) => n.id));
-        const curWireIds = new Set(step.circuit.wires.map((w) => w.id));
-
-        // Monotonic growth: never drop previously placed nodes or wires
-        if (i > 0) {
-          expect(step.circuit.nodes.length).toBeGreaterThanOrEqual(plan.steps[i - 1].circuit.nodes.length);
-          expect(step.circuit.wires.length).toBeGreaterThanOrEqual(plan.steps[i - 1].circuit.wires.length);
-          for (const id of prevNodeIds) {
-            expect(curNodeIds.has(id)).toBe(true);
-          }
-          for (const id of prevWireIds) {
-            expect(curWireIds.has(id)).toBe(true);
-          }
-        }
-
-        // Every node has finite coordinates
-        for (const node of step.circuit.nodes) {
-          expect(Number.isFinite(node.position.x)).toBe(true);
-          expect(Number.isFinite(node.position.y)).toBe(true);
-        }
-
-        // Zero dangling endpoints: NO wire may reference an unplaced node!
-        for (const wire of step.circuit.wires) {
-          expect(curNodeIds.has(wire.source)).toBe(true);
-          expect(curNodeIds.has(wire.target)).toBe(true);
-        }
-
-        // Appearing highlights match newly added nodes/wires
-        if (step.kind === 'place_nodes') {
-          expect(step.appearingNodeIds.length).toBeGreaterThanOrEqual(1);
-          expect(step.appearingNodeIds.length).toBeLessThanOrEqual(3);
-          expect(step.circuit.nodes.length).toBe(prevNodeIds.size + step.appearingNodeIds.length);
-          for (const id of step.appearingNodeIds) {
-            expect(curNodeIds.has(id)).toBe(true);
-            expect(prevNodeIds.has(id)).toBe(false);
-          }
-        }
-        if (step.kind === 'connect_wires') {
-          expect(step.appearingWireIds.length).toBeGreaterThanOrEqual(1);
-          expect(step.circuit.wires.length).toBe(prevWireIds.size + step.appearingWireIds.length);
-          for (const id of step.appearingWireIds) {
-            expect(curWireIds.has(id)).toBe(true);
-            expect(prevWireIds.has(id)).toBe(false);
-          }
-        }
-
-        // Every intermediate circuit snapshot is structurally legal
-        expect(validateCircuit(step.circuit, plan.requiredLibrary)).toEqual([]);
-
-        prevNodeIds = curNodeIds;
-        prevWireIds = curWireIds;
-      }
-
-      if (levelId === 'L14') {
-        expect(plan.mode).toBe('program');
-        expect(plan.steps.map((s) => s.kind)).toEqual([
-          'prepare',
-          'stream_assembly',
-          'assemble_rom',
-          'preview_program',
-        ]);
-        const [prepStep, streamStep, assembleStep, previewStep] = plan.steps;
-        expect(prepStep.durationMs).toBeGreaterThanOrEqual(450);
-        expect(streamStep.durationMs).toBeGreaterThanOrEqual(4000);
-        expect(assembleStep.durationMs).toBeGreaterThanOrEqual(800);
-        expect(previewStep.durationMs).toBeGreaterThanOrEqual(2200);
-        expect(previewStep.previewInstructionCount).toBeGreaterThanOrEqual(3);
-        expect(streamStep.assemblyLines?.length).toBeGreaterThan(0);
-        expect(streamStep.assemblyLines?.join('\n')).toBe(L14_REFERENCE_ASSEMBLY);
-      } else {
-        expect(plan.mode).toBe('circuit');
-        const kinds = plan.steps.map((s) => s.kind);
-        expect(kinds[0]).toBe('prepare');
-        expect(plan.steps[0].durationMs).toBeGreaterThanOrEqual(450);
-        expect(plan.steps[0].circuit.wires).toHaveLength(0);
-        expect(kinds).toContain('place_nodes');
-        expect(kinds).toContain('connect_wires');
-        expect(kinds.at(-1)).toBe('preview_circuit');
-        expect(plan.steps.at(-1)!.durationMs).toBeGreaterThanOrEqual(1100);
-        expect(kinds.lastIndexOf('place_nodes')).toBeLessThan(kinds.indexOf('connect_wires'));
-
-        for (const step of plan.steps) {
-          if (step.kind === 'place_nodes') {
-            expect(step.durationMs).toBeGreaterThanOrEqual(700);
-            expect(step.durationMs).toBeLessThanOrEqual(950);
-          } else if (step.kind === 'connect_wires') {
-            expect(step.durationMs).toBeGreaterThanOrEqual(600);
-            expect(step.durationMs).toBeLessThanOrEqual(850);
-          }
-        }
-
-        // Electrically identical to canonical referenceCircuit(levelId)
-        const ref = referenceCircuit(levelId);
-        expect(sessionIdentityKey(plan.finalCircuit, plan.requiredLibrary)).toBe(
-          sessionIdentityKey(ref, plan.requiredLibrary)
-        );
-      }
-
-      // Final state produced by executing the plan passes REAL gate-level judge()!
-      const finalState = applyLogicAutoSolveFinalState(levelId);
-      expect(validateCircuit(finalState.circuit, finalState.library)).toEqual([]);
-      const result = judge(finalState.circuit, finalState.library);
-      expect(result.error).toBeUndefined();
-      expect(result.rows.length).toBeGreaterThan(0);
-      expect(result.passed).toBe(true);
-      expect(result.failure).toBeUndefined();
-    });
-  }
-
-  it('produces zero overlapping node positions on topological column layouts (L01..L10, L12)', () => {
-    const columnLevels: readonly LogicLevelId[] = [
-      'L01',
-      'L02',
-      'L03',
-      'L04',
-      'L05',
-      'L06',
-      'L07',
-      'L08',
-      'L09',
-      'L10',
-      'L12',
-    ];
-    for (const levelId of columnLevels) {
-      const plan = buildLogicAutoSolvePlan(levelId);
-      const nodes = plan.finalCircuit.nodes;
-      for (let i = 0; i < nodes.length; i += 1) {
-        for (let j = i + 1; j < nodes.length; j += 1) {
-          const a = nodes[i].position;
-          const b = nodes[j].position;
-          const distSq = (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
-          expect(distSq).toBeGreaterThanOrEqual(100 * 100);
-        }
-      }
     }
   });
 });

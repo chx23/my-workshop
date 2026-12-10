@@ -6,7 +6,7 @@
 
 - **仓库**：`/Users/chenhongxuan/Downloads/计算机科学基础/my-workshop`
 - **集成分支**：`overhaul/v3`（自 `main@e106b69` 分出；`main` 保留 v2 发布版）
-- **当前阶段**：P2 世界轨进行中：compiler、bits、logic 已合入（302 单测）；cpu、algo、ai、theory 进行中；os 待 cpu 合入后开
+- **当前阶段**：P2 第二波进行中：bits、logic、cpu、compiler 已合入（340 单测、54 e2e 全绿）；algo、ai、theory、os 进行中
 - **集成基线 SHA**：`4b2e396`（P1 收口：平台壳层 `38c3cbf`、规范与边界 `7f8465a`、R04 样板关 `911d70f`、世界作者简报 `4b2e396`）
 - **世界作者契约**：[v3/world-agent-brief.md](./v3/world-agent-brief.md)
 - **只读参考边界**：`../logic-workshop` 零修改
@@ -27,13 +27,13 @@
 | 轨 | 工作树 / 分支 | 独占范围 | dev 端口 | 状态 |
 |---|---|---|---|---|
 | logic | `.worktrees/w-logic`（已移除）/ `v3/logic` | `src/worlds/logic/**`、`tests/unit/logic*.test.ts` | 5191 | ✅ 合入 `85a6fa7`（L01–L14 + 沙盒） |
-| cpu | `.worktrees/w-cpu` / `v3/cpu` | `src/worlds/cpu/**`、`tests/unit/{cpu*,risc}.test.ts`、`docs/specs/v8-machine.md` | 5192 | 进行中 |
+| cpu | `.worktrees/w-cpu`（已移除）/ `v3/cpu` | `src/worlds/cpu/**`、`tests/unit/{cpu*,risc}.test.ts`、`docs/specs/v8-machine.md` | 5192 | ✅ 合入 `568ad74`（V01–V04、R01–R08 + 沙盒；v8/流水线/Cache 引擎） |
 | compiler | `.worktrees/w-compiler`（已移除）/ `v3/compiler` | `src/worlds/compiler/**`、`tests/unit/compiler*.test.ts`、`docs/specs/mini-c-spec.md` | 5193 | ✅ 合入 `b181dca`（C01–C07 + 沙盒，208 单测） |
 | bits | `.worktrees/w-bits`（已移除）/ `v3/bits` | `src/worlds/bits/**`、`tests/unit/bits*.test.ts`、`docs/specs/bits-engine.md` | 5194 | ✅ 合入（D01–D06 + 沙盒） |
 | algo（第二波） | `.worktrees/w-algo` / `v3/algo` | `src/worlds/algo/**`、`tests/unit/algo*.test.ts`、`docs/specs/algo-engine.md` | 5195 | 进行中 |
 | ai（第二波） | `.worktrees/w-ai` / `v3/ai` | `src/worlds/ai/**`、`tests/unit/{ai*,neural}.test.ts`、`docs/specs/{neural-llm-spec,ai-search}.md` | 5196 | 进行中 |
 | theory（第二波） | `.worktrees/w-theory` / `v3/theory` | `src/worlds/theory/**`、`tests/unit/theory*.test.ts`、`docs/specs/theory-engine.md` | 5197 | 进行中 |
-| os（第二波） | 待 cpu 合入后开 | `src/worlds/os/**`、`tests/unit/os*.test.ts`、`docs/specs/os-engine.md` | 5198 | 待开始 |
+| os（第二波） | `.worktrees/w-os` / `v3/os` | `src/worlds/os/**`、`tests/unit/os*.test.ts`、`docs/specs/os-engine.md` | 5198 | 进行中 |
 
 所有轨禁改：`src/platform/**`、其他世界、`src/worlds/registry.ts`、`tests/e2e/**`、本看板与 `docs/HANDOFF.md`。平台改动由协调者在合入时统一处理。
 

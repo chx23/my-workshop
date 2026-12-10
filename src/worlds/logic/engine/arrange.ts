@@ -33,20 +33,30 @@ export function layeredLayout(circuit: Circuit, library: ComponentLibrary): Reco
     return t && byId.has(w.source) && !isFeedback(t.type, w.targetHandle);
   });
 
-  // Longest path from sources (graph is acyclic once feedback inputs are ignored).
-  for (let pass = 0; pass < nodes.length + 1; pass += 1) {
-    let changed = false;
-    for (const w of edges) {
-      const s = col.get(w.source)!;
-      const base = s < 0 ? 0 : s;
-      const t = byId.get(w.target)!;
-      if (t.type === 'INPUT') continue;
-      if (col.get(w.target)! < base + 1) {
-        col.set(w.target, base + 1);
-        changed = true;
-      }
+  // Registers hidden inside chips still close loops, so break every cycle at its back edge
+  // (DFS from the inputs, in node order) and take the longest path over what is left.
+  const out = new Map<string, typeof edges>();
+  for (const w of edges) out.set(w.source, [...(out.get(w.source) ?? []), w]);
+  const mark = new Map<string, 1 | 2>();
+  const back = new Set<string>();
+  const finished: string[] = [];
+  const visit = (id: string) => {
+    mark.set(id, 1);
+    for (const w of out.get(id) ?? []) {
+      const m = mark.get(w.target);
+      if (m === 1) back.add(w.id);
+      else if (!m) visit(w.target);
     }
-    if (!changed) break;
+    mark.set(id, 2);
+    finished.push(id);
+  };
+  for (const n of [...nodes].sort((a, b) => Number(b.type === 'INPUT') - Number(a.type === 'INPUT'))) if (!mark.has(n.id)) visit(n.id);
+  for (const id of finished.reverse()) {
+    const base = Math.max(0, col.get(id)!);
+    for (const w of out.get(id) ?? []) {
+      if (back.has(w.id) || byId.get(w.target)!.type === 'INPUT') continue;
+      if (col.get(w.target)! < base + 1) col.set(w.target, base + 1);
+    }
   }
   // Undriven parts (constants, registers) sit just left of their first consumer.
   for (const n of nodes) {
@@ -67,7 +77,7 @@ export function layeredLayout(circuit: Circuit, library: ComponentLibrary): Reco
     }
   };
 
-  const out: Record<string, Point> = {};
+  const placed: Record<string, Point> = {};
   const centre = new Map<string, number>();
   const columns = new Map<number, string[]>();
   for (const n of nodes) {
@@ -87,10 +97,10 @@ export function layeredLayout(circuit: Circuit, library: ComponentLibrary): Reco
     let y = ORIGIN_Y;
     for (const id of ordered) {
       const h = height(id);
-      out[id] = { x: ORIGIN_X + c * COL_GAP, y };
+      placed[id] = { x: ORIGIN_X + c * COL_GAP, y };
       centre.set(id, y + h / 2);
       y += h + ROW_GAP;
     }
   }
-  return out;
+  return placed;
 }

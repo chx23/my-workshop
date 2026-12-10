@@ -30,6 +30,10 @@ export interface PaletteDrop {
 
 export const DND_MIME = 'application/x-logic-part';
 
+// Stable empties: fresh `{}` / `[]` per render would re-derive nodes and loop through setNodes.
+const NO_PORTS: Readonly<Record<string, Signal>> = {};
+const NO_IDS: readonly string[] = [];
+
 export interface CircuitEditorProps {
   readonly circuit: Circuit;
   readonly library: ComponentLibrary;
@@ -47,7 +51,7 @@ export interface CircuitEditorProps {
 export function CircuitEditor(props: CircuitEditorProps) {
   const { circuit, library, snapshot, selection, readOnly, dispatch, focus, cone } = props;
   const rf = useReactFlow();
-  const ports = snapshot?.ports ?? {};
+  const ports = snapshot?.ports ?? NO_PORTS;
   const dangling = useMemo(() => {
     try {
       return findUnconnectedInputPorts(circuit, library);
@@ -55,7 +59,7 @@ export function CircuitEditor(props: CircuitEditorProps) {
       return [];
     }
   }, [circuit, library]);
-  const wrongOutputs = focus?.kind === 'row' ? focus.mismatches : [];
+  const wrongOutputs = focus?.kind === 'row' ? focus.mismatches : NO_IDS;
 
   const onInput = useCallback((port: string, value: number) => dispatch({ type: 'setInput', port, value }), [dispatch]);
 

@@ -21,7 +21,7 @@ import {
 } from './circuitRuntime.ts';
 import { solutionScript } from './solutions.ts';
 
-export const CHIP_CAMERA = { position: [0, 12.5, 10.5], target: [0, 0, 0.3] } as const;
+export const CHIP_CAMERA = { position: [0, 13.2, 11.2], target: [0, 0, 0.2] } as const;
 
 export const CHIP_INTRO: readonly IntroShot[] = [
   { position: [0, 4.2, -9.5], target: [0, 0, -3], durationMs: 2400, caption: '这是你的电路板的立体样子：输入从远处进来。' },

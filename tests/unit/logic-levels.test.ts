@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LevelModule } from '../../src/platform/contracts.ts';
 import { applyActions, gradeAutoSolve } from '../../src/platform/level/runLevel.ts';
-import { layeredLayout } from '../../src/worlds/logic/engine/arrange.ts';
+import { COL_GAP, layeredLayout } from '../../src/worlds/logic/engine/arrange.ts';
 import type { LogicLevelId } from '../../src/worlds/logic/engine/contracts.ts';
 import { connect, createCircuit, validateCircuit } from '../../src/worlds/logic/engine/model.ts';
 import { packageSelection } from '../../src/worlds/logic/engine/packaging.ts';
@@ -297,6 +297,16 @@ describe('engine additions: probe, packaging, layout', () => {
       const seen = new Set(ref.nodes.map((n) => `${pos[n.id].x},${pos[n.id].y}`));
       expect(seen.size).toBe(ref.nodes.length);
     }
+  });
+
+  it('layered layout breaks loops through registers hidden inside chips', async () => {
+    const mod = (await load('L13')) as LevelModule<CircuitState, CircuitAction>;
+    const built = applyActions(mod, mod.createInitialState(), mod.autoSolve(mod.createInitialState()));
+    const pos = layeredLayout(built.circuit, fullLibrary(built));
+    const columns = new Set(Object.values(pos).map((p) => p.x));
+    // 32 parts: the old relaxation drifted to ~400 columns around the PC / IR / phase rings.
+    expect(columns.size).toBeLessThanOrEqual(built.circuit.nodes.length);
+    expect(Math.max(...Object.values(pos).map((p) => p.x))).toBeLessThan(COL_GAP * 20);
   });
 });
 

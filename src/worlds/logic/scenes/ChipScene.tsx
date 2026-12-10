@@ -15,9 +15,11 @@ import { GATE_LABEL } from '../ui/GateGlyph.tsx';
  */
 
 const LOGIC = COLORS.world.logic;
-const FIT_W = 7.2;
+const FIT_W = 5.8;
 const FIT_D = 11;
 const MAX_SCALE = 0.012;
+/** Width may stretch more than depth: editor columns are wide, rows are short. */
+const MAX_WIDE = 0.015;
 const HEAD = 26;
 const WIRE_Y = 0.05;
 const MAX_LABELS = 38;
@@ -66,15 +68,16 @@ function usePlacement(circuit: Circuit, library: ComponentLibrary) {
       }
       return { n, ports, box: nodeBox(n, ports) };
     });
-    if (boxes.length === 0) return { placed: [] as Placed[], scale: MAX_SCALE };
+    if (boxes.length === 0) return { placed: [] as Placed[] };
     const minX = Math.min(...boxes.map((b) => b.n.position.x));
     const maxX = Math.max(...boxes.map((b) => b.n.position.x + b.box.width));
     const minY = Math.min(...boxes.map((b) => b.n.position.y));
     const maxY = Math.max(...boxes.map((b) => b.n.position.y + b.box.height));
-    const scale = Math.min(MAX_SCALE, FIT_D / Math.max(1, maxX - minX), FIT_W / Math.max(1, maxY - minY));
+    const sd = Math.min(MAX_SCALE, FIT_D / Math.max(1, maxX - minX));
+    const sw = Math.min(MAX_WIDE, FIT_W / Math.max(1, maxY - minY));
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
-    const to3 = (x: number, y: number, h: number): V3 => [(y - cy) * scale, h, (x - cx) * scale];
+    const to3 = (x: number, y: number, h: number): V3 => [(y - cy) * sw, h, (x - cx) * sd];
     const placed: Placed[] = boxes.map(({ n, ports, box }) => {
       const h = chipHeight(n);
       const inAt: Record<string, V3> = {};
@@ -82,11 +85,11 @@ function usePlacement(circuit: Circuit, library: ComponentLibrary) {
       ports.inputs.forEach((p, i) => (inAt[p.id] = to3(n.position.x, n.position.y + HEAD + 10 + i * PORT_GAP, WIRE_Y)));
       ports.outputs.forEach((p, i) => (outAt[p.id] = to3(n.position.x + box.width, n.position.y + HEAD + 10 + i * PORT_GAP, WIRE_Y)));
       const c = to3(n.position.x + box.width / 2, n.position.y + box.height / 2, h / 2);
-      const sx = Math.max(0.22, box.height * scale * 0.92);
-      const sz = Math.max(0.3, box.width * scale * 0.92);
+      const sx = Math.max(0.22, box.height * sw * 0.9);
+      const sz = Math.max(0.3, box.width * sd * 0.92);
       return { node: n, ports, centre: c, size: [sx, h, sz] as V3, inAt, outAt };
     });
-    return { placed, scale };
+    return { placed };
   }, [circuit, library]);
 }
 
@@ -137,7 +140,7 @@ function MemoryGrid({ at, size, words, highlight, colour }: { at: V3; size: V3; 
 
 function ChipStack({ chips }: { chips: ChipSceneProps['chips'] }) {
   if (chips.length === 0) return null;
-  const base: V3 = [-FIT_W / 2 - 1.3, 0, -FIT_D / 2 + 0.6];
+  const base: V3 = [FIT_W / 2 - 0.2, 0, -FIT_D / 2 - 1.3];
   const shown = chips.slice(-7);
   return (
     <group>
@@ -147,7 +150,7 @@ function ChipStack({ chips }: { chips: ChipSceneProps['chips'] }) {
       <Label position={[base[0], 0.35 + shown.length * 0.2, base[2]]} tone="accent" size="sm">
         你的芯片 {chips.length}
       </Label>
-      <Label position={[base[0], 0.08 + (shown.length - 1) * 0.2, base[2] + 0.75]} tone="dim" size="sm">
+      <Label position={[base[0] - 1.6, 0.05, base[2]]} tone="dim" size="sm">
         {shown[shown.length - 1].name}
       </Label>
     </group>
@@ -193,7 +196,7 @@ export function ChipScene(props: ChipSceneProps) {
     <group>
       <DieFloor size={34} color={LOGIC} />
       <ChipBlock position={[0, -0.03, 0]} size={[FIT_W + 1.4, 0.06, FIT_D + 1.4]} color={COLORS.oxide2} opacity={0.9} />
-      <Label position={[0, 0.05, -FIT_D / 2 - 0.9]} tone="dim" size="sm">
+      <Label position={[-1.2, 0.05, -FIT_D / 2 - 0.9]} tone="dim" size="sm">
         输入从这里进
       </Label>
       <Label position={[0, 0.05, FIT_D / 2 + 0.9]} tone="dim" size="sm">
@@ -238,7 +241,8 @@ export function ChipScene(props: ChipSceneProps) {
           : undefined;
         const top: V3 = [p.centre[0], p.size[1] + 0.32, p.centre[2]];
         let text: string | null = null;
-        if (n.type === 'INPUT') text = `${n.id} = ${showValue(v, bits)}`;
+        if (n.type === 'OUTPUT' && !arriving) text = `${n.id} 还没接线`;
+        else if (n.type === 'INPUT') text = `${n.id} = ${showValue(v, bits)}`;
         else if (n.type === 'OUTPUT') text = isWrong && props.expected?.[n.id] !== undefined ? `${n.id} = ${showValue(v, bits)}，应为 ${props.expected[n.id]}` : `${n.id} = ${showValue(v, bits)}`;
         else if (n.type === 'COMPONENT') {
           const g = gateCount(n, library);

@@ -97,9 +97,17 @@ export const TRACE_LIMIT = 24;
 
 /* ---------------- library & probe ---------------- */
 
+const mergedLibraries = new WeakMap<object, { levelId: LogicLevelId; lib: ComponentLibrary }>();
+
+/** Lesson chips plus the player's own; identity-stable per `custom` object so memo/probe caches hold. */
 export function fullLibrary(state: Pick<CircuitState, 'levelId' | 'custom'>): ComponentLibrary {
   const base = levelLibrary(state.levelId);
-  return Object.keys(state.custom).length === 0 ? base : { ...base, ...state.custom };
+  if (Object.keys(state.custom).length === 0) return base;
+  const hit = mergedLibraries.get(state.custom);
+  if (hit && hit.levelId === state.levelId) return hit.lib;
+  const lib = { ...base, ...state.custom };
+  mergedLibraries.set(state.custom, { levelId: state.levelId, lib });
+  return lib;
 }
 
 export function isClocked(levelId: LogicLevelId): boolean {

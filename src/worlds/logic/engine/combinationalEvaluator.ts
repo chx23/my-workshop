@@ -57,6 +57,8 @@ export interface GateKernel {
   ): void;
   read(slot: number, bits: number): BitSignal;
   outputs(): Record<string, Signal>;
+  /** Current value on an output port of a top-level node (after the last `evaluate`). */
+  readPort(nodeId: string, handle: string, bits: number): Signal;
 }
 
 export function signalMask(signal: Signal, bits: number): BitSignal {
@@ -322,6 +324,12 @@ export function compileGateKernel(
       return { known: k, value: values[slot] & k };
     },
     outputs: outputSignals,
+    readPort: (nodeId, handle, bits) => {
+      const ref = flat.references.get(nodeId)?.outputs[handle];
+      const slot = ref ? slots.get(`${ref.id}:${ref.port}`) ?? 0 : 0;
+      const m = 2 ** bits - 1;
+      return maskSignal({ known: known[slot] & m, value: values[slot] & known[slot] & m }, bits);
+    },
   };
 }
 

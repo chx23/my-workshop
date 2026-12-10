@@ -5,8 +5,8 @@
 ## 当前基线（v3「芯片宇宙」重整）
 
 - **仓库**：`/Users/chenhongxuan/Downloads/计算机科学基础/my-workshop`
-- **集成分支**：`overhaul/v3`（自 `main@e106b69` 分出；`main` 保留 v2 发布版）
-- **当前阶段**：P2 八轨全部合入；P3/P4 收口完成（四门禁全绿：652 单测、92 e2e）。待决定是否合入 `main`
+- **集成分支**：`overhaul/v3` 已合入 `main`（`5871aa1`）；收尾分支 `v3/finish`、`v3/logic-bundle` 已合回 `main`
+- **当前阶段**：v3 完成并在 `main` 上（四门禁全绿：652 单测、103 e2e，含 axe 无障碍）
 - **集成基线 SHA**：`4b2e396`（P1 收口：平台壳层 `38c3cbf`、规范与边界 `7f8465a`、R04 样板关 `911d70f`、世界作者简报 `4b2e396`）
 - **世界作者契约**：[v3/world-agent-brief.md](./v3/world-agent-brief.md)
 - **只读参考边界**：`../logic-workshop` 零修改
@@ -19,7 +19,7 @@
 | P1 | 引擎迁入 `src/worlds/<id>/`、契约 v3、存档 v2 迁移、路由、3D 层、UI 套件、地图/世界/关卡页、R04 样板 | ✅ `3be78ec` → `4b2e396` |
 | P2 第一波 | logic / cpu / compiler / bits | ✅ 全部合入 |
 | P2 第二波 | os / algo / ai / theory | ✅ 全部合入 |
-| P3 | 跨世界链接、演示字幕时序、沙盒演示、ELK 移出应用包、README | ✅（真机帧率与无障碍审计未做） |
+| P3 | 跨世界链接、演示字幕时序、沙盒演示、ELK 移出应用包、README；收尾：digitaljs 按需加载、自适应 DPR、axe 全关卡、构图修正 | ✅（帧率只在 M3 Max 实测） |
 | P4 | 逐关 e2e 冒烟、四门禁、`docs/assets/v3/` 截图、交接 | ✅ |
 
 ## P2 世界轨

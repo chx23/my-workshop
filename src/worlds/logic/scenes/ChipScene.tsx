@@ -140,7 +140,7 @@ function MemoryGrid({ at, size, words, highlight, colour }: { at: V3; size: V3; 
 
 function ChipStack({ chips }: { chips: ChipSceneProps['chips'] }) {
   if (chips.length === 0) return null;
-  const base: V3 = [FIT_W / 2 - 0.2, 0, -FIT_D / 2 - 1.3];
+  const base: V3 = [FIT_W / 2 - 0.1, 0, -FIT_D / 2 - 0.7];
   const shown = chips.slice(-7);
   return (
     <group>
@@ -199,8 +199,8 @@ export function ChipScene(props: ChipSceneProps) {
       <Label position={[-1.2, 0.05, -FIT_D / 2 - 0.9]} tone="dim" size="sm">
         输入从这里进
       </Label>
-      <Label position={[0, 0.05, FIT_D / 2 + 0.9]} tone="dim" size="sm">
-        输出朝向你
+      <Label position={[0, 0.05, FIT_D / 2 + 0.9]} tone={props.status ? 'accent' : 'dim'} size="sm">
+        {props.status ?? '输出朝向你'}
       </Label>
 
       {wires.map((w) => {
@@ -264,11 +264,6 @@ export function ChipScene(props: ChipSceneProps) {
       })}
 
       <ChipStack chips={props.chips} />
-      {props.status ? (
-        <Label position={[FIT_W / 2 + 0.6, 0.05, FIT_D / 2 + 0.4]} tone="accent" size="md">
-          {props.status}
-        </Label>
-      ) : null}
     </group>
   );
 }

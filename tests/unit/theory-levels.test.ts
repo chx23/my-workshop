@@ -14,6 +14,9 @@ import T04 from '../../src/worlds/theory/levels/T04.level.tsx';
 import { Q1_CHOICES, createT04State, gradeT04, reduceT04, timeBucket } from '../../src/worlds/theory/levels/T04.runtime.ts';
 import T05 from '../../src/worlds/theory/levels/T05.level.tsx';
 import { createT05State, gradeT05, reduceT05, replyCipher } from '../../src/worlds/theory/levels/T05.runtime.ts';
+import STHEORY from '../../src/worlds/theory/levels/S-THEORY.level.tsx';
+import { cleanTape, createSandboxState, reduceSandbox, sandboxRun } from '../../src/worlds/theory/levels/STHEORY.runtime.ts';
+import { tapeToString } from '../../src/worlds/theory/engine/turing.ts';
 import { checkDesign, createT01State, gradeT01, invertTape, reduceT01, type T01Action, type T01State } from '../../src/worlds/theory/levels/T01.runtime.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -304,5 +307,42 @@ describe('T05 RSA', () => {
     s = reduceT05(s, { type: 'mul' });
     s = reduceT05(s, { type: 'commit' });
     expect(gradeT05(s).checks[6].passed).toBe(false);
+  });
+});
+
+describe('S-THEORY sandbox', () => {
+  it('has no auto-solve and grading always passes', () => {
+    expect(STHEORY.autoSolve(createSandboxState())).toEqual([]);
+    expect(STHEORY.grade(createSandboxState()).passed).toBe(true);
+  });
+
+  it('the add-one preset (wildcard rule spelled out per symbol) adds one, as the engine machine does', () => {
+    const s = reduceSandbox(createSandboxState(), { type: 'preset', preset: 'addOne' });
+    let run = sandboxRun(s);
+    expect(run.stop).toBe('halt');
+    expect(tapeToString(run.final.tape)).toBe('*1100*');
+    const over = reduceSandbox(s, { type: 'tape', text: '*11*' });
+    run = sandboxRun(reduceSandbox(over, { type: 'head', head: 3 }));
+    expect(tapeToString(run.final.tape)).toBe('*100*');
+  });
+
+  it('the empty table gets stuck at once; tape edits are cleaned and rewind the run', () => {
+    let s = reduceSandbox(createSandboxState(), { type: 'preset', preset: 'empty' });
+    expect(sandboxRun(s).stop).toBe('stuck');
+    s = reduceSandbox(reduceSandbox(createSandboxState(), { type: 'toEnd' }), { type: 'tape', text: '*1 x?2*' });
+    expect(s.tape).toBe('*1_X*');
+    expect(s.step).toBe(0);
+    expect(cleanTape('')).toBe('');
+    expect(reduceSandbox(s, { type: 'tape', text: '???' })).toBe(s);
+  });
+
+  it('drafts round-trip and junk drafts fall back to the preset', () => {
+    const s = reduceSandbox(reduceSandbox(createSandboxState(), { type: 'preset', preset: 'invert' }), { type: 'head', head: 2 });
+    const back = createSandboxState(JSON.parse(JSON.stringify(STHEORY.serializeDraft(s))));
+    expect(back.tape).toBe(s.tape);
+    expect(back.head).toBe(2);
+    expect(back.table.rules.length).toBe(s.table.rules.length);
+    expect(createSandboxState({ tape: 42 }).tape).toBe('*1011*');
+    expect(createSandboxState({ tape: '*1*', head: 99 }).head).toBe(2);
   });
 });

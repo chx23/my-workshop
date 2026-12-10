@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAutoSolveRunner, type AutoSolveSpeed } from '../autoSolve.ts';
-import { LESSON_BY_ID, WORLD_BY_ID, getLevelLoader, getNextLesson } from '../catalog.ts';
+import { LESSON_BY_ID, WORLD_BY_ID, getLevelLoader, getMissingPrerequisites, getNextLesson } from '../catalog.ts';
 import type { GradeResult, LessonMeta, LevelModule, LevelPhase, ResolvedQuality } from '../contracts.ts';
 import { toAutoSolveSteps } from '../level/runLevel.ts';
 import { lessonRoute, navigate } from '../router.ts';
@@ -21,6 +21,9 @@ export function LevelPage({ lessonId, quality }: { lessonId: string; quality: Re
   const [error, setError] = useState<string | null>(null);
   const epoch = useWorkspace((s) => s.epoch);
   const setActive = useWorkspace((s) => s.setActive);
+  const unlockMode = useWorkspace((s) => s.ws.unlockMode);
+  const completions = useWorkspace((s) => s.ws.completions);
+  const missing = unlockMode === 'guided' ? getMissingPrerequisites(lesson, completions) : [];
 
   useEffect(() => {
     setActive(lesson.world, lesson.id);
@@ -38,6 +41,7 @@ export function LevelPage({ lessonId, quality }: { lessonId: string; quality: Re
     };
   }, [lessonId, loader]);
 
+  if (missing.length > 0) return <LockedLesson lesson={lesson} quality={quality} missing={missing} />;
   if (!loader) return <UnderConstruction lesson={lesson} quality={quality} />;
   if (error) {
     return (
@@ -481,20 +485,20 @@ function Payoff({
 
 /* ------------------------------------------------------------------ */
 
-function UnderConstruction({ lesson, quality }: { lesson: LessonMeta; quality: ResolvedQuality }) {
+function PlaceholderLevel({ lesson, quality, sign, testId, children }: { lesson: LessonMeta; quality: ResolvedQuality; sign: string; testId: string; children: ReactNode }) {
   const world = WORLD_BY_ID[lesson.world].meta;
   const color = COLORS.world[lesson.world];
   const blocks = useMemo(() => Array.from({ length: 9 }, (_, i) => ({ x: (i % 3) - 1, z: Math.floor(i / 3) - 1, h: 0.3 + ((i * 37) % 7) / 6 })), []);
   return (
-    <main className="page page--level level--stage" data-testid="level-page" data-lesson={lesson.id} style={{ ['--accent' as string]: `var(${world.accentVar})` }}>
+    <main className="page page--level level--stage" data-testid="level-page" data-lesson={lesson.id} data-placeholder={testId} style={{ ['--accent' as string]: `var(${world.accentVar})` }}>
       <div className="level-stage">
-        <Stage quality={quality} camera={DEFAULT_CAMERA} ariaLabel="施工中的关卡" testId="level-stage">
+        <Stage quality={quality} camera={DEFAULT_CAMERA} ariaLabel={`${lesson.title}：${sign}`} testId="level-stage">
           <DieFloor size={30} color={color} />
           {blocks.map((b, i) => (
-            <ChipBlock key={i} position={[b.x * 2.2, b.h / 2, b.z * 2.2]} size={[1.8, b.h, 1.8]} color={color} glow={0.2} />
+            <ChipBlock key={i} position={[b.x * 2.2, b.h / 2, b.z * 2.2]} size={[1.8, b.h, 1.8]} color={color} glow={0.2} opacity={testId === 'level-locked' ? 0.35 : 1} />
           ))}
           <Label position={[0, 2.8, 0]} tone="accent" size="lg">
-            施工中
+            {sign}
           </Label>
         </Stage>
       </div>
@@ -507,16 +511,48 @@ function UnderConstruction({ lesson, quality }: { lesson: LessonMeta; quality: R
           <p className="level-hud__sub">{lesson.subtitle}</p>
         </div>
       </header>
-      <aside className="level-side chip chip--strong">
+      <aside className="level-side chip chip--strong" data-testid={testId}>
         <div className="chip__body">
-        <div className="level-side__body">
-          <p className="level-goal">这一关的三维舞台还在搭建。</p>
-          <p className="muted">内容：{lesson.subtitle}（{lesson.courseRef}）。</p>
-          <Button onClick={() => navigate({ name: 'world', world: lesson.world })}>回到{world.title}</Button>
-        </div>
+          <div className="level-side__body stack">{children}</div>
         </div>
       </aside>
     </main>
+  );
+}
+
+function UnderConstruction({ lesson, quality }: { lesson: LessonMeta; quality: ResolvedQuality }) {
+  const world = WORLD_BY_ID[lesson.world].meta;
+  return (
+    <PlaceholderLevel lesson={lesson} quality={quality} sign="施工中" testId="level-under-construction">
+      <p className="level-goal">这一关的三维舞台还在搭建。</p>
+      <p className="muted">
+        内容：{lesson.subtitle}（{lesson.courseRef}）。
+      </p>
+      <Button onClick={() => navigate({ name: 'world', world: lesson.world })}>回到{world.title}</Button>
+    </PlaceholderLevel>
+  );
+}
+
+function LockedLesson({ lesson, quality, missing }: { lesson: LessonMeta; quality: ResolvedQuality; missing: readonly LessonMeta[] }) {
+  const setUnlockMode = useWorkspace((s) => s.setUnlockMode);
+  const first = missing[0];
+  return (
+    <PlaceholderLevel lesson={lesson} quality={quality} sign="未解锁" testId="level-locked">
+      <p className="level-goal">先完成前面的关卡，这一关才会打开。</p>
+      <ul className="level-steps" data-testid="missing-prerequisites">
+        {missing.map((m) => (
+          <li key={m.id}>
+            <span className="mono">{m.id}</span> {m.title}
+          </li>
+        ))}
+      </ul>
+      <Button variant="primary" data-testid="go-prerequisite-btn" onClick={() => navigate(lessonRoute(first.id))}>
+        先去 {first.id} {first.title}
+      </Button>
+      <Button variant="quiet" data-testid="unlock-all-btn" onClick={() => setUnlockMode('demo')}>
+        全部解锁，直接看这一关
+      </Button>
+    </PlaceholderLevel>
   );
 }
 

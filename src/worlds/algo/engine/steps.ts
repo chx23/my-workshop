@@ -44,7 +44,8 @@ export type StepEvent =
   | (Base & { readonly kind: 'hash'; readonly key: number; readonly bucket: number; readonly collision: boolean; readonly depth: number; readonly collisions: number });
 
 export type StepKind = StepEvent['kind'];
-export type EventOf<K extends StepKind> = Extract<StepEvent, { kind: K }>;
+/** The event shape(s) carrying kind K (members may share one shape across several kinds). */
+export type EventOf<K extends StepKind> = StepEvent extends infer E ? (E extends { readonly kind: infer EK } ? (K extends EK ? E & { readonly kind: K } : never) : never) : never;
 
 export interface Trace<R> {
   readonly events: readonly StepEvent[];

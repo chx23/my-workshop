@@ -258,7 +258,7 @@ export const FACTORIAL: RecursiveProgram = {
 /** Slides Ch4 p.83: f(0) = 0, f(1) = 1, f(n) = f(n−1) + f(n−2). */
 export const FIBONACCI: RecursiveProgram = {
   id: 'fib',
-  title: 'Fibonacci',
+  title: 'Fib',
   entry: 'Fib',
   arg: 4,
   procs: {

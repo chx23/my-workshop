@@ -28,7 +28,7 @@ const N06: LevelModule<N06State, N06Action> = {
   serializeDraft: serializeN06,
   Scene: N06Scene,
   Panel: N06Panel,
-  camera: { position: [-4, 8.5, 16.5], target: [-3.6, 0.9, -1.5] },
+  camera: { position: [-3.2, 8.5, 16.5], target: [-2.8, 0.9, -1.5] },
   intro: [
     { position: [-9, 3, 7], target: [-6, 1.2, 1.5], durationMs: 2200, caption: '一句话的每个词是一颗球。' },
     { position: [-3.5, 6, 12], target: [-3.2, 1.5, -1], durationMs: 2400, caption: '选中的词向每个词射出光束：越粗，说明它越关注那个词。' },

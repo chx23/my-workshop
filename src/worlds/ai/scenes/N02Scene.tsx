@@ -83,7 +83,7 @@ export function N02Scene({ state }: LevelViewProps<N02State, N02Action>) {
           </group>
         );
       })}
-      <Label position={[-2.6, 5.9, 0]} size="lg" tone={sat ? 'coral' : 'accent'}>
+      <Label position={[-2.6, 6.8, 0]} size="lg" tone={sat ? 'coral' : 'accent'}>
         探针 x = {fmt(state.probeX, 2)}
         {sat ? '，在饱和区' : ''}
       </Label>

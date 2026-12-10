@@ -141,3 +141,67 @@ describe('R04 level module', () => {
     expect(gradeRisc(final).passed).toBe(true);
   });
 });
+
+describe('every cpu lesson', () => {
+  const lessonIds = Object.keys(levels);
+
+  it.each(lessonIds)('%s: auto-solve passes the real grader, starter does not, demo pacing is 15–40 s', async (id) => {
+    const mod = await levels[id]();
+    expect(mod.id).toBe(id);
+    expect(mod.brief.hints).toHaveLength(3);
+    const initial = mod.createInitialState();
+    const script = mod.autoSolve(initial);
+    if (id.startsWith('S-')) {
+      expect(script).toHaveLength(0);
+      return;
+    }
+    expect((await mod.grade(initial)).passed).toBe(false);
+    expect((await gradeAutoSolve(mod)).passed).toBe(true);
+    const total = script.reduce((s, a) => s + a.delayMs, 0);
+    expect(total).toBeGreaterThanOrEqual(15000);
+    expect(total).toBeLessThanOrEqual(40000);
+    expect(script.every((a) => (a.caption ?? '').length > 0)).toBe(true);
+    // Drafts round-trip.
+    if (mod.serializeDraft) {
+      const done = applyActions(mod, initial, script);
+      const back = mod.createInitialState(JSON.parse(JSON.stringify(mod.serializeDraft(done))));
+      expect((await mod.grade(back)).passed).toBe(true);
+    }
+  });
+});
+
+describe('CS-RISC-16 demo scripts show the interesting part', () => {
+  const beforeLastRun = async (id: string) => {
+    const mod = await levels[id]();
+    const initial = mod.createInitialState();
+    const script = mod.autoSolve(initial);
+    const frames: ReturnType<typeof mod.createInitialState>[] = [];
+    script.reduce((s, step) => {
+      const next = mod.reduce(s, step.action);
+      frames.push(next);
+      return next;
+    }, initial);
+    return frames;
+  };
+
+  it('R02 single-steps into the CMP that overflows (V = 1, N = 0)', async () => {
+    const frames = await beforeLastRun('R02');
+    expect(frames.some((f) => f.machine?.flags.V && !f.machine.flags.N && f.machine.decodedIr?.mnemonic === 'CMP')).toBe(true);
+  });
+
+  it('R05 stops at the base case with six fact frames on the stack', async () => {
+    const frames = await beforeLastRun('R05');
+    const deepest = Math.max(...frames.map((f) => f.machine?.callStackTrace.length ?? 0));
+    expect(deepest).toBe(6);
+    const paused = frames.find((f) => f.machine?.pausedAtBreakpoint);
+    expect(paused?.machine?.callStackTrace.length).toBe(6);
+  });
+
+  it('R06 draws the X row by row before the final run', async () => {
+    const frames = await beforeLastRun('R06');
+    const lit = frames.map((f) => (f.machine ? Array.from(f.machine.framebuffer).filter((v) => v !== 0).length : 0));
+    expect(lit).toContain(2);
+    expect(lit).toContain(8);
+    expect(lit[lit.length - 1]).toBe(32);
+  });
+});

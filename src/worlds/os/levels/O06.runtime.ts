@@ -189,9 +189,14 @@ export function autoSolveO06(start: O06State): TimedAction<O06Action>[] {
           : '';
     push({ type: 'step', proc: 0 }, caption ? 1100 : 280, caption || `${WHO[0]}：${ins.text}`);
   }
-  push({ type: 'selectRound', index: 1 }, 2200, '现在的配置：生产者先 P(mutex) 再 P(empty)。缓冲区满时它拿着 mutex 等空位，消费者却进不来腾位置：死锁。');
-  push({ type: 'check' }, 2400, '检查一下：引擎找到了这条死锁路径。');
-  push({ type: 'setOrder', order: 'emptyFirst' }, 2200, '先等空位，再进门：被挡住时手里不握 mutex。');
+  const now = verdictOf(s.cfg);
+  if (now.ok) {
+    push({ type: 'selectRound', index: 1 }, 2200, '第二小题：这组初值和次序已经是对的了，再检查一遍。');
+  } else {
+    push({ type: 'selectRound', index: 1 }, 2200, s.cfg.producerOrder === 'mutexFirst' ? '现在生产者先 P(mutex) 再 P(empty)：缓冲区满时它握着 mutex 等空位，消费者进不来腾位置。' : '第二小题：先看看现在这组初值哪里不对。');
+    push({ type: 'check' }, 2400, `检查一下：${now.reason}。`);
+  }
+  if (s.cfg.producerOrder !== 'emptyFirst') push({ type: 'setOrder', order: 'emptyFirst' }, 2200, '先等空位，再进门：被挡住时手里不握 mutex。');
   const target = PC_CORRECT(BUFFER, ITEMS);
   for (const f of SEM_FIELDS) {
     if (s.cfg[f] !== target[f]) push({ type: 'setSem', field: f, value: target[f] }, 1000, `${f} = ${target[f]}`);

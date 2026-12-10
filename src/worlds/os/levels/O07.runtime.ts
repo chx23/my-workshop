@@ -161,6 +161,7 @@ export function autoSolveO07(start: O07State): TimedAction<O07Action>[] {
   );
   push({ type: 'selectRound', index: 1 }, 2600, '资源分配图连成了一个环：循环等待。要打破它，就得让某个人换个拿法。');
   push({ type: 'chooseStrategy', strategy: 'ordered' }, 2400, `${strategyName('ordered')}：${strategyIdea('ordered')}`);
+  push({ type: 'clear' }, 1000, '从头试一遍，看还能不能把他们卡住。');
   const sys = systemOf('ordered');
   for (const p of [0, 1, 2, 3]) {
     const ins = sys.programs[p].code[replay(sys, s.trial).final.pcs[p]];

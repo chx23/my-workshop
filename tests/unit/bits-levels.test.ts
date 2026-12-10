@@ -9,6 +9,8 @@ import { reduceD01, createD01State, gradeD01 } from '../../src/worlds/bits/level
 import D02 from '../../src/worlds/bits/levels/D02.level.tsx';
 import { D02_ROUNDS, createD02State, gradeD02, reduceD02 } from '../../src/worlds/bits/levels/D02.runtime.ts';
 import D03 from '../../src/worlds/bits/levels/D03.level.tsx';
+import D04 from '../../src/worlds/bits/levels/D04.level.tsx';
+import { createD04State, gradeD04, parseSize, reduceD04 } from '../../src/worlds/bits/levels/D04.runtime.ts';
 import { createD03State, gradeD03, orderSum, reduceD03 } from '../../src/worlds/bits/levels/D03.runtime.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -16,6 +18,7 @@ const LESSON_MODULES: [string, LevelModule<any, any>][] = [
   ['D01', D01],
   ['D02', D02],
   ['D03', D03],
+  ['D04', D04],
 ];
 
 function fold<S, A>(m: LevelModule<S, A>, s: S, actions: A[]): S {
@@ -159,5 +162,32 @@ describe('D03 float ruler', () => {
     expect(orderSum(s).stored).toBe(2.75);
     expect(gradeD03(s).checks[4].passed).toBe(true);
     expect(reduceD03(s, { type: 'swapOrder', index: 2 })).toBe(s);
+  });
+});
+
+describe('D04 text and pixels', () => {
+  it('grades ASCII, UTF-8 lengths, the pixel bytes and the bitmap size with the engine', () => {
+    let s = createD04State();
+    for (const bit of [6, 3, 1, 0]) s = reduceD04(s, { type: 'toggle', bit });
+    let g = gradeD04(s);
+    expect(g.checks[0].passed).toBe(true);
+    s = reduceD04(s, { type: 'setUtf8', index: 2, bytes: 2 });
+    g = gradeD04(s);
+    expect(g.checks[3].passed).toBe(false);
+    s = reduceD04(s, { type: 'setUtf8', index: 2, bytes: 3 });
+    expect(gradeD04(s).checks[3].passed).toBe(true);
+    expect(reduceD04(s, { type: 'setUtf8', index: 2, bytes: 5 })).toBe(s);
+    s = reduceD04(s, { type: 'setChannel', channel: 0, value: 255 });
+    s = reduceD04(s, { type: 'setChannel', channel: 1, value: 192 });
+    expect(gradeD04(s).checks[5].passed).toBe(true);
+    s = reduceD04(s, { type: 'setSize', text: '307200' });
+    expect(gradeD04(s).checks[6].detail).toContain('像素个数');
+    s = reduceD04(s, { type: 'setSize', text: '7372800' });
+    expect(gradeD04(s).checks[6].detail).toContain('除以 8');
+    s = reduceD04(s, { type: 'setSize', text: '921,600' });
+    expect(gradeD04(s).checks[6].passed).toBe(true);
+    expect(parseSize('9 2 1 6 0 0')).toBe(921600);
+    expect(parseSize('abc')).toBeNull();
+    expect(parseSize('')).toBeNull();
   });
 });

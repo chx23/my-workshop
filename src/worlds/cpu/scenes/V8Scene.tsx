@@ -205,3 +205,55 @@ export function V8MachineView({ machine: m, tick, quality, codeAddrs, watchMem, 
     </group>
   );
 }
+
+const FIELD_NAMES: Record<string, readonly [string, string, string]> = {
+  LOAD: ['R', 'X', 'Y'],
+  LOADI: ['R', 'X', 'Y'],
+  STORE: ['R', 'X', 'Y'],
+  MOVE: ['0', 'R', 'S'],
+  ADD: ['R', 'S', 'T'],
+  ADDF: ['R', 'S', 'T'],
+  OR: ['R', 'S', 'T'],
+  AND: ['R', 'S', 'T'],
+  XOR: ['R', 'S', 'T'],
+  ROT: ['R', '0', 'X'],
+  JUMP: ['R', 'X', 'Y'],
+  HALT: ['0', '0', '0'],
+  INVALID: ['?', '?', '?'],
+};
+
+/** An upright 16-bit instruction word: four hex digits, each a column of 4 bit cubes, with field names under them. */
+export function InstructionBoard({ word, position, valid }: { word: number | null; position: V3; valid: boolean }) {
+  const w = word ?? 0;
+  const op = word === null ? 'INVALID' : (['INVALID', 'LOAD', 'LOADI', 'STORE', 'MOVE', 'ADD', 'ADDF', 'OR', 'AND', 'XOR', 'ROT', 'JUMP', 'HALT', 'INVALID', 'INVALID', 'INVALID'][(w >> 12) & 0xf] as string);
+  const names = ['操作码', ...FIELD_NAMES[op]];
+  const cells = useMemo<CellSpec[]>(() => {
+    const out: CellSpec[] = [];
+    for (let bit = 15; bit >= 0; bit -= 1) {
+      const nibble = 3 - (bit >> 2);
+      const x = position[0] + (15 - bit) * 0.34 + nibble * 0.3 - 2.9;
+      const on = word !== null && ((w >> bit) & 1) === 1;
+      const tint = nibble === 0 ? CPU : COLORS.cyan;
+      out.push({ position: [x, position[1], position[2]], scale: [1, 1, 0.5], color: word === null ? '#151938' : on ? (valid ? tint : COLORS.coral) : COLORS.bit0 });
+    }
+    return out;
+  }, [w, word, valid, position]);
+  return (
+    <group>
+      <InstancedCells cells={cells} size={0.28} emissive={0.9} />
+      {[0, 1, 2, 3].map((n) => {
+        const x = position[0] + (n * 4 + 1.5) * 0.34 + n * 0.3 - 2.9;
+        return (
+          <group key={n}>
+            <Label position={[x, position[1] + 0.48, position[2]]} tone={n === 0 ? 'accent' : 'cyan'} size="lg">
+              {word === null ? '?' : ((w >> ((3 - n) * 4)) & 0xf).toString(16).toUpperCase()}
+            </Label>
+            <Label position={[x, position[1] - 0.42, position[2]]} tone="dim" size="sm">
+              {names[n]}
+            </Label>
+          </group>
+        );
+      })}
+    </group>
+  );
+}

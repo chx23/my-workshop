@@ -9,4 +9,5 @@ export const levels: Readonly<Record<string, LevelLoader>> = {
   O05: () => import('./levels/O05.level.tsx').then((m) => m.default),
   O06: () => import('./levels/O06.level.tsx').then((m) => m.default),
   O07: () => import('./levels/O07.level.tsx').then((m) => m.default),
+  'S-OS': () => import('./levels/S-OS.level.tsx').then((m) => m.default),
 };

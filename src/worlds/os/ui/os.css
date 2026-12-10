@@ -296,3 +296,8 @@
 .os-gantt__seg[data-kind='idle'] {
   background: var(--bit-0);
 }
+
+.os-input--num {
+  width: 56px;
+  padding: 2px 6px;
+}

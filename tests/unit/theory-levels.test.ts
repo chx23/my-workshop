@@ -7,12 +7,16 @@ import T01 from '../../src/worlds/theory/levels/T01.level.tsx';
 import T02 from '../../src/worlds/theory/levels/T02.level.tsx';
 import { T02_TASKS, checkCase, createT02State, gradeT02, reduceT02 } from '../../src/worlds/theory/levels/T02.runtime.ts';
 import { BB_COPY, BB_MULTIPLY } from '../../src/worlds/theory/engine/barebones.ts';
+import T03 from '../../src/worlds/theory/levels/T03.level.tsx';
+import { createT03State, diagonalFor, gradeT03, reduceT03, type T03Action } from '../../src/worlds/theory/levels/T03.runtime.ts';
+import { DECIDERS } from '../../src/worlds/theory/engine/halting.ts';
 import { checkDesign, createT01State, gradeT01, invertTape, reduceT01, type T01Action, type T01State } from '../../src/worlds/theory/levels/T01.runtime.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const LESSON_MODULES: [string, LevelModule<any, any>][] = [
   ['T01', T01],
   ['T02', T02],
+  ['T03', T03],
 ];
 
 function fold<S, A>(m: Pick<LevelModule<S, A>, 'reduce'>, s: S, actions: readonly A[]): S {
@@ -175,5 +179,49 @@ describe('T02 Bare Bones', () => {
     expect(reduceT02(s, { type: 'step' })).toBe(s);
     s = reduceT02(s, { type: 'edit', task: 0, source: BB_COPY + '\n' });
     expect(s.step).toBe(0);
+  });
+});
+
+describe('T03 halting problem', () => {
+  const round = (id: string, says: 0 | 1, actual: 0 | 1): T03Action[] => [
+    { type: 'pick', index: DECIDERS.findIndex((d) => d.id === id) },
+    { type: 'build' },
+    { type: 'says', value: says },
+    { type: 'actual', value: actual },
+    { type: 'run' },
+  ];
+
+  it('answers are graded against the engine: wrong says/actual fail with the engine reason', () => {
+    const d = diagonalFor(DECIDERS.find((x) => x.id === 'simulate')!);
+    const wrong = (1 - d.says) as 0 | 1;
+    const s = fold(T03, createT03State(), round('simulate', wrong, 1));
+    const g = gradeT03(s);
+    const c = g.checks.find((x) => x.label.includes('试跑派'))!;
+    expect(c.passed).toBe(false);
+    expect(c.detail).toContain('预算');
+  });
+
+  it('cannot answer before building, cannot run before answering, answers lock after running until retry', () => {
+    let s = createT03State();
+    expect(reduceT03(s, { type: 'says', value: 1 })).toBe(s);
+    s = reduceT03(s, { type: 'build' });
+    expect(reduceT03(s, { type: 'run' })).toBe(s);
+    s = fold(T03, s, [{ type: 'says', value: 1 }, { type: 'actual', value: 0 }, { type: 'run' }]);
+    expect(reduceT03(s, { type: 'says', value: 0 })).toBe(s);
+    s = reduceT03(s, { type: 'retry' });
+    expect(s.verdicts.optimist).toEqual({ built: true, says: null, actual: null, ran: false });
+  });
+
+  it('three trivial deciders are not enough: one must be right on all samples', () => {
+    let s = createT03State();
+    for (const id of ['optimist', 'pessimist', 'nowhile']) {
+      const d = diagonalFor(DECIDERS.find((x) => x.id === id)!);
+      s = fold(T03, s, round(id, d.says, d.actual.verdict === 'halts' ? 1 : 0));
+    }
+    s = reduceT03(s, { type: 'conclude', id: 'impossible' });
+    const g = gradeT03(s);
+    expect(g.checks.find((c) => c.label.startsWith('至少'))!.passed).toBe(true);
+    expect(g.checks.find((c) => c.label.includes('样例全对'))!.passed).toBe(false);
+    expect(g.passed).toBe(false);
   });
 });

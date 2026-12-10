@@ -456,3 +456,16 @@
 .th-table-plain tr[data-last='true'] td {
   color: var(--gold);
 }
+
+/* ---------- T03 mirror room dock ---------- */
+.th-t03 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.th-choices--col {
+  flex-direction: column;
+}
+.th-choices--col .th-choice {
+  font-size: var(--t-xs);
+}

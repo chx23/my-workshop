@@ -4,4 +4,5 @@ import type { LevelLoader } from '../../platform/contracts.ts';
 export const levels: Readonly<Record<string, LevelLoader>> = {
   T01: () => import('./levels/T01.level.tsx').then((m) => m.default),
   T02: () => import('./levels/T02.level.tsx').then((m) => m.default),
+  T03: () => import('./levels/T03.level.tsx').then((m) => m.default),
 };

@@ -6,19 +6,19 @@ import type {
   Inputs,
   LogicLevelId,
   Wire,
-} from './contracts.ts';
-import { estimateNodeSize } from './layout.ts';
-import { createCircuit, getPorts } from './model.ts';
+} from '../engine/contracts.ts';
+import { estimateNodeSize } from '../engine/layout.ts';
+import { createCircuit, getPorts } from '../engine/model.ts';
 import {
   getLogicLevel,
   isProgrammingLevel,
   L14_REFERENCE_ASSEMBLY,
-} from '../levels/catalog.ts';
+} from './catalog.ts';
 import {
   programmingMachine,
   referenceCircuit,
   teachingLibrary,
-} from '../levels/referenceCircuits.ts';
+} from './referenceCircuits.ts';
 
 export type LogicAutoSolveStageKind =
   | 'prepare'

@@ -20,9 +20,9 @@ import {
   streamLines,
   type AutoSolveStep,
   type AutoSolveStepRuntime,
-} from '../../platform/autoSolve.ts';
-import { assemble } from './assembler.ts';
-import { getRiscLevel, type RiscLevelId } from './levels.ts';
+} from '../../../platform/autoSolve.ts';
+import { assemble } from '../engine/assembler.ts';
+import { getRiscLevel, type RiscLevelId } from './riscLevels.ts';
 import {
   cloneMachineState,
   createMachine,
@@ -30,7 +30,7 @@ import {
   stepInstruction,
   stepPhase,
   type MachineState,
-} from './machine.ts';
+} from '../engine/machine.ts';
 
 export type RiscGradedLevelId = Exclude<RiscLevelId, 'S-RISC'>;
 

@@ -6,9 +6,9 @@
  */
 
 import { useId } from 'react';
-import type { MlpDatasetPoint } from '../engine/autograd.ts';
-import type { TokenCandidate } from '../engine/miniTransformer.ts';
-import type { LossHistoryPoint } from '../levels.ts';
+import type { MlpDatasetPoint } from '../../worlds/ai/engine/autograd.ts';
+import type { TokenCandidate } from '../../worlds/ai/engine/miniTransformer.ts';
+import type { LossHistoryPoint } from '../../worlds/ai/levels/neuralLevels.ts';
 
 export interface DecisionBoundarySvgProps {
   readonly points: readonly MlpDatasetPoint[];

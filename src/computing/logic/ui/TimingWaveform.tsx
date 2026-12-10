@@ -1,4 +1,4 @@
-import type { Port, Signal, SimulationFrame } from '../engine/contracts.ts';
+import type { Port, Signal, SimulationFrame } from '../../../worlds/logic/engine/contracts.ts';
 
 export function TimingWaveform({
   frames,

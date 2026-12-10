@@ -1,9 +1,9 @@
 import { ArrowRight, CircleDot, Cpu, Play, Pause, RotateCcw, Sparkles, StepForward, Wrench } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { instructionLabel, instructionSet } from '../engine/architectureSpec.ts';
-import { assemble } from '../engine/assembler.ts';
-import type { Signal, Simulation, TestResult } from '../engine/contracts.ts';
-import { programmingCases } from '../levels/catalog.ts';
+import { instructionLabel, instructionSet } from '../../../worlds/logic/engine/architectureSpec.ts';
+import { assemble } from '../../../worlds/logic/engine/assembler.ts';
+import type { Signal, Simulation, TestResult } from '../../../worlds/logic/engine/contracts.ts';
+import { programmingCases } from '../../../worlds/logic/levels/catalog.ts';
 
 export interface ProgrammingEditorPanelProps {
   readonly source: string;

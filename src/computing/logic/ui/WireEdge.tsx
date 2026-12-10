@@ -1,5 +1,5 @@
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, type Edge, type EdgeProps } from '@xyflow/react';
-import type { Signal } from '../engine/contracts.ts';
+import type { Signal } from '../../../worlds/logic/engine/contracts.ts';
 
 export type FlowEdge = Edge<
   { value: Signal; failed: boolean; bits?: number; appearing?: boolean },

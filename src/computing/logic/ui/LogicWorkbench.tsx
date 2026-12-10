@@ -58,10 +58,10 @@ import type {
   CompletionOrigin,
   TrackWorkbenchProps,
 } from '../../../platform/contracts.ts';
-import { instructionLabel } from '../engine/architectureSpec.ts';
-import { assemble, formatProgramHex, parseProgramHex } from '../engine/assembler.ts';
-import { buildLogicAutoSolvePlan } from '../engine/autoSolvePlan.ts';
-import { encapsulateSelection, expandComponent } from '../engine/components.ts';
+import { instructionLabel } from '../../../worlds/logic/engine/architectureSpec.ts';
+import { assemble, formatProgramHex, parseProgramHex } from '../../../worlds/logic/engine/assembler.ts';
+import { buildLogicAutoSolvePlan } from '../../../worlds/logic/levels/autoSolvePlan.ts';
+import { encapsulateSelection, expandComponent } from '../../../worlds/logic/engine/components.ts';
 import type {
   BitWidthRejection,
   Circuit,
@@ -71,13 +71,13 @@ import type {
   LogicLevelId,
   TestResult,
   WorkerStatus,
-} from '../engine/contracts.ts';
+} from '../../../worlds/logic/engine/contracts.ts';
 import {
   analyzeCircuitDiagnostics,
   attemptConnection,
   recordBitWidthRejection,
-} from '../engine/diagnostics.ts';
-import { autoLayoutCircuit, estimateNodeSize } from '../engine/layout.ts';
+} from '../../../worlds/logic/engine/diagnostics.ts';
+import { autoLayoutCircuit, estimateNodeSize } from '../../../worlds/logic/engine/layout.ts';
 import {
   addComponent,
   addGate,
@@ -88,8 +88,8 @@ import {
   setNodeAlias,
   setNodeConstValue,
   validateCircuit,
-} from '../engine/model.ts';
-import { backgroundJudgeTask, useSimulation } from '../engine/workerClient.ts';
+} from '../../../worlds/logic/engine/model.ts';
+import { backgroundJudgeTask, useSimulation } from '../../../worlds/logic/runtime/workerClient.ts';
 import {
   getLogicLevel,
   isLogicLevelId,
@@ -99,8 +99,8 @@ import {
   LOGIC_LEVEL_SPECS,
   testInputs,
   testSequences,
-} from '../levels/catalog.ts';
-import { referenceCircuit, teachingLibrary } from '../levels/referenceCircuits.ts';
+} from '../../../worlds/logic/levels/catalog.ts';
+import { referenceCircuit, teachingLibrary } from '../../../worlds/logic/levels/referenceCircuits.ts';
 import { CircuitNodeView, type FlowNode } from './CircuitNode.tsx';
 import { DiagnosticsPanel } from './DiagnosticsPanel.tsx';
 import { ProgrammingEditorPanel } from './ProgrammingEditorPanel.tsx';

@@ -4,13 +4,13 @@ import {
   buildNeuralAutoSolveSteps,
   runNeuralAutoSolveHeadless,
   verifyNeuralAutoSolveFinalStates,
-} from '../../src/neural/autoSolvePlan.ts';
+} from '../../src/worlds/ai/levels/neuralAutoSolvePlan.ts';
 import {
   multiHeadSelfAttention,
   preLnTransformerBlock,
   scaledDotProductAttention,
   upperTriangleAttentionSum,
-} from '../../src/neural/engine/attention.ts';
+} from '../../src/worlds/ai/engine/attention.ts';
 import {
   Value,
   evaluateMlp,
@@ -18,13 +18,13 @@ import {
   finiteDiffCheckMlp,
   initMlpParams,
   stepMlpTraining,
-} from '../../src/neural/engine/autograd.ts';
+} from '../../src/worlds/ai/engine/autograd.ts';
 import {
   ATTENTION_SCENARIOS,
   CIRCLE_DATASET,
   LOGIC_GATE_DATASETS,
   MINI_GPT_PROMPTS,
-} from '../../src/neural/engine/datasets.ts';
+} from '../../src/worlds/ai/engine/datasets.ts';
 import {
   MINI_GPT_CONFIG,
   MINI_GPT_VOCAB,
@@ -34,7 +34,7 @@ import {
   generateNextToken,
   generateSequence,
   tokenize,
-} from '../../src/neural/engine/miniTransformer.ts';
+} from '../../src/worlds/ai/engine/miniTransformer.ts';
 import {
   addVec,
   cosineSimilarity,
@@ -55,7 +55,7 @@ import {
   tanh,
   tanhDeriv,
   transpose,
-} from '../../src/neural/engine/tensor.ts';
+} from '../../src/worlds/ai/engine/tensor.ts';
 import {
   GRADED_NEURAL_LEVEL_IDS,
   N07_CANONICAL_EDGES,
@@ -96,7 +96,7 @@ import {
   type N06State,
   type N07State,
   type N08State,
-} from '../../src/neural/levels.ts';
+} from '../../src/worlds/ai/levels/neuralLevels.ts';
 
 describe('neural tensor primitives (tensor.ts)', () => {
   it('provides deterministic Mulberry32 PRNG and exact vector/matrix operations', () => {

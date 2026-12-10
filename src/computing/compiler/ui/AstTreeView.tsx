@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import type { AstNode, ProgramNode } from '../parser.ts';
-import { getAstChildren } from '../pipeline.ts';
+import type { AstNode, ProgramNode } from '../../../worlds/compiler/engine/parser.ts';
+import { getAstChildren } from '../../../worlds/compiler/engine/pipeline.ts';
 
 export interface AstTreeViewProps {
   readonly ast: ProgramNode | null;

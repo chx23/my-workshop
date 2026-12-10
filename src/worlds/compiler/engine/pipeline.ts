@@ -4,7 +4,7 @@
  * Zero direct AST interpreter shortcuts!
  */
 
-import { assemble, type AssembleResult } from '../risc/assembler.ts';
+import { assemble, type AssembleResult } from '../../cpu/engine/assembler.ts';
 import {
   generateRiscAssembly,
   type FunctionFrameLayout,

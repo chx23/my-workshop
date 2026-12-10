@@ -5,10 +5,10 @@
  * ZERO direct AST interpretation or hardcoded pass shortcuts.
  */
 
-import { formatHex12, MEM_MAP, toI16, toU16 } from '../risc/isa.ts';
-import { createMachine, runMachine, type MachineState } from '../risc/machine.ts';
-import type { CompilerDiagnostic } from './lexer.ts';
-import { compileMiniC, walkAst, type CompileResult } from './pipeline.ts';
+import { formatHex12, MEM_MAP, toI16, toU16 } from '../../cpu/engine/isa.ts';
+import { createMachine, runMachine, type MachineState } from '../../cpu/engine/machine.ts';
+import type { CompilerDiagnostic } from '../engine/lexer.ts';
+import { compileMiniC, walkAst, type CompileResult } from '../engine/pipeline.ts';
 
 export type CompilerLevelId = 'C01' | 'C02' | 'C03' | 'C04' | 'C05' | 'C06' | 'S-COMPILER';
 

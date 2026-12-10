@@ -1,42 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import { LOGIC_LESSONS } from '../../src/platform/catalog.ts';
-import { assemble, disassemble } from '../../src/computing/logic/engine/assembler.ts';
+import { assemble, disassemble } from '../../src/worlds/logic/engine/assembler.ts';
 import {
   applyLogicAutoSolveFinalState,
   buildLogicAutoSolvePlan,
-} from '../../src/computing/logic/engine/autoSolvePlan.ts';
-import { compileCombinational } from '../../src/computing/logic/engine/combinationalEvaluator.ts';
-import { encapsulateSelection, expandComponent } from '../../src/computing/logic/engine/components.ts';
-import type { Circuit, LogicLevelId, WorkerStatus } from '../../src/computing/logic/engine/contracts.ts';
+} from '../../src/worlds/logic/levels/autoSolvePlan.ts';
+import { compileCombinational } from '../../src/worlds/logic/engine/combinationalEvaluator.ts';
+import { encapsulateSelection, expandComponent } from '../../src/worlds/logic/engine/components.ts';
+import type { Circuit, LogicLevelId, WorkerStatus } from '../../src/worlds/logic/engine/contracts.ts';
 import {
   analyzeCircuitDiagnostics,
   attemptConnection,
   findUnconnectedInputPorts,
   recordBitWidthRejection,
-} from '../../src/computing/logic/engine/diagnostics.ts';
-import { autoLayoutCircuit } from '../../src/computing/logic/engine/layout.ts';
+} from '../../src/worlds/logic/engine/diagnostics.ts';
+import { autoLayoutCircuit } from '../../src/worlds/logic/engine/layout.ts';
 import {
   addGate,
   connect,
   createCircuit,
   setNodeAlias,
   validateCircuit,
-} from '../../src/computing/logic/engine/model.ts';
-import { compileSequential } from '../../src/computing/logic/engine/sequentialEvaluator.ts';
-import { judge, replaySequence, simulate } from '../../src/computing/logic/engine/simulator.ts';
-import { createWorkerHealth } from '../../src/computing/logic/engine/workerClient.ts';
+} from '../../src/worlds/logic/engine/model.ts';
+import { compileSequential } from '../../src/worlds/logic/engine/sequentialEvaluator.ts';
+import { judge, replaySequence, simulate } from '../../src/worlds/logic/engine/simulator.ts';
+import { createWorkerHealth } from '../../src/worlds/logic/runtime/workerClient.ts';
 import {
   getLogicLevel,
   L14_REFERENCE_ASSEMBLY,
   LOGIC_LEVEL_SPECS,
   testSequences,
-} from '../../src/computing/logic/levels/catalog.ts';
+} from '../../src/worlds/logic/levels/catalog.ts';
 import {
   programmingMachine,
   referenceCircuit,
   sessionIdentityKey,
   teachingLibrary,
-} from '../../src/computing/logic/levels/referenceCircuits.ts';
+} from '../../src/worlds/logic/levels/referenceCircuits.ts';
 
 const ALL_MILESTONE_IDS: readonly LogicLevelId[] = [
   'L01',

@@ -1,5 +1,5 @@
 import { AlertTriangle, Crosshair, Trash2, Unplug } from 'lucide-react';
-import type { CircuitDiagnostics } from '../engine/contracts.ts';
+import type { CircuitDiagnostics } from '../../../worlds/logic/engine/contracts.ts';
 
 export interface DiagnosticsPanelProps {
   readonly diagnostics: CircuitDiagnostics;

@@ -10,7 +10,7 @@ import {
   preLnTransformerBlock,
   upperTriangleAttentionSum,
   type TransformerBlockWeights,
-} from './engine/attention.ts';
+} from '../engine/attention.ts';
 import {
   cloneMlpParams,
   edgeKey,
@@ -21,13 +21,13 @@ import {
   type MlpParams,
   type MlpStepSnapshot,
   type SmoothHiddenActivation,
-} from './engine/autograd.ts';
+} from '../engine/autograd.ts';
 import {
   ATTENTION_SCENARIOS,
   LOGIC_GATE_DATASETS,
   type AttentionScenarioId,
   type LogicGateId,
-} from './engine/datasets.ts';
+} from '../engine/datasets.ts';
 import {
   MINI_GPT_CONFIG,
   MINI_GPT_VOCAB,
@@ -36,7 +36,7 @@ import {
   forwardMiniGpt,
   generateNextToken,
   tokenize,
-} from './engine/miniTransformer.ts';
+} from '../engine/miniTransformer.ts';
 import {
   addVec,
   applyActivation,
@@ -52,7 +52,7 @@ import {
   stepDeriv,
   vecNorm,
   type ActivationName,
-} from './engine/tensor.ts';
+} from '../engine/tensor.ts';
 
 export type GradedNeuralLevelId =
   | 'N01'

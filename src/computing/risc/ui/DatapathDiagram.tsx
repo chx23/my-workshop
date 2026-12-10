@@ -5,8 +5,8 @@ import {
   MEM_MAP,
   REG,
   REG_NAMES,
-} from '../isa.ts';
-import type { BusName, MachineState } from '../machine.ts';
+} from '../../../worlds/cpu/engine/isa.ts';
+import type { BusName, MachineState } from '../../../worlds/cpu/engine/machine.ts';
 
 export interface DatapathDiagramProps {
   readonly machine: MachineState;

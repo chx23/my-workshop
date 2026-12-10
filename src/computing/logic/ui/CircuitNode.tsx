@@ -1,8 +1,8 @@
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react';
 import { Combine, Hash, Lightbulb, LockKeyhole, MemoryStick, Package, Power, Split } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { GateType, NodeType, Port, Signal } from '../engine/contracts.ts';
-import { estimateNodeSize } from '../engine/layout.ts';
+import type { GateType, NodeType, Port, Signal } from '../../../worlds/logic/engine/contracts.ts';
+import { estimateNodeSize } from '../../../worlds/logic/engine/layout.ts';
 
 export interface CircuitNodeData extends Record<string, unknown> {
   kind: NodeType;

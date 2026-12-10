@@ -13,7 +13,7 @@
  * - Exact sourceMap linking every AST node to assembly line range (enriched with PC addrs in pipeline.ts)
  */
 
-import { formatHex12, MEM_MAP, parseRegister } from '../risc/isa.ts';
+import { formatHex12, MEM_MAP, parseRegister } from '../../cpu/engine/isa.ts';
 import type { CompilerDiagnostic, Span } from './lexer.ts';
 import type {
   AssignExprNode,

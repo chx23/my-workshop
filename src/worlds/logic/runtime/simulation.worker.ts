@@ -7,9 +7,9 @@ import type {
   RuntimeState,
   Simulation,
   SimulationFrame,
-} from './contracts.ts';
-import { createProgrammingRunner } from './programmingRunner.ts';
-import { createSimulationSession, judge, replaySequence, simulate } from './simulator.ts';
+} from '../engine/contracts.ts';
+import { createProgrammingRunner } from '../engine/programmingRunner.ts';
+import { createSimulationSession, judge, replaySequence, simulate } from '../engine/simulator.ts';
 
 export type WorkerOperation =
   | 'ping'

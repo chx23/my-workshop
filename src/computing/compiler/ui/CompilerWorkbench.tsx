@@ -31,7 +31,7 @@ import {
   toI16,
   toU16,
   type RegId,
-} from '../../risc/isa.ts';
+} from '../../../worlds/cpu/engine/isa.ts';
 import {
   cloneMachineState,
   createMachine,
@@ -40,12 +40,12 @@ import {
   stepInstruction,
   stepPhase,
   type MachineState,
-} from '../../risc/machine.ts';
+} from '../../../worlds/cpu/engine/machine.ts';
 import {
   buildCompilerAutoSolvePlan,
   createCompilerAutoSolveSteps,
-} from '../autoSolvePlan.ts';
-import type { Span, Token } from '../lexer.ts';
+} from '../../../worlds/compiler/levels/compilerAutoSolvePlan.ts';
+import type { Span, Token } from '../../../worlds/compiler/engine/lexer.ts';
 import {
   getCompilerLevel,
   gradeCompilerLevel,
@@ -54,8 +54,8 @@ import {
   type CompilerDraftOrigin,
   type CompilerDraftPayload,
   type CompilerGradeResult,
-} from '../levels.ts';
-import type { AstNode } from '../parser.ts';
+} from '../../../worlds/compiler/levels/compilerLevels.ts';
+import type { AstNode } from '../../../worlds/compiler/engine/parser.ts';
 import {
   compileMiniC,
   findAstNodeById,
@@ -65,7 +65,7 @@ import {
   findSourceMapForAstNode,
   findTokensInSpan,
   walkAst,
-} from '../pipeline.ts';
+} from '../../../worlds/compiler/engine/pipeline.ts';
 import { AstTreeView, formatAstNodeLabel } from './AstTreeView.tsx';
 import './compiler.css';
 

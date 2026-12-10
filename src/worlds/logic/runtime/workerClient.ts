@@ -8,7 +8,7 @@ import type {
   TestResult,
   WorkerHealthState,
   WorkerStatus,
-} from './contracts.ts';
+} from '../engine/contracts.ts';
 import type { WorkerOperation } from './simulation.worker.ts';
 
 interface WorkerReply<T> {

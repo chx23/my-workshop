@@ -17,12 +17,12 @@ import {
 import { LessonRail } from '../../../platform/components/LessonRail.tsx';
 import { WorkbenchLayout } from '../../../platform/components/WorkbenchLayout.tsx';
 import type { CompletionOrigin, TrackWorkbenchProps } from '../../../platform/contracts.ts';
-import { assemble } from '../assembler.ts';
+import { assemble } from '../../../worlds/cpu/engine/assembler.ts';
 import {
   buildRiscAutoSolvePlan,
   createRiscAutoSolveSteps,
   type RiscInspectorTabId,
-} from '../autoSolvePlan.ts';
+} from '../../../worlds/cpu/levels/riscAutoSolvePlan.ts';
 import {
   formatHex12,
   formatHex16,
@@ -35,7 +35,7 @@ import {
   toI16,
   toU16,
   type RegId,
-} from '../isa.ts';
+} from '../../../worlds/cpu/engine/isa.ts';
 import {
   getRiscLevel,
   gradeRiscLevel,
@@ -43,7 +43,7 @@ import {
   resolveRiscDraftOrigin,
   type RiscDraftPayload,
   type RiscGradeResult,
-} from '../levels.ts';
+} from '../../../worlds/cpu/levels/riscLevels.ts';
 import {
   cloneMachineState,
   createMachine,
@@ -52,7 +52,7 @@ import {
   stepInstruction,
   stepPhase,
   type MachineState,
-} from '../machine.ts';
+} from '../../../worlds/cpu/engine/machine.ts';
 import { DatapathDiagram } from './DatapathDiagram.tsx';
 import './risc.css';
 

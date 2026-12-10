@@ -20,7 +20,7 @@ import {
   type CompletionOrigin,
   type TrackWorkbenchProps,
 } from '../../platform/contracts.ts';
-import { buildNeuralAutoSolveSteps } from '../autoSolvePlan.ts';
+import { buildNeuralAutoSolveSteps } from '../../worlds/ai/levels/neuralAutoSolvePlan.ts';
 import {
   NEURAL_LEVEL_GUIDES,
   createN01InitialState,
@@ -38,7 +38,7 @@ import {
   type GradedNeuralLevelId,
   type NeuralLevelId,
   type NeuralStateMap,
-} from '../levels.ts';
+} from '../../worlds/ai/levels/neuralLevels.ts';
 import { N01Lab, N02Lab, N03Lab, N04Lab } from './LabsBasic.tsx';
 import { N05Lab, N06Lab, N07Lab, N08Lab, NeuralSandboxLab } from './LabsTransformer.tsx';
 import './neural.css';

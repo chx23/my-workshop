@@ -16,30 +16,30 @@ import {
   type AutoSolveRuntimeOptions,
   type AutoSolveStep,
   type AutoSolveStepRuntime,
-} from '../platform/autoSolve.ts';
+} from '../../../platform/autoSolve.ts';
 import {
   multiHeadSelfAttention,
   upperTriangleAttentionSum,
-} from './engine/attention.ts';
-import { stepMlpTraining } from './engine/autograd.ts';
+} from '../engine/attention.ts';
+import { stepMlpTraining } from '../engine/autograd.ts';
 import {
   ATTENTION_SCENARIOS,
   LOGIC_GATE_DATASETS,
-} from './engine/datasets.ts';
+} from '../engine/datasets.ts';
 import {
   MINI_GPT_CONFIG,
   MINI_GPT_WEIGHTS,
   TOKEN_TO_ID,
   generateNextToken,
   tokenize,
-} from './engine/miniTransformer.ts';
+} from '../engine/miniTransformer.ts';
 import {
   applyActivation,
   applyActivationDeriv,
   cosineSimilarity,
   createRng,
   type ActivationName,
-} from './engine/tensor.ts';
+} from '../engine/tensor.ts';
 import {
   GRADED_NEURAL_LEVEL_IDS,
   N03_CANONICAL_EDGES,
@@ -73,7 +73,7 @@ import {
   type N08State,
   type NeuralStateMap,
   type SimpleEdge,
-} from './levels.ts';
+} from './neuralLevels.ts';
 
 export interface NeuralAutoSolveCallbacks<K extends GradedNeuralLevelId> {
   /** Called on every animation frame or step mutation with genuine engine state. */

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCompilerAutoSolvePlan,
   createCompilerAutoSolveSteps,
-} from '../../src/computing/compiler/autoSolvePlan.ts';
-import { lexMiniC } from '../../src/computing/compiler/lexer.ts';
+} from '../../src/worlds/compiler/levels/compilerAutoSolvePlan.ts';
+import { lexMiniC } from '../../src/worlds/compiler/engine/lexer.ts';
 import {
   COMPILER_LEVELS,
   expectedC06Pixel,
@@ -11,7 +11,7 @@ import {
   gradeCompilerLevel,
   parseCompilerDraft,
   resolveCompilerDraftOrigin,
-} from '../../src/computing/compiler/levels.ts';
+} from '../../src/worlds/compiler/levels/compilerLevels.ts';
 import {
   parseMiniC,
   type AssignExprNode,
@@ -20,7 +20,7 @@ import {
   type FnDeclNode,
   type ParamNode,
   type UnaryExprNode,
-} from '../../src/computing/compiler/parser.ts';
+} from '../../src/worlds/compiler/engine/parser.ts';
 import {
   compileMiniC,
   findAstNodeById,
@@ -29,14 +29,14 @@ import {
   findMostSpecificSourceMapForAsmLine,
   findSourceMapForAstNode,
   walkAst,
-} from '../../src/computing/compiler/pipeline.ts';
-import { MEM_MAP, toI16 } from '../../src/computing/risc/isa.ts';
+} from '../../src/worlds/compiler/engine/pipeline.ts';
+import { MEM_MAP, toI16 } from '../../src/worlds/cpu/engine/isa.ts';
 import {
   createMachine,
   runMachine,
   stepInstruction,
   type MachineState,
-} from '../../src/computing/risc/machine.ts';
+} from '../../src/worlds/cpu/engine/machine.ts';
 import { runAutoSolveSequence } from '../../src/platform/autoSolve.ts';
 import { COMPILER_LESSONS } from '../../src/platform/catalog.ts';
 

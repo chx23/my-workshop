@@ -22,14 +22,14 @@ import '@xyflow/react/dist/style.css';
 import {
   multiHeadSelfAttention,
   upperTriangleAttentionSum,
-} from '../engine/attention.ts';
+} from '../../worlds/ai/engine/attention.ts';
 import {
   evaluateMlp,
   evaluateMlpPoint,
   initMlpParams,
   type MlpParams,
   type SmoothHiddenActivation,
-} from '../engine/autograd.ts';
+} from '../../worlds/ai/engine/autograd.ts';
 import {
   ATTENTION_SCENARIOS,
   CIRCLE_DATASET,
@@ -37,7 +37,7 @@ import {
   MINI_GPT_PROMPTS,
   type AttentionScenarioId,
   type LogicGateId,
-} from '../engine/datasets.ts';
+} from '../../worlds/ai/engine/datasets.ts';
 import {
   MINI_GPT_CONFIG,
   MINI_GPT_VOCAB,
@@ -50,7 +50,7 @@ import {
   projectEmbeddingsTo2D,
   tokenize,
   type TokenCategory,
-} from '../engine/miniTransformer.ts';
+} from '../../worlds/ai/engine/miniTransformer.ts';
 import {
   addVec,
   cosineSimilarity,
@@ -58,7 +58,7 @@ import {
   layerNorm,
   sinusoidalPositionalEncoding,
   vecNorm,
-} from '../engine/tensor.ts';
+} from '../../worlds/ai/engine/tensor.ts';
 import {
   N05_ATTN_CANDIDATES,
   N05_CPU_CANDIDATES,
@@ -74,7 +74,7 @@ import {
   type N06State,
   type N07State,
   type N08State,
-} from '../levels.ts';
+} from '../../worlds/ai/levels/neuralLevels.ts';
 import {
   AttentionArcsSvg,
   AttentionMatrixHeatmap,

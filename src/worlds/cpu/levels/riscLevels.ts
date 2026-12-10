@@ -4,10 +4,10 @@
  * assemble() + createMachine() + runMachine() with independent mathematical oracles.
  */
 
-import type { CompletionOrigin } from '../../platform/contracts.ts';
-import { assemble, type AssembleDiagnostic } from './assembler.ts';
-import { formatHex16, MEM_MAP, toI16, toU16 } from './isa.ts';
-import { createMachine, runMachine, type MachineState } from './machine.ts';
+import type { CompletionOrigin } from '../../../platform/contracts.ts';
+import { assemble, type AssembleDiagnostic } from '../engine/assembler.ts';
+import { formatHex16, MEM_MAP, toI16, toU16 } from '../engine/isa.ts';
+import { createMachine, runMachine, type MachineState } from '../engine/machine.ts';
 
 export type RiscLevelId = 'R01' | 'R02' | 'R03' | 'R04' | 'R05' | 'R06' | 'S-RISC';
 

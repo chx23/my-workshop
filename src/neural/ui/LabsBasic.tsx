@@ -26,14 +26,14 @@ import {
   initMlpParams,
   stepMlpTraining,
   type SmoothHiddenActivation,
-} from '../engine/autograd.ts';
-import { LOGIC_GATE_DATASETS, type LogicGateId } from '../engine/datasets.ts';
+} from '../../worlds/ai/engine/autograd.ts';
+import { LOGIC_GATE_DATASETS, type LogicGateId } from '../../worlds/ai/engine/datasets.ts';
 import {
   applyActivation,
   applyActivationDeriv,
   step,
   type ActivationName,
-} from '../engine/tensor.ts';
+} from '../../worlds/ai/engine/tensor.ts';
 import {
   N03_CANONICAL_EDGES,
   buildEdgeSet,
@@ -44,7 +44,7 @@ import {
   type N02State,
   type N03State,
   type N04State,
-} from '../levels.ts';
+} from '../../worlds/ai/levels/neuralLevels.ts';
 import { DecisionBoundarySvg, LossCurveSvg } from './Visualizations.tsx';
 
 /* ============================================================================

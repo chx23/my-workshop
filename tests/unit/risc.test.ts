@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { runAutoSolveSequence } from '../../src/platform/autoSolve.ts';
-import { assemble, disassemble } from '../../src/computing/risc/assembler.ts';
+import { assemble, disassemble } from '../../src/worlds/cpu/engine/assembler.ts';
 import {
   buildRiscAutoSolvePlan,
   createRiscAutoSolveSteps,
   RISC_GRADED_LEVEL_IDS,
-} from '../../src/computing/risc/autoSolvePlan.ts';
+} from '../../src/worlds/cpu/levels/riscAutoSolvePlan.ts';
 import {
   decodeInstruction,
   encodeInstruction,
@@ -18,21 +18,21 @@ import {
   SHIFT_MODES,
   toI16,
   toU16,
-} from '../../src/computing/risc/isa.ts';
+} from '../../src/worlds/cpu/engine/isa.ts';
 import {
   getRiscLevel,
   gradeRiscLevel,
   parseRiscDraft,
   resolveRiscDraftOrigin,
   RISC_LEVELS,
-} from '../../src/computing/risc/levels.ts';
+} from '../../src/worlds/cpu/levels/riscLevels.ts';
 import {
   createMachine,
   runMachine,
   stepInstruction,
   stepPhase,
   type MachineState,
-} from '../../src/computing/risc/machine.ts';
+} from '../../src/worlds/cpu/engine/machine.ts';
 
 describe('CS-RISC-16 ISA constants & 32-bit encoding', () => {
   it('matches frozen memory map, register IDs, 24 opcodes, and 16-color palette', () => {

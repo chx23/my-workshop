@@ -16,15 +16,15 @@ import {
   sleepAbortable,
   streamLines,
   type AutoSolveStep,
-} from '../../platform/autoSolve.ts';
+} from '../../../platform/autoSolve.ts';
 import {
   cloneMachineState,
   createMachine,
   runMachine,
   stepInstruction,
   type MachineState,
-} from '../risc/machine.ts';
-import { getCompilerLevel, type CompilerLevelId } from './levels.ts';
+} from '../../cpu/engine/machine.ts';
+import { getCompilerLevel, type CompilerLevelId } from './compilerLevels.ts';
 import type {
   AstNode,
   BinaryExprNode,
@@ -32,13 +32,13 @@ import type {
   FnDeclNode,
   ParamNode,
   UnaryExprNode,
-} from './parser.ts';
+} from '../engine/parser.ts';
 import {
   compileMiniC,
   findSourceMapForAstNode,
   walkAst,
   type CompileResult,
-} from './pipeline.ts';
+} from '../engine/pipeline.ts';
 
 export interface CompilerAstSpotlight {
   readonly nodeId: string;

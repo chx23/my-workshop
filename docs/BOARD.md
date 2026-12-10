@@ -6,7 +6,7 @@
 
 - **仓库**：`/Users/chenhongxuan/Downloads/计算机科学基础/my-workshop`
 - **集成分支**：`overhaul/v3`（自 `main@e106b69` 分出；`main` 保留 v2 发布版）
-- **当前阶段**：P1 平台 v3 ✅ → P2 第一波世界轨进行中
+- **当前阶段**：P1 平台 v3 ✅ → P2 世界轨进行中（compiler 已合入；第二波 algo 已先行启动）
 - **集成基线 SHA**：`4b2e396`（P1 收口：平台壳层 `38c3cbf`、规范与边界 `7f8465a`、R04 样板关 `911d70f`、世界作者简报 `4b2e396`）
 - **世界作者契约**：[v3/world-agent-brief.md](./v3/world-agent-brief.md)
 - **只读参考边界**：`../logic-workshop` 零修改
@@ -28,12 +28,13 @@
 |---|---|---|---|---|
 | logic | `.worktrees/w-logic` / `v3/logic` | `src/worlds/logic/**`、`tests/unit/logic*.test.ts` | 5191 | 进行中 |
 | cpu | `.worktrees/w-cpu` / `v3/cpu` | `src/worlds/cpu/**`、`tests/unit/{cpu*,risc}.test.ts`、`docs/specs/v8-machine.md` | 5192 | 进行中 |
-| compiler | `.worktrees/w-compiler` / `v3/compiler` | `src/worlds/compiler/**`、`tests/unit/compiler*.test.ts`、`docs/specs/mini-c-spec.md` | 5193 | 进行中 |
+| compiler | `.worktrees/w-compiler`（已移除）/ `v3/compiler` | `src/worlds/compiler/**`、`tests/unit/compiler*.test.ts`、`docs/specs/mini-c-spec.md` | 5193 | ✅ 合入 `b181dca`（C01–C07 + 沙盒，208 单测） |
 | bits | `.worktrees/w-bits` / `v3/bits` | `src/worlds/bits/**`、`tests/unit/bits*.test.ts`、`docs/specs/bits-engine.md` | 5194 | 进行中 |
+| algo（第二波先行） | `.worktrees/w-algo` / `v3/algo` | `src/worlds/algo/**`、`tests/unit/algo*.test.ts`、`docs/specs/algo-engine.md` | 5195 | 进行中 |
 
 所有轨禁改：`src/platform/**`、其他世界、`src/worlds/registry.ts`、`tests/e2e/**`、本看板与 `docs/HANDOFF.md`。平台改动由协调者在合入时统一处理。
 
 ## 合入顺序
 
-1. 每轨完成后由协调者审查（REVIEW.md 防假通过清单 + 截图），在 `overhaul/v3` 上按 bits → logic → cpu → compiler 顺序合入（compiler 依赖 cpu 引擎 API 不变）。
+1. 每轨完成后由协调者审查（REVIEW.md 防假通过清单 + 截图），先完成先合入；compiler 依赖 cpu 引擎 API，cpu 轨须保持向后兼容。
 2. 每次合入后复跑 `check:hygiene`、`npm test`、`tsc`，再移除对应工作树（分支保留 7 天）。

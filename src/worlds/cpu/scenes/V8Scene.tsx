@@ -147,11 +147,11 @@ export function V8MachineView({ machine: m, tick, quality, codeAddrs, watchMem, 
           [{hex2(a)}] {hex2(m?.mem[a] ?? 0)}
         </Label>
       ))}
-      {watch.slice(0, 3).map((a) => (
-        <Label key={`w${a}`} position={v8MemPos(a, cellHeight(m?.mem[a] ?? 0) + 0.3)} tone="dim" size="sm">
-          [{hex2(a)}] {hex2(m?.mem[a] ?? 0)}
+      {watch.length > 0 ? (
+        <Label position={v8MemPos(watch[0], cellHeight(m?.mem[watch[0]] ?? 0) + 0.34)} tone="dim" size="sm">
+          {watch.map((a) => `[${hex2(a)}] ${hex2(m?.mem[a] ?? 0)}`).join('　')}
         </Label>
-      ))}
+      ) : null}
 
       <ChipBlock position={V8_PC_POS} size={[1.1, 0.7, 0.9]} color={isFetch || d?.op === 'JUMP' ? COLORS.cyan : COLORS.oxide2} glow={isFetch ? 0.8 : 0.2} />
       <Label position={[V8_PC_POS[0], V8_PC_POS[1] + 0.75, V8_PC_POS[2]]} tone="accent" size="md">

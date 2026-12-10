@@ -48,7 +48,7 @@ npm run preview
 npm run check:hygiene   # 文档行数、死链、导入边界（引擎纯 TS、世界互相隔离）
 npm test                # Vitest：20 个文件、652 项（引擎对照课本例题 + 每关参考解与演示判题）
 npm run build           # tsc 严格检查 + Vite 分包构建（首屏 gzip ≈ 410 KB，世界按需加载）
-npm run test:e2e        # Playwright：92 项（每个关卡都启动并检查三维画面、零报错、零外层滚动）
+npm run test:e2e        # Playwright：103 项（每关启动并检查三维画面、零报错、零外层滚动；axe 无障碍抽检）
 ```
 
 ## 目录

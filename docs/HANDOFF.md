@@ -1,18 +1,18 @@
 # HANDOFF.md — 最新会话交接快照
 
-- **阶段**：v3「芯片宇宙」P2 全部合入、P3/P4 收口完成：8 个世界 73 关 + 8 沙盒都能玩通，判题由真实引擎完成。
-- **分支 / 基线**：`overhaul/v3`（见 `git log`；`main` 仍是 v2 发布版 `e106b69`，尚未合并）。各轨合入记录见 [BOARD.md](./BOARD.md)。
+- **阶段**：v3「芯片宇宙」已合入 `main`（`5871aa1`）。收尾分支 `v3/finish` 补完帧率、包体、无障碍、构图四项，已合回 `main`（SHA 见 `git log`）。上一版交接见 [archive/HANDOFF_HISTORY.md](./archive/HANDOFF_HISTORY.md)。
 - **本轮交付**：
-  - 世界轨：bits、logic、cpu（含 V8 课本机 / 流水线 / Cache 引擎）、compiler、os、algo、ai（含搜索 / MCTS）、theory 共 8 轨，各自带引擎规格 `docs/specs/*.md`。
-  - 平台：演示 4× 速度；演示字幕改为动作落地时出现；沙盒有演示时显示「看演示」；任务栏「换个世界再看一遍」16 组跨世界链接（`src/platform/links.ts`）。
-  - 性能：ELK 不再进应用包（logic 的 vendor-flow 500 → 60 KB gzip）；首屏 index 31 KB + three 378 KB（gzip）。
-  - e2e：`tests/e2e/worlds.spec.ts` 逐关启动冒烟（三维画面非空、零报错、零外层滚动）。
-  - 截图：`docs/assets/v3/`（地图 + 每世界一张主打关）；README 已改写为 v3。
-- **实测（本次会话末）**：`npm run check:hygiene` OK；`npm test` 20 文件 652 通过；`npm run build` 通过；`npm run test:e2e` 92 通过。
+  - 包体：logic 判题改为提交时才加载 digitaljs（`circuitModule` 240 → 44 KB gzip，新 `simulator` 块 199 KB），并在空闲时预取。
+  - 帧率：high 档加自适应分辨率（drei `PerformanceMonitor`，均帧 < 50 时降 DPR，到 1 时关 MSAA）。
+  - 无障碍：axe WCAG 2.1 A/AA 覆盖地图与 81 关全部通过（`--ink-3` 提亮、名称与可见文字一致、合法 role、可键盘滚动），`tests/e2e/a11y.spec.ts` 默认抽 10 页，`A11Y_ALL=1` 跑全量。
+  - 构图：A02 改三分之四视角；I03 树离开面板；N08 降柱高；T01 纸带按舞台宽度显示格数、两端淡出。
+  - e2e 画布检查修正：原先把透明像素算作「亮」，未渲染的画布也能通过；现要求 ≥95% 不透明，并只统计可见舞台区域（门槛 0.01，81 关实测最低 0.019）。
+- **实测**：hygiene OK；`npm test` 652 通过；`npm run build` 通过（首屏 index 31.6 + three 378.8 KB gzip）；`npm run test:e2e` 103 通过（连跑两次）。
+- **帧率实测（仅 M3 Max，1440×900，DPR 2）**：地图 high 120 fps；high 档关卡 R07 120、L13 118、R04 114、A02 109、D02 102、O07 100、N08 90、I02 81、C01 68；C01 / I02 切到 low 为 100 / 120 fps，说明 high 档受填充率限制。
 - **未验证 / 已知缺口**：
-  - logic 世界首访仍要加载约 240 KB gzip 的 circuitModule（判题直接引入 digitaljs，含 jquery / joint）；可改为只在 Worker 里加载。
-  - 地图帧率（high 档 ≥ 50fps）未在真机测量；无障碍只做了键盘焦点与 aria 标签，未做系统审计。
-  - 个别构图小问题：A02 书架几乎正视、I03 树右缘被面板遮一点、N08 顶部「100%」标签贴近副标题、T01 窄舞台纸带右端裁掉空白格。
-  - 课本答案出入已在关卡注明：O03 §3.3 Q5 课本印 5000/5001，精确值 50000/50001；T04 路线数按 (n−1)!/2。
-- **需要用户决定**：是否把 `overhaul/v3` 合入 `main` / 开 PR。
-- **下一步**：真机帧率与无障碍审计 → logic 包体拆分 → 构图小问题打磨。
+  - 没有中端机，自适应 DPR 的降档只在代码与本机上确认过不误触发，未见其实际降档效果。
+  - digitaljs 仍在 Worker 块与 `simulator` 块各打包一份（与以前相同）。
+  - 本机 Vite 文件监听常漏改动：改完若页面没变，停掉 dev、`rm -rf node_modules/.vite` 再起。
+  - 课本答案出入已在关卡注明：O03 §3.3 Q5（50000/50001），T04 路线数按 (n−1)!/2。
+- **需要用户决定**：无。
+- **下一步**：在中端机或核显笔记本上实测 high 档；考虑让 Worker 复用 `simulator` 块去掉重复的 digitaljs。

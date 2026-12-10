@@ -4,12 +4,14 @@ import { CodeEditor } from '../../../platform/ui/CodeEditor.tsx';
 import { Button, ChipPanel, Segmented } from '../../../platform/ui/kit.tsx';
 import { instructionLabel } from '../engine/architectureSpec.ts';
 import { CASES, currentLine, type ProgramAction, type ProgramFocus, type ProgramState } from '../levels/programRuntime.ts';
+import { prefetchJudge } from '../levels/prefetchJudge.ts';
 import './logic.css';
 
 const PLAY_MS = 260;
 
 /** Assembly editor + run controls for the gate-level CPU (L14). */
 export function ProgramWorkbench({ state, dispatch, autoPlaying, grade }: LevelViewProps<ProgramState, ProgramAction>) {
+  useEffect(prefetchJudge, []);
   const m = state.machine;
   const pins = m?.pins;
   const focus = grade && !grade.passed ? (grade.focus as ProgramFocus | undefined) : undefined;

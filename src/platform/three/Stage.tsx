@@ -1,7 +1,7 @@
-import { CameraControls } from '@react-three/drei';
+import { CameraControls, PerformanceMonitor } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, Noise, Vignette } from '@react-three/postprocessing';
-import { Suspense, useEffect, useRef, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { create } from 'zustand';
 import type { IntroShot, ResolvedQuality } from '../contracts.ts';
@@ -138,10 +138,25 @@ export function Stage({
   ariaLabel,
 }: StageProps) {
   const high = quality === 'high';
+  /*
+   * Adaptive resolution on the high tier: while the average frame rate (2.5 s windows) stays
+   * under 50 fps the pixel ratio steps down towards 1, and climbs back above 75 fps. At the
+   * bottom of the range MSAA is dropped too.
+   */
+  const [perfFactor, setPerfFactor] = useState(1);
+  const maxDpr = typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = high ? 1 + (maxDpr - 1) * perfFactor : Math.min(maxDpr, 1.25);
+  const msaa = high && perfFactor > 0 ? 4 : 0;
   return (
-    <div className={['stage', className ?? ''].filter(Boolean).join(' ')} data-testid={testId} role="img" aria-label={ariaLabel}>
+    <div
+      className={['stage', className ?? ''].filter(Boolean).join(' ')}
+      data-testid={testId}
+      data-dpr={dpr.toFixed(2)}
+      role="img"
+      aria-label={ariaLabel}
+    >
       <Canvas
-        dpr={high ? [1, 2] : [1, 1.25]}
+        dpr={dpr}
         gl={{ antialias: !high, powerPreference: 'high-performance', preserveDrawingBuffer: true }}
         camera={{ position: [...camera.position], fov: 42, near: 0.1, far: 400 }}
         onCreated={({ scene }) => {
@@ -150,6 +165,13 @@ export function Stage({
         }}
       >
         <FrameOnResize />
+        {high ? (
+          <PerformanceMonitor
+            factor={1}
+            bounds={() => [50, 75]}
+            onChange={({ factor }) => setPerfFactor(factor)}
+          />
+        ) : null}
         <ambientLight intensity={0.35} />
         <directionalLight position={[8, 14, 6]} intensity={0.9} color="#cfd6ff" />
         <pointLight position={[-10, 6, -8]} intensity={40} distance={60} color="#a285ff" />
@@ -157,7 +179,7 @@ export function Stage({
         <Suspense fallback={null}>{children}</Suspense>
         <CameraRig camera={camera} intro={intro} introActive={introActive} onIntroDone={onIntroDone} />
         {high && glow > 0 ? (
-          <EffectComposer multisampling={4}>
+          <EffectComposer multisampling={msaa}>
             <Bloom mipmapBlur luminanceThreshold={0.22} luminanceSmoothing={0.2} intensity={0.85 * glow} />
             <Noise premultiply opacity={0.18} />
             <Vignette eskil={false} offset={0.22} darkness={0.72} />

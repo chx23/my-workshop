@@ -17,7 +17,7 @@ export function TreePanel({ state, dispatch, autoPlaying }: LevelViewProps<TreeS
     <div className="ad" data-testid="algo-panel">
       <ChipPanel className="ad__main" title="数组存树" actions={<span className="faint">父 ⌊i/2⌋，孩子 2i、2i+1</span>}>
         <div className="ad__col">
-          <div className="atape" aria-label="节点">
+          <div className="atape" role="group" aria-label="节点">
             <span className="faint">节点</span>
             {LABELS.map((l) => (
               <button key={l} type="button" className="atape__cell" data-tone={state.selected === l ? 'cyan' : placed.has(l) ? 'dim' : undefined} disabled={autoPlaying} data-testid={`tree-node-${l}`} onClick={() => dispatch({ type: 'select', label: l })}>
@@ -25,7 +25,7 @@ export function TreePanel({ state, dispatch, autoPlaying }: LevelViewProps<TreeS
               </button>
             ))}
           </div>
-          <div className="atape" aria-label="数组">
+          <div className="atape" role="group" aria-label="数组">
             <span className="faint">格子</span>
             {Array.from({ length: SLOT_COUNT }, (_, k) => {
               const i = k + 1;

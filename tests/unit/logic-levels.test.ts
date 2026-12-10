@@ -178,9 +178,9 @@ describe('circuit reducer', () => {
 });
 
 describe('grading feedback points at the first counterexample', () => {
-  it('L01 wired straight through reports the failing input and the wire feeding Y', () => {
+  it('L01 wired straight through reports the failing input and the wire feeding Y', async () => {
     const s = run(starterState('L01'), { type: 'connect', id: 'direct', source: 'A', sourceHandle: 'out', target: 'Y', targetHandle: 'in' });
-    const g = gradeCircuit(s);
+    const g = await gradeCircuit(s);
     expect(g.passed).toBe(false);
     const focus = g.focus as LogicFocus;
     expect(focus.kind).toBe('row');
@@ -193,7 +193,7 @@ describe('grading feedback points at the first counterexample', () => {
     expect([...feedingCone(s.circuit, focus.mismatches)]).toEqual(['direct']);
   });
 
-  it('clocked lessons replay the failing step from the stimulus sequence', () => {
+  it('clocked lessons replay the failing step from the stimulus sequence', async () => {
     const s = run(
       starterState('L06'),
       { type: 'addNode', id: 'd', kind: 'DFF', position: { x: 300, y: 100 } },
@@ -201,7 +201,7 @@ describe('grading feedback points at the first counterexample', () => {
       { type: 'connect', id: 'w2', source: 'R', sourceHandle: 'out', target: 'd', targetHandle: 'rst' },
       { type: 'connect', id: 'w3', source: 'd', sourceHandle: 'q', target: 'Q', targetHandle: 'in' }
     );
-    const g = gradeCircuit(s);
+    const g = await gradeCircuit(s);
     expect(g.passed).toBe(false);
     const focus = g.focus as LogicFocus;
     expect(focus.kind === 'row' && focus.scenarioId).toBeTruthy();
@@ -209,9 +209,9 @@ describe('grading feedback points at the first counterexample', () => {
     expect(focusSnapshot(s, focus)!.outputs.Q).toBe(focus.actual.Q);
   });
 
-  it('an illegal board explains why instead of grading rows', () => {
+  it('an illegal board explains why instead of grading rows', async () => {
     const s = starterState('L13');
-    const g = gradeCircuit(s);
+    const g = await gradeCircuit(s);
     expect(g.passed).toBe(false);
     expect(g.metrics?.find((m) => m.label === '元件')?.value).toBe('0');
   });
@@ -311,19 +311,19 @@ describe('engine additions: probe, packaging, layout', () => {
 });
 
 describe('L14 program runtime on the gate-level CPU', () => {
-  it('the starter assembles but fails; assembly errors point at the line', () => {
+  it('the starter assembles but fails; assembly errors point at the line', async () => {
     const s = createProgramState();
     expect(s.source).toBe(STARTER_SOURCE);
     expect(s.assembled.ok).toBe(true);
-    expect(gradeProgram(s).passed).toBe(false);
+    expect((await gradeProgram(s)).passed).toBe(false);
     const bad = reduceProgram(s, { type: 'edit', source: 'LOAD 240\nFLY 3\n' });
-    const g = gradeProgram(bad);
+    const g = await gradeProgram(bad);
     expect(g.passed).toBe(false);
     expect((g.focus as ProgramFocus).kind).toBe('asm');
     expect(g.focus).toMatchObject({ line: 2 });
   });
 
-  it('steps and runs the real netlist: the reference prints n..0 and backs n up', () => {
+  it('steps and runs the real netlist: the reference prints n..0 and backs n up', async () => {
     let s = reduceProgram(createProgramState(), { type: 'edit', source: L14_REFERENCE_ASSEMBLY });
     s = reduceProgram(s, { type: 'selectCase', index: 3 });
     s = reduceProgram(s, { type: 'step', unit: 'instruction' });
@@ -333,12 +333,12 @@ describe('L14 program runtime on the gate-level CPU', () => {
     expect(s.machine!.stop).toBe('halt');
     expect(s.machine!.outputs).toEqual(CASES[3].expectedOutput);
     expect(s.machine!.runtime.memories!.memory[242]).toBe(CASES[3].memory[240]);
-    expect(gradeProgram(s).passed).toBe(true);
+    expect((await gradeProgram(s)).passed).toBe(true);
   });
 
-  it('a program that forgets the backup fails with the case that broke', () => {
+  it('a program that forgets the backup fails with the case that broke', async () => {
     const wrong = L14_REFERENCE_ASSEMBLY.replace('STORE 242\n', '');
-    const g = gradeProgram(reduceProgram(createProgramState(), { type: 'edit', source: wrong }));
+    const g = await gradeProgram(reduceProgram(createProgramState(), { type: 'edit', source: wrong }));
     expect(g.passed).toBe(false);
     expect((g.focus as ProgramFocus).kind).toBe('program');
     expect(g.checks.some((c) => /RAM\[242\]/.test(c.detail ?? ''))).toBe(true);

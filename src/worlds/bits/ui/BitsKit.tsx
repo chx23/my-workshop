@@ -38,11 +38,11 @@ export function BitToggles({ pattern, bits, onToggle, disabled, groups, captions
                 className="bk-bit"
                 data-on={on}
                 aria-pressed={on}
-                aria-label={`第 ${bit} 位，当前 ${on ? 1 : 0}`}
                 data-testid={`${testId}-${bit}`}
                 disabled={disabled}
                 onClick={() => onToggle(bit)}
               >
+                <span className="sr-only">第 {bit} 位</span>
                 <span className="bk-bit__val mono">{on ? 1 : 0}</span>
                 <span className="bk-bit__cap mono">{captions ? captions[pos] : 2 ** bit}</span>
               </button>

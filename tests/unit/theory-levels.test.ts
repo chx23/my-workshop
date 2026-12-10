@@ -15,7 +15,7 @@ import { Q1_CHOICES, createT04State, gradeT04, reduceT04, timeBucket } from '../
 import T05 from '../../src/worlds/theory/levels/T05.level.tsx';
 import { createT05State, gradeT05, reduceT05, replyCipher } from '../../src/worlds/theory/levels/T05.runtime.ts';
 import STHEORY from '../../src/worlds/theory/levels/S-THEORY.level.tsx';
-import { cleanTape, createSandboxState, reduceSandbox, sandboxRun } from '../../src/worlds/theory/levels/STHEORY.runtime.ts';
+import { cleanTape, createSandboxState, gradeSandbox, reduceSandbox, sandboxRun, serializeSandbox } from '../../src/worlds/theory/levels/STHEORY.runtime.ts';
 import { tapeToString } from '../../src/worlds/theory/engine/turing.ts';
 import { checkDesign, createT01State, gradeT01, invertTape, reduceT01, type T01Action, type T01State } from '../../src/worlds/theory/levels/T01.runtime.ts';
 
@@ -313,7 +313,8 @@ describe('T05 RSA', () => {
 describe('S-THEORY sandbox', () => {
   it('has no auto-solve and grading always passes', () => {
     expect(STHEORY.autoSolve(createSandboxState())).toEqual([]);
-    expect(STHEORY.grade(createSandboxState()).passed).toBe(true);
+    expect(gradeSandbox().passed).toBe(true);
+    expect(STHEORY.grade).toBe(gradeSandbox);
   });
 
   it('the add-one preset (wildcard rule spelled out per symbol) adds one, as the engine machine does', () => {
@@ -338,7 +339,7 @@ describe('S-THEORY sandbox', () => {
 
   it('drafts round-trip and junk drafts fall back to the preset', () => {
     const s = reduceSandbox(reduceSandbox(createSandboxState(), { type: 'preset', preset: 'invert' }), { type: 'head', head: 2 });
-    const back = createSandboxState(JSON.parse(JSON.stringify(STHEORY.serializeDraft(s))));
+    const back = createSandboxState(JSON.parse(JSON.stringify(serializeSandbox(s))));
     expect(back.tape).toBe(s.tape);
     expect(back.head).toBe(2);
     expect(back.table.rules.length).toBe(s.table.rules.length);

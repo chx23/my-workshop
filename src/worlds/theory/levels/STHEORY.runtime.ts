@@ -46,7 +46,7 @@ function tableOf(rules: readonly { state: string; read: string; write: string; m
   for (const r of rules) {
     // The editor has no "any symbol" column, so a wildcard rule is spelled out per symbol.
     const reads = r.read === ANY ? SANDBOX_ALPHABET : [r.read];
-    for (const read of reads) t = reduceTable(t, { ...r, type: 'setRule', read, write: r.write === ANY ? read : r.write });
+    for (const read of reads) t = reduceTable(t, { ...r, type: 'setRule', read, write: r.write });
   }
   return { ...t, selected: null };
 }

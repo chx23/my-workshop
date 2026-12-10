@@ -7,7 +7,7 @@ import { getN08AttributionOracle } from '../levels/neuralLevels.ts';
 import { N08_ROUNDS, TEMP_RANGE, TOPK_OPTIONS, TOPP_OPTIONS, promptIds, type N08Action, type N08LevelState } from '../levels/N08.runtime.ts';
 import { AiDock, Choice, RoundPicker } from './AiKit.tsx';
 
-function GenerateRound({ state, dispatch, autoPlaying }: LevelViewProps<N08LevelState, N08Action>) {
+export function GenerateRound({ state, dispatch, autoPlaying, sandbox = false }: Pick<LevelViewProps<N08LevelState, N08Action>, 'state' | 'dispatch' | 'autoPlaying'> & { sandbox?: boolean }) {
   const nPrompt = promptIds(state).length;
   const full = state.generatedIds.length >= MINI_GPT_CONFIG.maxSeqLen;
   return (
@@ -48,9 +48,9 @@ function GenerateRound({ state, dispatch, autoPlaying }: LevelViewProps<N08Level
             <Button size="sm" variant="quiet" disabled={autoPlaying || state.generatedIds.length === nPrompt} onClick={() => dispatch({ type: 'resetGeneration' })} data-testid="n08-reset">
               清掉生成的词
             </Button>
-            <span className="ak-note">
+            {sandbox ? null : <span className="ak-note">
               {state.greedyRecord ? '贪心 ✓' : '还没用温度 0 生成'}　{state.highTempRecord ? '抽样 ✓' : '还没用高温生成'}
-            </span>
+            </span>}
           </div>
         </div>
       </div>

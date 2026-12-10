@@ -83,14 +83,14 @@ function Magnifier({ view, quality }: { view: View; quality: 'high' | 'low' }) {
   }
   const a = bookPosition(view.lo);
   const b = bookPosition(view.hi);
-  const ends = [view.lo, view.hi];
+  const ends = [...new Set([view.lo, view.hi])];
   return (
     <group>
       <ChipBlock position={[0, MAG_Y - 0.06, MAG_Z]} size={[Math.max(1, len * MAG_W + 0.4), 0.08, 0.5]} color={COLORS.world.algo} glow={0.2} />
       <InstancedCells cells={cells} size={1} emissive={quality === 'low' ? 0.5 : 0.7} />
       <GlowLine points={[[a[0], a[1], 0.1], [xs(view.lo) - MAG_W / 2, MAG_Y + 0.2, MAG_Z]]} color={COLORS.cyan} width={1} intensity={0.4} opacity={0.5} dashed />
       <GlowLine points={[[b[0], b[1], 0.1], [xs(view.hi) + MAG_W / 2, MAG_Y + 0.2, MAG_Z]]} color={COLORS.cyan} width={1} intensity={0.4} opacity={0.5} dashed />
-      {(view.found !== null ? [view.found] : view.mid !== null ? [...new Set([...ends, view.mid])] : ends).map((k) => (
+      {(view.found !== null ? [view.found] : view.mid !== null ? [...ends.filter((k) => Math.abs(k - view.mid!) * MAG_W >= 1.3), view.mid] : ends).map((k) => (
         <Label key={k} position={[xs(k), MAG_Y + heightOf(k) * 3.2 + 0.28, MAG_Z]} size="sm" tone={k === view.found ? 'green' : k === view.mid ? 'gold' : 'dim'} className="al-key">
           {SHELF[k]}
         </Label>

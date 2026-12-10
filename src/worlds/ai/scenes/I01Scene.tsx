@@ -10,6 +10,35 @@ import { SearchTree3D } from './SearchTree3D.tsx';
 import { useBloom } from './useBloom.ts';
 
 const TREE_ORIGIN = [-1, 4.2, 0] as const;
+const MANUAL_LAYOUT = { ringGap: 2.3, levelGap: 1.3 } as const;
+
+/** Faint rings where layers 1–3 of the tree will grow, so the empty stage shows its shape. */
+function DepthRings({ reached }: { reached: number }) {
+  return (
+    <group>
+      {[1, 2, 3].map((d) => {
+        const r = d * MANUAL_LAYOUT.ringGap;
+        const y = TREE_ORIGIN[1] - d * MANUAL_LAYOUT.levelGap - 0.32;
+        const lit = d <= reached;
+        return (
+          <group key={d} position={[TREE_ORIGIN[0], y, TREE_ORIGIN[2]]}>
+            <mesh rotation-x={-Math.PI / 2}>
+              <ringGeometry args={[r - 0.09, r + 0.09, 96]} />
+              <meshBasicMaterial color={COLORS.world.ai} transparent opacity={lit ? 0.55 : 0.22} toneMapped={false} />
+            </mesh>
+            <mesh rotation-x={-Math.PI / 2}>
+              <circleGeometry args={[r, 96]} />
+              <meshBasicMaterial color={COLORS.world.ai} transparent opacity={lit ? 0.07 : 0.035} depthWrite={false} />
+            </mesh>
+            <Label position={[r + 0.5, 0, 0]} tone="dim" size="sm">
+              第 {d} 层
+            </Label>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
 
 function ManualTree({ state, dispatch, autoPlaying, quality, mode }: LevelViewProps<I01State, I01Action> & { mode: 'bfs' | 'dfs' }) {
   const picks = mode === 'bfs' ? state.bfsPicks : state.dfsPicks;
@@ -17,14 +46,16 @@ function ManualTree({ state, dispatch, autoPlaying, quality, mode }: LevelViewPr
   const tree = useMemo(() => manualTree(state, mode), [state, mode]);
   const dev = firstDeviation(picks, referenceOrder(mode));
   const full = picks.length >= need;
+  const reached = tree.nodes.reduce((m, n) => Math.max(m, n.depth), 0);
   return (
     <>
+      <DepthRings reached={reached} />
       <SearchTree3D
         nodes={tree.nodes}
         shownExpansions={tree.order.length}
         quality={quality}
         origin={TREE_ORIGIN}
-        layout={{ ringGap: 2.3, levelGap: 1.3 }}
+        layout={MANUAL_LAYOUT}
         nodeScale={1.25}
         orderLabels
         flagged={dev >= 0 ? picks[dev] : null}

@@ -1,12 +1,11 @@
-import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
-import { prefersReducedMotion } from '../../../platform/three/quality.ts';
 import { ChipBlock, COLORS, DieFloor, FlowPath, GlowLine, InstancedCells, Label, PulseRing, lerpColor, type CellSpec } from '../../../platform/three/primitives.tsx';
 import { MEM_MAP, PALETTE_16, formatHex12, toI16 } from '../../cpu/engine/isa.ts';
 import type { AstNode } from '../engine/parser.ts';
 import { findMostSpecificSourceMapForAddr } from '../engine/pipeline.ts';
 import { execAsmLine, linkedView, selectionForAsmLine, type CompilerAction, type CompilerState } from '../levels/compilerRuntime.ts';
+import { useReplayClock } from './useReplayClock.ts';
 import { ASM_STEP, ASM_X, ASM_Z, BELT_X, BELT_Z, CPU_POS, buildPipelineLayout, focusRootFor, type V3 } from './pipelineLayout.ts';
 
 export interface PipelineSceneOptions {
@@ -23,36 +22,6 @@ const ACCENT = COLORS.world.compiler;
 
 const ease = (p: number) => 1 - (1 - p) ** 3;
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-
-/** Seconds since the last explicit compile; stays at BUILD_END when idle or with reduced motion. */
-function useBuildClock(trigger: number): number {
-  const [t, setT] = useState(BUILD_END);
-  const start = useRef<number | null>(null);
-  const first = useRef(true);
-  const last = useRef(0);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    if (prefersReducedMotion()) return;
-    start.current = performance.now();
-    last.current = 0;
-    setT(0);
-  }, [trigger]);
-  useFrame(() => {
-    if (start.current === null) return;
-    const e = (performance.now() - start.current) / 1000;
-    if (e >= BUILD_END) {
-      start.current = null;
-      setT(BUILD_END);
-    } else if (e - last.current > 1 / 30) {
-      last.current = e;
-      setT(e);
-    }
-  });
-  return t;
-}
 
 function tokenColor(kind: string): string {
   switch (kind) {
@@ -145,7 +114,7 @@ export function PipelineScene({ state, dispatch, quality, options }: LevelViewPr
   const fallbackLine = focusLineOf(state.source, options.focusPattern);
   const root = useMemo(() => focusRootFor(state.compiled, state.source, view.primaryNodeId, fallbackLine), [state.compiled, state.source, view.primaryNodeId, fallbackLine]);
   const layout = useMemo(() => buildPipelineLayout(state.compiled, root, { treeTop: options.screen ? 3.9 : undefined }), [state.compiled, root, options.screen]);
-  const t = useBuildClock(state.compileTick);
+  const t = useReplayClock(state.compileTick, BUILD_END);
   const m = state.machine;
 
   const execLine = execAsmLine(state);

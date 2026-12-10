@@ -265,3 +265,232 @@
   padding: 0;
   font-size: 10px;
 }
+
+/* C07 grammar workbench */
+.gram {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+.gram__rules,
+.gram__cases {
+  flex: none;
+}
+.gram__rules > .chip__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gram__rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.gram__lhs {
+  flex: none;
+  width: 118px;
+  padding-top: 3px;
+  color: var(--violet);
+  font-size: var(--t-sm);
+  text-align: right;
+}
+.gram__alts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gram__alt {
+  padding: 3px 9px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  cursor: pointer;
+  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+}
+.gram__alt:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--violet);
+}
+.gram__alt[data-on='true'] {
+  border-style: solid;
+  border-color: var(--violet);
+  background: rgba(162, 133, 255, 0.18);
+  color: var(--ink);
+}
+.gram__alt[data-locked='true'] {
+  border-color: var(--line-strong);
+  background: rgba(5, 6, 18, 0.5);
+  color: var(--ink-2);
+  cursor: default;
+}
+.gram__caselist {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.gram__case {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: rgba(5, 6, 18, 0.4);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.gram__case[aria-pressed='true'] {
+  border-color: var(--cyan);
+}
+.gram__case[data-ok='true'] {
+  box-shadow: inset 3px 0 0 var(--green);
+}
+.gram__case[data-ok='false'] {
+  box-shadow: inset 3px 0 0 var(--coral);
+}
+.gram__expect {
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+}
+.gram__verdict {
+  font-size: var(--t-xs);
+  text-align: right;
+}
+.gram__case[data-ok='true'] .gram__verdict {
+  color: var(--green);
+}
+.gram__case[data-ok='false'] .gram__verdict {
+  color: var(--coral);
+}
+.gram__custom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: var(--t-sm);
+}
+.gram__custom input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: rgba(5, 6, 18, 0.6);
+  color: var(--ink);
+  font-size: var(--t-sm);
+}
+.gram__custom input:focus {
+  outline: none;
+  border-color: var(--cyan);
+}
+.gram__views {
+  flex: 1;
+  min-height: 140px;
+  display: flex;
+  flex-direction: column;
+}
+.gram__views .chip__head .tabs {
+  padding: 0;
+}
+.gram__views-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.gram__diagrams {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mc-rr {
+  margin: 0;
+}
+.mc-rr__name {
+  margin-bottom: 2px;
+  color: var(--violet);
+  font-family: var(--font-code);
+  font-size: var(--t-xs);
+}
+.mc-rr__svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.mc-rr__rail {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.4;
+}
+.mc-rr__nt {
+  fill: rgba(162, 133, 255, 0.14);
+  stroke: var(--violet);
+}
+.mc-rr__t {
+  fill: rgba(87, 227, 240, 0.1);
+  stroke: var(--cyan);
+}
+.mc-rr__ntext,
+.mc-rr__ttext {
+  font-family: var(--font-code);
+  font-size: 12px;
+}
+.mc-rr__ntext {
+  fill: var(--ink);
+}
+.mc-rr__ttext {
+  fill: var(--cyan);
+}
+.gram__deriv {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--t-sm);
+}
+.gram__deriv-head {
+  margin: 0;
+  color: var(--ink-2);
+}
+.gram__fail {
+  margin: 0;
+  color: var(--coral);
+}
+.gram__steps {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.gram__steps li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.gram__nt {
+  color: var(--violet);
+}
+.gram__new {
+  color: var(--gold);
+}
+.gram__by {
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+}
+.s-label.mc-gram-label {
+  background: transparent;
+  padding: 0;
+  font-family: var(--font-code);
+  font-size: 11px;
+  color: var(--wafer);
+  font-weight: 600;
+}

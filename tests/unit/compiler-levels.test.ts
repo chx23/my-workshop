@@ -19,6 +19,16 @@ import {
   type CompilerState,
 } from '../../src/worlds/compiler/levels/compilerRuntime.ts';
 import { buildPipelineLayout, focusRootFor } from '../../src/worlds/compiler/scenes/pipelineLayout.ts';
+import { layoutParseTree } from '../../src/worlds/compiler/scenes/ParseTreeScene.tsx';
+import {
+  analyse,
+  createGrammarState,
+  gradeGrammar,
+  reduceGrammar,
+  serializeGrammarDraft,
+  type GrammarAction,
+  type GrammarState,
+} from '../../src/worlds/compiler/levels/grammarRuntime.ts';
 
 const MINI_C_LESSONS = ['C01', 'C02', 'C03', 'C04', 'C05', 'C06'] as const;
 
@@ -181,5 +191,70 @@ describe('Mini-C level runtime', () => {
     const s = mod.createInitialState();
     expect(mod.autoSolve(s)).toEqual([]);
     expect((await mod.grade(s)).passed).toBe(true);
+  });
+});
+
+describe('C07 grammar level', () => {
+  it('fails from the skeleton grammar and passes after its own demo, even from a messy draft', async () => {
+    const mod = (await load('C07')) as LevelModule<GrammarState, GrammarAction>;
+    const initial = await mod.grade(mod.createInitialState());
+    expect(initial.passed).toBe(false);
+    expect(initial.checks.find((c) => c.label.includes('z = x + y'))?.detail).toContain('第 4 个单词「+」');
+    expect((await gradeAutoSolve(mod)).passed).toBe(true);
+
+    const messy = mod.createInitialState({ enabled: ['S2', 'E4', 'T4', 'E5'], caseIndex: 3 });
+    const script = mod.autoSolve(messy);
+    const total = script.reduce((s, a) => s + a.delayMs, 0);
+    expect(total).toBeGreaterThanOrEqual(15000);
+    expect(total).toBeLessThanOrEqual(40000);
+    expect(script.every((a) => (a.caption ?? '').length > 4)).toBe(true);
+    const final = applyActions(mod, messy, script);
+    expect((await mod.grade(final)).passed).toBe(true);
+    // The demo shows an ambiguous grammar on the way.
+    expect(script.some((a) => a.action.type === 'showTree')).toBe(true);
+  });
+
+  it('grades with the real parser: ambiguity and over-acceptance both fail', () => {
+    const solved = ['E1', 'E2', 'E3', 'T1', 'T2', 'T3'];
+    expect(gradeGrammar(createGrammarState({ enabled: solved })).passed).toBe(true);
+    const ambiguous = gradeGrammar(createGrammarState({ enabled: [...solved, 'E4'] }));
+    expect(ambiguous.passed).toBe(false);
+    expect(ambiguous.checks.find((c) => c.label.includes('y = x + y + z'))?.detail).toContain('二义');
+    const loose = gradeGrammar(createGrammarState({ enabled: [...solved, 'S2'] }));
+    expect(loose.passed).toBe(false);
+    expect(loose.checks.find((c) => c.label === '应拒绝：x + y')?.detail).toContain('不该被接受');
+    // Hidden sentences matter too: dropping ÷ still passes every public accept case except g3.
+    const noDivide = gradeGrammar(createGrammarState({ enabled: ['E1', 'E2', 'E3', 'T1', 'T2'] }));
+    expect(noDivide.checks.filter((c) => !c.passed).map((c) => c.label)).toEqual(['应接受：x = y − z ÷ x', '应接受：隐藏句子']);
+  });
+
+  it('reducer keeps locked rules, ignores no-op toggles and round-trips drafts', () => {
+    let s = createGrammarState();
+    expect(reduceGrammar(s, { type: 'set', id: 'S1', on: false })).toBe(s);
+    expect(reduceGrammar(s, { type: 'set', id: 'E1', on: true })).toBe(s);
+    expect(reduceGrammar(s, { type: 'set', id: 'NOPE', on: true })).toBe(s);
+    s = reduceGrammar(s, { type: 'set', id: 'T2', on: true });
+    expect(s.enabled).toContain('T2');
+    expect(s.growTick).toBe(1);
+    s = reduceGrammar(s, { type: 'custom', text: 'z = y × x' });
+    expect(s.caseIndex).toBe(-1);
+    const back = createGrammarState(serializeGrammarDraft(s));
+    expect(back.enabled).toEqual(s.enabled);
+    expect(back.custom).toBe('z = y × x');
+    expect(back.caseIndex).toBe(-1);
+    for (const bad of [null, 'x', { enabled: 'E2' }, { enabled: [1, 2] }]) {
+      expect(createGrammarState(bad).enabled).toEqual(createGrammarState().enabled);
+    }
+    expect(createGrammarState({ enabled: ['E2'] }).enabled).toEqual(['S1', 'E2', 'F1', 'F2', 'F3']);
+  });
+
+  it('parse-tree layout puts every terminal on the ribbon under its token', () => {
+    const o = analyse(['S1', 'E1', 'E2', 'T1', 'T2', 'F1', 'F2', 'F3'], 'z = x + y × z');
+    const { nodes, leafX, steps } = layoutParseTree(o.trees[0], o.tokens.length);
+    const leaves = nodes.filter((n) => n.tree.productionId === null);
+    expect(leaves.map((l) => l.tree.symbol)).toEqual(['z', '=', 'x', '+', 'y', '*', 'z']);
+    leaves.forEach((l) => expect(l.position[0]).toBeCloseTo(leafX[l.tree.tokenIndex!]));
+    expect(nodes[0].tree.symbol).toBe('Statement');
+    expect(steps).toBe(nodes.length - leaves.length);
   });
 });

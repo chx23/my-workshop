@@ -27,7 +27,7 @@ const module: LevelModule<SortState, SortAction> = {
   serializeDraft: serializeSortDraft,
   Scene: CardsScene,
   Panel: SortPanel,
-  camera: { position: [1.5, 3.8, 10], target: [1.5, 1.2, 0] },
+  camera: { position: [1.4, 3.6, 11.2], target: [1.4, 1.6, 0] },
 };
 
 export default module;

@@ -27,7 +27,7 @@ const module: LevelModule<LoopState, LoopAction> = {
   serializeDraft: serializeLoopDraft,
   Scene: FlowchartScene,
   Panel: LoopPanel,
-  camera: { position: [1.0, 3.4, 12.5], target: [1.0, 1.4, 0] },
+  camera: { position: [1.3, 3.2, 12.8], target: [1.3, 1.9, 0] },
 };
 
 export default module;

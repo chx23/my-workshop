@@ -17,7 +17,7 @@ const CEIL = 5.2;
 /** Steps that map to the ceiling height. */
 const SCALE = 1600;
 const x0 = -((N_MAX - 1) * DX) / 2;
-const zOf = (k: number) => (k - (GROWTH.length - 1) / 2) * DZ;
+const zOf = (k: number) => ((GROWTH.length - 1) / 2 - k) * DZ;
 const hOf = (v: number) => Math.max(0.03, Math.min(CEIL, (v / SCALE) * CEIL));
 
 export function TerrainScene({ state, quality }: LevelViewProps<GrowthState, GrowthAction>) {
@@ -30,7 +30,7 @@ export function TerrainScene({ state, quality }: LevelViewProps<GrowthState, Gro
         const over = (v / SCALE) * CEIL > CEIL;
         const lit = n === state.n;
         const base = lerpColor(COLORS.world.algo, COLORS.cyan, k / (GROWTH.length - 1));
-        const color = over ? COLORS.coral : lit ? COLORS.gold : lerpColor(lerpColor(COLORS.bit0, base, 0.35 + 0.65 * (h / CEIL)), base, n <= state.n ? 0.25 : 0);
+        const color = over ? lerpColor(base, COLORS.coral, 0.55) : lit ? COLORS.gold : lerpColor(lerpColor(COLORS.bit0, base, 0.35 + 0.65 * (h / CEIL)), base, n <= state.n ? 0.25 : 0);
         out.push({ position: [x0 + (n - 1) * DX, h / 2, zOf(k)], scale: [DX * 0.86, h, DZ * 0.7], color });
       }
     });
@@ -46,7 +46,7 @@ export function TerrainScene({ state, quality }: LevelViewProps<GrowthState, Gro
         <planeGeometry args={[N_MAX * DX + 0.6, GROWTH.length * DZ + 0.4]} />
         <meshBasicMaterial color={COLORS.coral} transparent opacity={0.06} depthWrite={false} toneMapped={false} />
       </mesh>
-      <Label position={[x0 + N_MAX * DX + 0.2, CEIL, zOf(0) - 0.6]} size="sm" tone="coral">
+      <Label position={[x0 + N_MAX * DX + 0.2, CEIL, zOf(GROWTH.length - 1) - 0.6]} size="sm" tone="coral">
         {SCALE} 步
       </Label>
       {GROWTH.map((g, k) => (
@@ -62,11 +62,11 @@ export function TerrainScene({ state, quality }: LevelViewProps<GrowthState, Gro
           </Label>
         );
       })}
-      <Label position={[sx, -0.25, zOf(GROWTH.length - 1) + 1.0]} size="md" tone="gold">
+      <Label position={[sx, -0.25, zOf(0) + 1.0]} size="md" tone="gold">
         n = {state.n}
       </Label>
       {[1, 10, 20, 30, 40].map((n) => (
-        <Label key={n} position={[x0 + (n - 1) * DX, -0.2, zOf(GROWTH.length - 1) + 0.5]} size="sm" tone="dim">
+        <Label key={n} position={[x0 + (n - 1) * DX, -0.2, zOf(0) + 0.5]} size="sm" tone="dim">
           {n}
         </Label>
       ))}

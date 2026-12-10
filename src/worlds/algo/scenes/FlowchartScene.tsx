@@ -84,7 +84,7 @@ export function FlowchartScene({ state }: LevelViewProps<LoopState, LoopAction>)
   const printed = trace.events.slice(0, cursor).filter((e) => e.kind === 'node' && e.node === 'body');
   const count = ev && ev.kind === 'node' ? ev.count : c.program.init;
   const runaway = !trace.result.halted && cursor >= trace.events.length;
-  const outX = 5.0;
+  const outX = 4.4;
   return (
     <group>
       <DieFloor size={30} color={COLORS.world.algo} />

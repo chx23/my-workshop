@@ -33,7 +33,7 @@ const module: LevelModule<RecState, RecAction> = {
   Scene: StackTowerScene,
   Panel: RecursionPanel,
   intro: INTRO,
-  camera: { position: [1.2, 3.4, 11.5], target: [1.2, 0.5, 0] },
+  camera: { position: [1.0, 2.8, 10.5], target: [1.0, 1.2, 0] },
 };
 
 export default module;

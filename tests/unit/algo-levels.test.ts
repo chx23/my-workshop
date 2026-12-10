@@ -56,3 +56,65 @@ describe.each(REGISTERED.filter((l) => l.kind === 'lesson').map((l) => l.id))('l
     for (const bad of [null, 42, 'x', { quiz: 7, picks: 'no' }, []]) expect(mod.createInitialState(bad)).toEqual(fresh);
   });
 });
+
+describe('sandbox S-ALGO', () => {
+  it('starts ungraded, passes once a run is replayed to the end, and its demo reaches that point', async () => {
+    const mod = await load('S-ALGO');
+    expect((await mod.grade(mod.createInitialState())).passed).toBe(false);
+    expect((await gradeAutoSolve(mod)).passed).toBe(true);
+  });
+
+  it('searches the sorted data and sorts the raw data', async () => {
+    const { inputOf, runOf } = await import('../../src/worlds/algo/levels/sandboxRuntime.ts');
+    expect(inputOf({ algo: 'binary', text: '5 1 3' })).toEqual([1, 3, 5]);
+    expect(inputOf({ algo: 'insertion', text: '5 1 3, x 2000' })).toEqual([5, 1, 3]);
+    const run = runOf({ algo: 'binary', text: '5 1 3', target: 3 });
+    expect(run.events.at(-1)?.kind).toBe('found');
+  });
+});
+
+describe('player paths the demos do not take', () => {
+  it('DS02: writing Bill before Carol loses David and Fred', async () => {
+    const r = await import('../../src/worlds/algo/levels/listRuntime.ts');
+    const { unreachable } = await import('../../src/worlds/algo/engine/linkedList.ts');
+    const s = r.reduceList(r.createListState(), { type: 'write', address: 0x33, value: r.CAROL });
+    const lost = unreachable(s.mem, r.NODE_ADDRESSES.filter((a) => a !== r.CAROL));
+    expect(lost.sort()).toEqual([0x3c, 0x4a]);
+    expect(r.gradeList(s).passed).toBe(false);
+  });
+
+  it('DS03: queue and stack buttons do nothing before the predictions are committed', async () => {
+    const r = await import('../../src/worlds/algo/levels/queueRuntime.ts');
+    const s0 = r.createQueueState();
+    expect(r.reduceQueueLevel(s0, { type: 'dequeue' })).toBe(s0);
+    expect(r.reduceQueueLevel(s0, { type: 'push' })).toBe(s0);
+  });
+
+  it('FS01: taking the larger record counts a mistake and does not advance', async () => {
+    const r = await import('../../src/worlds/algo/levels/mergeRuntime.ts');
+    let s = r.createMergeState();
+    s = r.reduceMerge(s, { type: 'answer', id: 'comps', value: r.MERGE_QUESTIONS[0].expected() });
+    s = r.reduceMerge(s, { type: 'commit', id: 'comps' });
+    const wrong = r.mergeTakes()[0].from === 0 ? 1 : 0;
+    const t = r.reduceMerge(s, { type: 'take', from: wrong });
+    expect(t.takes).toEqual([]);
+    expect(t.mistakes).toBe(1);
+  });
+
+  it('DS04: a misplaced node is reported by slot number', async () => {
+    const r = await import('../../src/worlds/algo/levels/treeRuntime.ts');
+    let s = r.createTreeState();
+    s = r.reduceTree(s, { type: 'select', label: 'H' });
+    s = r.reduceTree(s, { type: 'place', index: 13 });
+    const g = r.gradeTree(s);
+    expect(g.passed).toBe(false);
+    expect(g.checks[0].passed).toBe(false);
+  });
+
+  it('FS02: 40 buckets bunch the multiples of 5, the prime 41 spreads them', async () => {
+    const { collisionCount } = await import('../../src/worlds/algo/engine/hashing.ts');
+    const { KEYS } = await import('../../src/worlds/algo/levels/hashRuntime.ts');
+    expect(collisionCount(KEYS, 40)).toBe(3);
+    expect(collisionCount(KEYS, 41)).toBe(1);
+  });
+});

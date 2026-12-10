@@ -24,6 +24,7 @@ import { CircuitEditor } from './CircuitEditor.tsx';
 import { nodeTitle } from './GateNode.tsx';
 import { Palette } from './Palette.tsx';
 import { TruthTable, Waveform } from './SignalViews.tsx';
+import { prefetchJudge } from '../levels/prefetchJudge.ts';
 import './logic.css';
 
 type BottomTab = 'table' | 'wave' | 'check';
@@ -94,6 +95,7 @@ function Inspector({ state, dispatch, disabled }: { state: CircuitState; dispatc
 
 /** Dock for every circuit lesson: palette, React Flow board, truth table / waveform, checks. */
 export function CircuitWorkbench({ state, dispatch, autoPlaying, grade }: LevelViewProps<CircuitState, CircuitAction>) {
+  useEffect(prefetchJudge, []);
   const spec = getLogicLevel(state.levelId);
   const clocked = isClocked(state.levelId);
   const lib = fullLibrary(state);

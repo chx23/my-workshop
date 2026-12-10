@@ -1,0 +1,205 @@
+import { useRef, useState } from 'react';
+import { ALL_LESSONS, LESSON_BY_ID, WORLD_BY_ID } from '../catalog.ts';
+import { computeTrackProgress } from '../contracts.ts';
+import { navigate, type Route } from '../router.ts';
+import { exportWorkspaceJson, importWorkspaceJson } from '../storage.ts';
+import { useWorkspace } from '../store.ts';
+import { Button, Modal, Segmented, toast } from '../ui/kit.tsx';
+
+function ChipMark() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden>
+      <rect x="5" y="5" width="14" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <rect x="9" y="9" width="6" height="6" rx="1" fill="var(--gold)" />
+      {[8, 12, 16].map((p) => (
+        <g key={p} stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+          <line x1={p} y1="2" x2={p} y2="5" />
+          <line x1={p} y1="19" x2={p} y2="22" />
+          <line x1="2" y1={p} x2="5" y2={p} />
+          <line x1="19" y1={p} x2="22" y2={p} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function ProgressRing({ percent }: { percent: number }) {
+  const r = 9;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden>
+      <circle cx="12" cy="12" r={r} fill="none" stroke="var(--bit-0)" strokeWidth="3" />
+      <circle
+        cx="12"
+        cy="12"
+        r={r}
+        fill="none"
+        stroke="var(--gold)"
+        strokeWidth="3"
+        strokeDasharray={`${(percent / 100) * c} ${c}`}
+        strokeLinecap="round"
+        transform="rotate(-90 12 12)"
+      />
+    </svg>
+  );
+}
+
+export function TopBar({ route }: { route: Route }) {
+  const ws = useWorkspace((s) => s.ws);
+  const setUnlockMode = useWorkspace((s) => s.setUnlockMode);
+  const setQuality = useWorkspace((s) => s.setQuality);
+  const replace = useWorkspace((s) => s.replace);
+  const resetProgress = useWorkspace((s) => s.resetProgress);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const progress = computeTrackProgress(ALL_LESSONS, ws.completions);
+
+  const world = route.name !== 'map' ? WORLD_BY_ID[route.world].meta : null;
+  const lesson = route.name === 'level' ? LESSON_BY_ID[route.lessonId] : null;
+
+  const doExport = () => {
+    const blob = new Blob([exportWorkspaceJson(ws)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cs-workshop-存档-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast('存档已导出', 'success');
+  };
+
+  const doImport = async (file: File) => {
+    const result = importWorkspaceJson(await file.text());
+    if (result.ok) {
+      replace(result.value);
+      toast('存档已导入', 'success');
+    } else {
+      toast(`导入失败：${result.error}`, 'error');
+    }
+  };
+
+  return (
+    <header className="topbar">
+      <button type="button" className="topbar__brand" onClick={() => navigate({ name: 'map' })} aria-label="回到芯片地图">
+        <ChipMark />
+        <span>CS Workshop</span>
+      </button>
+      <nav className="topbar__crumbs" aria-label="当前位置">
+        {world ? (
+          <>
+            <span className="topbar__sep" aria-hidden>
+              /
+            </span>
+            <button
+              type="button"
+              className="topbar__crumb"
+              style={{ color: `var(${world.accentVar})` }}
+              onClick={() => navigate({ name: 'world', world: world.id })}
+            >
+              {world.title}
+            </button>
+          </>
+        ) : null}
+        {lesson ? (
+          <>
+            <span className="topbar__sep" aria-hidden>
+              /
+            </span>
+            <span className="topbar__crumb topbar__crumb--here">
+              <span className="mono">{lesson.kind === 'sandbox' ? '沙盒' : lesson.id}</span> {lesson.title}
+            </span>
+          </>
+        ) : null}
+      </nav>
+      <div className="topbar__right">
+        <div className="topbar__progress" data-testid="topbar-progress-badge" title="全部关卡完成度">
+          <ProgressRing percent={progress.percent} />
+          <span className="mono">
+            {progress.completed}/{progress.total}
+          </span>
+        </div>
+        <Segmented
+          aria-label="解锁方式"
+          value={ws.unlockMode}
+          onChange={setUnlockMode}
+          options={[
+            { value: 'guided', label: '闯关', testId: 'unlock-guided' },
+            { value: 'demo', label: '全部解锁', testId: 'unlock-demo' },
+          ]}
+        />
+        <div className="topbar__menu">
+          <Button size="sm" variant="quiet" aria-expanded={menuOpen} aria-haspopup="menu" data-testid="settings-menu-btn" onClick={() => setMenuOpen((v) => !v)}>
+            设置
+          </Button>
+          {menuOpen ? (
+            <div className="topbar__dropdown chip chip--strong" role="menu" onMouseLeave={() => setMenuOpen(false)}>
+              <div className="topbar__dropdown-group">
+                <span className="faint">画质</span>
+                <Segmented
+                  aria-label="画质"
+                  value={ws.quality}
+                  onChange={setQuality}
+                  options={[
+                    { value: 'auto', label: '自动' },
+                    { value: 'high', label: '高' },
+                    { value: 'low', label: '流畅', testId: 'quality-low' },
+                  ]}
+                />
+              </div>
+              <button type="button" role="menuitem" className="topbar__item" data-testid="export-json-btn" onClick={doExport}>
+                导出存档
+              </button>
+              <button type="button" role="menuitem" className="topbar__item" onClick={() => fileRef.current?.click()}>
+                导入存档
+              </button>
+              <button type="button" role="menuitem" className="topbar__item topbar__item--danger" data-testid="reset-progress-btn" onClick={() => setConfirmReset(true)}>
+                清空进度
+              </button>
+            </div>
+          ) : null}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            data-testid="import-json-input"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void doImport(f);
+              e.target.value = '';
+            }}
+          />
+        </div>
+      </div>
+      {confirmReset ? (
+        <Modal
+          title="清空全部进度？"
+          testId="reset-confirm-modal"
+          onClose={() => setConfirmReset(false)}
+          actions={
+            <>
+              <Button data-testid="cancel-reset-btn" onClick={() => setConfirmReset(false)}>
+                保留进度
+              </Button>
+              <Button
+                variant="primary"
+                data-testid="confirm-reset-btn"
+                onClick={() => {
+                  resetProgress();
+                  setConfirmReset(false);
+                  setMenuOpen(false);
+                  toast('进度已清空');
+                }}
+              >
+                清空进度
+              </Button>
+            </>
+          }
+        >
+          所有关卡的完成记录和草稿都会删除，画质与解锁方式保留。想留底的话，先导出存档。
+        </Modal>
+      ) : null}
+    </header>
+  );
+}

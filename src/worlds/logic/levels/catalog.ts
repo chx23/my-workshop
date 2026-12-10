@@ -1,4 +1,4 @@
-import { ALL_SANDBOXES, LOGIC_LESSONS } from '../../../platform/catalog.ts';
+import { LOGIC_LESSONS } from '../meta.ts';
 import type {
   GateType,
   Inputs,
@@ -83,7 +83,7 @@ const FETCH_ALL: readonly GateType[] = [...SEQUENTIAL_ALL, 'ROM'];
 const CPU_ALL: readonly GateType[] = [...FETCH_ALL, 'RAM'];
 
 const PLATFORM_META = new Map(
-  [...LOGIC_LESSONS, ...ALL_SANDBOXES.filter((s) => s.id === 'S-LOGIC')].map((item) => [
+  LOGIC_LESSONS.map((item) => [
     item.id as LogicLevelId,
     item,
   ])

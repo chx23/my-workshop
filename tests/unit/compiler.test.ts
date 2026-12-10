@@ -38,7 +38,8 @@ import {
   type MachineState,
 } from '../../src/worlds/cpu/engine/machine.ts';
 import { runAutoSolveSequence } from '../../src/platform/autoSolve.ts';
-import { COMPILER_LESSONS } from '../../src/platform/catalog.ts';
+import { COMPILER_LESSONS as COMPILER_ITEMS } from '../../src/worlds/compiler/meta.ts';
+const COMPILER_LESSONS = COMPILER_ITEMS.filter((l) => l.kind === 'lesson' && l.id !== 'C07');
 
 function compileAndRun(source: string, inputs: readonly number[] = [], maxSteps = 50000): MachineState {
   const compiled = compileMiniC(source);

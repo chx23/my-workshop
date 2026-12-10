@@ -1,0 +1,54 @@
+import { create } from 'zustand';
+import { mergeCompletion, type CompletionRecord, type QualityMode, type UnifiedWorkspace, type UnlockMode, type WorldId } from './contracts.ts';
+import { createDefaultWorkspace, loadWorkspace, resetWorkspaceProgress, saveWorkspace } from './storage.ts';
+
+interface WorkspaceStore {
+  readonly ws: UnifiedWorkspace;
+  readonly epoch: number;
+  setUnlockMode(mode: UnlockMode): void;
+  setQuality(mode: QualityMode): void;
+  complete(record: CompletionRecord): void;
+  saveDraft(key: string, value: unknown): void;
+  markIntroSeen(lessonId: string): void;
+  setActive(world: WorldId, lessonId: string): void;
+  replace(ws: UnifiedWorkspace): void;
+  resetProgress(): void;
+}
+
+const touch = (ws: UnifiedWorkspace, patch: Partial<UnifiedWorkspace>): UnifiedWorkspace => ({
+  ...ws,
+  ...patch,
+  updatedAt: new Date().toISOString(),
+});
+
+export const useWorkspace = create<WorkspaceStore>((set, get) => ({
+  ws: typeof window === 'undefined' ? createDefaultWorkspace() : loadWorkspace(),
+  epoch: 0,
+  setUnlockMode: (unlockMode) => set({ ws: touch(get().ws, { unlockMode }) }),
+  setQuality: (quality) => set({ ws: touch(get().ws, { quality }) }),
+  complete: (record) => set({ ws: touch(get().ws, { completions: mergeCompletion(get().ws.completions, record) }) }),
+  saveDraft: (key, value) => set({ ws: touch(get().ws, { drafts: { ...get().ws.drafts, [key]: value } }) }),
+  markIntroSeen: (lessonId) => set({ ws: touch(get().ws, { introsSeen: { ...get().ws.introsSeen, [lessonId]: true } }) }),
+  setActive: (world, lessonId) => {
+    if (get().ws.activeLessons[world] === lessonId) return;
+    set({ ws: touch(get().ws, { activeLessons: { ...get().ws.activeLessons, [world]: lessonId } }) });
+  },
+  replace: (ws) => set({ ws, epoch: get().epoch + 1 }),
+  resetProgress: () => set({ ws: resetWorkspaceProgress(get().ws), epoch: get().epoch + 1 }),
+}));
+
+/** Persists the workspace (debounced) whenever it changes. */
+export function startWorkspacePersistence(): () => void {
+  let timer: number | undefined;
+  const unsub = useWorkspace.subscribe((s, prev) => {
+    if (s.ws === prev.ws) return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => saveWorkspace(useWorkspace.getState().ws), 250);
+  });
+  const flush = () => saveWorkspace(useWorkspace.getState().ws);
+  window.addEventListener('beforeunload', flush);
+  return () => {
+    unsub();
+    window.removeEventListener('beforeunload', flush);
+  };
+}

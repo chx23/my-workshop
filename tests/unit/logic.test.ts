@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LOGIC_LESSONS } from '../../src/platform/catalog.ts';
+import { LOGIC_LESSONS as LOGIC_ITEMS } from '../../src/worlds/logic/meta.ts';
+const LOGIC_LESSONS = LOGIC_ITEMS.filter((l) => l.kind === 'lesson');
 import { assemble, disassemble } from '../../src/worlds/logic/engine/assembler.ts';
 import {
   applyLogicAutoSolveFinalState,

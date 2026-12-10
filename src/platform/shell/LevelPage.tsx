@@ -1,0 +1,523 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useAutoSolveRunner, type AutoSolveSpeed } from '../autoSolve.ts';
+import { LESSON_BY_ID, WORLD_BY_ID, getLevelLoader, getNextLesson } from '../catalog.ts';
+import type { GradeResult, LessonMeta, LevelModule, LevelPhase, ResolvedQuality } from '../contracts.ts';
+import { toAutoSolveSteps } from '../level/runLevel.ts';
+import { lessonRoute, navigate } from '../router.ts';
+import { useWorkspace } from '../store.ts';
+import { Stage } from '../three/Stage.tsx';
+import { COLORS, ChipBlock, DieFloor, Label, PulseRing } from '../three/primitives.tsx';
+import { Button, ChipPanel, Segmented, Tabs, toast } from '../ui/kit.tsx';
+
+const DRAFT_PREFIX = 'v3:';
+const DEFAULT_CAMERA = { position: [8, 8, 12] as const, target: [0, 0.5, 0] as const };
+
+/* ------------------------------------------------------------------ */
+
+export function LevelPage({ lessonId, quality }: { lessonId: string; quality: ResolvedQuality }) {
+  const lesson = LESSON_BY_ID[lessonId];
+  const loader = getLevelLoader(lessonId);
+  const [mod, setMod] = useState<{ id: string; module: LevelModule } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const epoch = useWorkspace((s) => s.epoch);
+  const setActive = useWorkspace((s) => s.setActive);
+
+  useEffect(() => {
+    setActive(lesson.world, lesson.id);
+  }, [lesson, setActive]);
+
+  useEffect(() => {
+    let alive = true;
+    setError(null);
+    if (!loader) return;
+    loader()
+      .then((m) => alive && setMod({ id: lessonId, module: m }))
+      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      alive = false;
+    };
+  }, [lessonId, loader]);
+
+  if (!loader) return <UnderConstruction lesson={lesson} quality={quality} />;
+  if (error) {
+    return (
+      <main className="page page--level">
+        <div className="level-loading">关卡加载失败：{error}</div>
+      </main>
+    );
+  }
+  if (!mod || mod.id !== lessonId) {
+    return (
+      <main className="page page--level">
+        <div className="level-loading" aria-live="polite">
+          正在装载 {lesson.id}…
+        </div>
+      </main>
+    );
+  }
+  return <LevelRuntime key={`${lessonId}:${epoch}`} module={mod.module} lesson={lesson} quality={quality} />;
+}
+
+/* ------------------------------------------------------------------ */
+
+function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson: LessonMeta; quality: ResolvedQuality }) {
+  const ws = useWorkspace((s) => s.ws);
+  const saveDraft = useWorkspace((s) => s.saveDraft);
+  const complete = useWorkspace((s) => s.complete);
+  const markIntroSeen = useWorkspace((s) => s.markIntroSeen);
+  const world = WORLD_BY_ID[lesson.world].meta;
+  const draftKey = DRAFT_PREFIX + lesson.id;
+
+  const [state, setState] = useState(() => module.createInitialState(ws.drafts[draftKey]));
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const hasIntro = Boolean(module.intro?.length) && !ws.introsSeen[lesson.id];
+  const [phase, setPhase] = useState<LevelPhase>(hasIntro ? 'intro' : 'play');
+  const [grade, setGrade] = useState<GradeResult | null>(null);
+  const [hintsShown, setHintsShown] = useState(0);
+  const [panelTab, setPanelTab] = useState<'task' | 'hints' | 'course'>('task');
+  const [payoff, setPayoff] = useState(false);
+  const autoOrigin = useRef(false);
+  const auto = useAutoSolveRunner([lesson.id]);
+  const autoPlaying = auto.status === 'running';
+
+  /* dispatch: player actions mark the attempt as their own */
+  const apply = useCallback(
+    (action: unknown) => {
+      const next = module.reduce(stateRef.current, action);
+      stateRef.current = next;
+      setState(next);
+    },
+    [module]
+  );
+  const dispatch = useCallback(
+    (action: unknown) => {
+      if (auto.status === 'running') return;
+      if (auto.status === 'ready_to_submit') auto.markManualEdit();
+      autoOrigin.current = false;
+      if (grade && !grade.passed) setGrade(null);
+      apply(action);
+    },
+    [apply, auto, grade]
+  );
+
+  /* drafts (debounced) */
+  useEffect(() => {
+    if (!module.serializeDraft) return;
+    const t = window.setTimeout(() => saveDraft(draftKey, module.serializeDraft!(state)), 400);
+    return () => window.clearTimeout(t);
+  }, [state, module, draftKey, saveDraft]);
+
+  const startAuto = () => {
+    const fresh = module.createInitialState();
+    stateRef.current = fresh;
+    setState(fresh);
+    setGrade(null);
+    autoOrigin.current = true;
+    auto.start(toAutoSolveSteps(module.autoSolve(fresh), apply));
+  };
+
+  const submit = async () => {
+    setPhase('grading');
+    try {
+      const result = await module.grade(stateRef.current);
+      setGrade(result);
+      setPhase('result');
+      if (result.passed && lesson.kind === 'lesson') {
+        const origin = autoOrigin.current && auto.status === 'ready_to_submit' ? 'auto' : 'user';
+        complete({
+          lessonId: lesson.id,
+          completedAt: new Date().toISOString(),
+          origin,
+          hintsUsed: hintsShown,
+          ...(result.stars !== undefined ? { stars: result.stars } : {}),
+          summary: result.summary,
+        });
+        setPayoff(true);
+      } else if (!result.passed) {
+        toast(result.summary, 'error');
+      }
+    } catch (e) {
+      setPhase('play');
+      toast(`判题出错：${e instanceof Error ? e.message : String(e)}`, 'error');
+    }
+  };
+
+  const reset = () => {
+    auto.cancel();
+    autoOrigin.current = false;
+    const fresh = module.createInitialState();
+    stateRef.current = fresh;
+    setState(fresh);
+    setGrade(null);
+    setPhase('play');
+  };
+
+  const finishIntro = useCallback(() => {
+    setPhase((p) => (p === 'intro' ? 'play' : p));
+    markIntroSeen(lesson.id);
+  }, [lesson.id, markIntroSeen]);
+
+  const next = getNextLesson(lesson.id, ws.completions);
+  const done = ws.completions[lesson.id];
+  const viewProps = { state, dispatch, phase, quality, autoPlaying, grade, lesson };
+  const Scene = module.Scene;
+  const Panel = module.Panel;
+  const camera = module.camera ?? DEFAULT_CAMERA;
+  const introCaption = useIntroCaption(phase === 'intro' ? module.intro : undefined);
+
+  const actions = (
+    <div className="level-actions" data-testid="lesson-action-header">
+      {lesson.kind === 'lesson' ? (
+        <Button variant="auto" size="sm" data-testid="auto-solve-btn" disabled={autoPlaying || phase === 'intro'} onClick={startAuto}>
+          看演示
+        </Button>
+      ) : null}
+      <Button size="sm" onClick={reset} data-testid="reset-level-btn">
+        重来
+      </Button>
+      {lesson.kind === 'lesson' ? (
+        <Button variant="primary" size="sm" data-testid="submit-grade-btn" disabled={autoPlaying || phase === 'grading' || phase === 'intro'} onClick={submit}>
+          {phase === 'grading' ? '判题中…' : '提交判题'}
+        </Button>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <main
+      className={`page page--level level--${module.layout}`}
+      data-testid="level-page"
+      data-lesson={lesson.id}
+      data-phase={phase}
+      style={{ ['--accent' as string]: `var(${world.accentVar})` }}
+    >
+      <div className="level-stage">
+        <Stage
+          quality={quality}
+          camera={camera}
+          intro={module.intro}
+          introActive={phase === 'intro'}
+          onIntroDone={finishIntro}
+          ariaLabel={`${lesson.title}：三维演示`}
+          testId="level-stage"
+        >
+          <Scene {...viewProps} />
+          {payoff ? <PulseRing position={[0, 0.05, 0]} color={COLORS.gold} radius={6} trigger={done?.completedAt} /> : null}
+        </Stage>
+      </div>
+
+      <header className="level-hud">
+        <span className="level-hud__code mono" data-testid="lesson-id-pill">
+          {lesson.kind === 'sandbox' ? '沙盒' : lesson.id}
+        </span>
+        <div className="level-hud__text">
+          <h1 className="level-hud__title">{lesson.title}</h1>
+          <p className="level-hud__sub">
+            {lesson.subtitle}
+            <span className="faint">　{lesson.courseRef}</span>
+          </p>
+        </div>
+        {done ? (
+          <span className={`pill pill--${done.origin}`} data-testid="lesson-origin-badge">
+            {done.origin === 'user' ? '已通关' : done.origin === 'auto' ? '看过演示' : '参考'}
+            {done.stars ? ` ${'★'.repeat(done.stars)}` : ''}
+          </span>
+        ) : null}
+      </header>
+
+      {phase === 'intro' ? (
+        <div className="level-intro" data-testid="level-intro">
+          <p className="level-intro__caption" aria-live="polite">
+            {introCaption ?? module.brief.goal}
+          </p>
+          <Button size="sm" variant="quiet" onClick={finishIntro} data-testid="skip-intro-btn">
+            跳过开场
+          </Button>
+        </div>
+      ) : null}
+
+      <aside className="level-side chip chip--strong" aria-label="任务与提示">
+        <div className="chip__body">
+        {actions}
+        {auto.status !== 'idle' && auto.status !== 'cancelled' ? (
+          <AutoBar
+            status={auto.status}
+            label={auto.stepLabel}
+            percent={auto.progressPercent}
+            speed={auto.speed}
+            paused={auto.isPaused}
+            onSpeed={auto.setSpeed}
+            onPause={auto.togglePause}
+            onStop={auto.cancel}
+          />
+        ) : null}
+        {grade ? <GradeCard grade={grade} /> : null}
+        <Tabs
+          aria-label="关卡信息"
+          value={panelTab}
+          onChange={setPanelTab}
+          tabs={[
+            { value: 'task', label: '任务' },
+            { value: 'hints', label: `提示 ${hintsShown}/3`, testId: 'hints-tab' },
+            ...(module.brief.contrast ? [{ value: 'course' as const, label: '对照课本' }] : []),
+          ]}
+        />
+        <div className="level-side__body">
+          {panelTab === 'task' ? (
+            <div className="stack">
+              <p className="level-goal">{module.brief.goal}</p>
+              {module.brief.steps ? (
+                <ol className="level-steps">
+                  {module.brief.steps.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ol>
+              ) : null}
+            </div>
+          ) : null}
+          {panelTab === 'hints' ? (
+            <div className="stack">
+              {module.brief.hints.slice(0, hintsShown).map((h, i) => (
+                <p key={h} className="level-hint">
+                  <span className="faint mono">{i + 1}</span> {h}
+                </p>
+              ))}
+              {hintsShown < 3 ? (
+                <Button size="sm" onClick={() => setHintsShown((n) => n + 1)} data-testid="reveal-hint-btn">
+                  {hintsShown === 0 ? '给我一点提示' : hintsShown === 1 ? '再具体一点' : '几乎是答案了'}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+          {panelTab === 'course' && module.brief.contrast ? (
+            <div className="stack level-contrast">
+              <div>
+                <h3>课本上</h3>
+                <p>{module.brief.contrast.course}</p>
+              </div>
+              <div>
+                <h3>这一关</h3>
+                <p>{module.brief.contrast.here}</p>
+              </div>
+            </div>
+          ) : null}
+        </div>
+        </div>
+      </aside>
+
+      <section className="level-dock" aria-label="操作区">
+        <Panel {...viewProps} />
+      </section>
+
+      {payoff ? (
+        <Payoff
+          lesson={lesson}
+          takeaway={module.brief.takeaway}
+          grade={grade}
+          origin={done?.origin}
+          next={next}
+          onClose={() => setPayoff(false)}
+        />
+      ) : null}
+    </main>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function useIntroCaption(shots: LevelModule['intro']): string | null {
+  const [idx, setIdx] = useState(0);
+  useEffect(() => {
+    if (!shots?.length) return;
+    setIdx(0);
+    let i = 0;
+    let t: number;
+    const tick = () => {
+      i += 1;
+      if (i < shots.length) {
+        setIdx(i);
+        t = window.setTimeout(tick, shots[i].durationMs * 1.35);
+      }
+    };
+    t = window.setTimeout(tick, shots[0].durationMs * 1.35);
+    return () => window.clearTimeout(t);
+  }, [shots]);
+  return shots?.[idx]?.caption ?? null;
+}
+
+function AutoBar({
+  status,
+  label,
+  percent,
+  speed,
+  paused,
+  onSpeed,
+  onPause,
+  onStop,
+}: {
+  status: string;
+  label: string;
+  percent: number;
+  speed: AutoSolveSpeed;
+  paused: boolean;
+  onSpeed: (s: AutoSolveSpeed) => void;
+  onPause: () => void;
+  onStop: () => void;
+}) {
+  const ready = status === 'ready_to_submit';
+  return (
+    <div className="autobar" data-testid="auto-solve-bar" data-status={status}>
+      <div className="autobar__row">
+        <span className="autobar__label">{ready ? '演示完成，点「提交判题」让引擎验证' : paused ? `已暂停：${label}` : label}</span>
+      </div>
+      <div className="autobar__track" aria-hidden>
+        <span style={{ width: `${ready ? 100 : percent}%` }} />
+      </div>
+      {!ready ? (
+        <div className="autobar__row">
+          <Segmented
+            aria-label="演示速度"
+            value={speed}
+            onChange={onSpeed}
+            options={[
+              { value: 0.5, label: '0.5×', testId: 'auto-solve-speed-0.5' },
+              { value: 1, label: '1×', testId: 'auto-solve-speed-1' },
+              { value: 2, label: '2×', testId: 'auto-solve-speed-2' },
+            ]}
+          />
+          <Button size="sm" onClick={onPause} data-testid="auto-solve-pause-btn">
+            {paused ? '继续' : '暂停'}
+          </Button>
+          <Button size="sm" variant="quiet" onClick={onStop} data-testid="auto-solve-stop-btn">
+            停止
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function GradeCard({ grade }: { grade: GradeResult }) {
+  return (
+    <div className={`grade grade--${grade.passed ? 'pass' : 'fail'}`} data-testid="submission-banner" role="status">
+      <p className="grade__summary">{grade.summary}</p>
+      {grade.metrics?.length ? (
+        <div className="row">
+          {grade.metrics.map((m) => (
+            <span key={m.label} className="pill">
+              {m.label} <span className="mono">{m.value}</span>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <ul className="grade__checks">
+        {grade.checks.map((c) => (
+          <li key={c.label} data-passed={c.passed}>
+            <span aria-hidden>{c.passed ? '✓' : '✕'}</span>
+            <span>
+              {c.label}
+              {c.detail ? <span className="faint"> — {c.detail}</span> : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Payoff({
+  lesson,
+  takeaway,
+  grade,
+  origin,
+  next,
+  onClose,
+}: {
+  lesson: LessonMeta;
+  takeaway: string;
+  grade: GradeResult | null;
+  origin?: string;
+  next: LessonMeta | null;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const stars = grade?.stars ?? 0;
+  return (
+    <div className="payoff" role="dialog" aria-modal="true" aria-label="通关" data-testid="payoff">
+      <div className="payoff__card chip chip--lg chip--strong">
+        <p className="payoff__code mono">{lesson.id}</p>
+        <h2 className="payoff__title">{origin === 'auto' ? '演示验证通过' : '通关'}</h2>
+        {stars > 0 ? (
+          <p className="payoff__stars" aria-label={`${stars} 星`}>
+            {[1, 2, 3].map((i) => (
+              <span key={i} data-on={i <= stars}>
+                ★
+              </span>
+            ))}
+          </p>
+        ) : null}
+        <p className="payoff__takeaway">{takeaway}</p>
+        <div className="row" style={{ justifyContent: 'center' }}>
+          <Button onClick={onClose}>留在这里</Button>
+          {next ? (
+            <Button variant="primary" data-testid="next-lesson-btn" onClick={() => navigate(lessonRoute(next.id))}>
+              下一关：{next.id} {next.title}
+            </Button>
+          ) : (
+            <Button variant="primary" data-testid="next-lesson-btn" onClick={() => navigate({ name: 'world', world: lesson.world })}>
+              回到世界地图
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function UnderConstruction({ lesson, quality }: { lesson: LessonMeta; quality: ResolvedQuality }) {
+  const world = WORLD_BY_ID[lesson.world].meta;
+  const color = COLORS.world[lesson.world];
+  const blocks = useMemo(() => Array.from({ length: 9 }, (_, i) => ({ x: (i % 3) - 1, z: Math.floor(i / 3) - 1, h: 0.3 + ((i * 37) % 7) / 6 })), []);
+  return (
+    <main className="page page--level level--stage" data-testid="level-page" data-lesson={lesson.id} style={{ ['--accent' as string]: `var(${world.accentVar})` }}>
+      <div className="level-stage">
+        <Stage quality={quality} camera={DEFAULT_CAMERA} ariaLabel="施工中的关卡" testId="level-stage">
+          <DieFloor size={30} color={color} />
+          {blocks.map((b, i) => (
+            <ChipBlock key={i} position={[b.x * 2.2, b.h / 2, b.z * 2.2]} size={[1.8, b.h, 1.8]} color={color} glow={0.2} />
+          ))}
+          <Label position={[0, 2.8, 0]} tone="accent" size="lg">
+            施工中
+          </Label>
+        </Stage>
+      </div>
+      <header className="level-hud">
+        <span className="level-hud__code mono" data-testid="lesson-id-pill">
+          {lesson.kind === 'sandbox' ? '沙盒' : lesson.id}
+        </span>
+        <div className="level-hud__text">
+          <h1 className="level-hud__title">{lesson.title}</h1>
+          <p className="level-hud__sub">{lesson.subtitle}</p>
+        </div>
+      </header>
+      <aside className="level-side chip chip--strong">
+        <div className="chip__body">
+        <div className="level-side__body">
+          <p className="level-goal">这一关的三维舞台还在搭建。</p>
+          <p className="muted">内容：{lesson.subtitle}（{lesson.courseRef}）。</p>
+          <Button onClick={() => navigate({ name: 'world', world: lesson.world })}>回到{world.title}</Button>
+        </div>
+        </div>
+      </aside>
+    </main>
+  );
+}
+
+export type { ReactNode };

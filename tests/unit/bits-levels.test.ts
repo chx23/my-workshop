@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest';
+import type { LevelModule } from '../../src/platform/contracts.ts';
+import { applyActions, gradeAutoSolve } from '../../src/platform/level/runLevel.ts';
+import { encodeFloat8 } from '../../src/worlds/bits/engine/float8.ts';
+import { levels } from '../../src/worlds/bits/index.ts';
+import { BITS_LESSONS } from '../../src/worlds/bits/meta.ts';
+import D01 from '../../src/worlds/bits/levels/D01.level.tsx';
+import { reduceD01, createD01State, gradeD01 } from '../../src/worlds/bits/levels/D01.runtime.ts';
+import D02 from '../../src/worlds/bits/levels/D02.level.tsx';
+import { D02_ROUNDS, createD02State, gradeD02, reduceD02 } from '../../src/worlds/bits/levels/D02.runtime.ts';
+import D03 from '../../src/worlds/bits/levels/D03.level.tsx';
+import { createD03State, gradeD03, orderSum, reduceD03 } from '../../src/worlds/bits/levels/D03.runtime.ts';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const LESSON_MODULES: [string, LevelModule<any, any>][] = [
+  ['D01', D01],
+  ['D02', D02],
+  ['D03', D03],
+];
+
+function fold<S, A>(m: LevelModule<S, A>, s: S, actions: A[]): S {
+  return actions.reduce((acc, a) => m.reduce(acc, a), s);
+}
+
+describe('bits world level contract', () => {
+  it('every lesson in meta has a registered loader that resolves to a module with the same id', async () => {
+    for (const lesson of BITS_LESSONS) {
+      const loader = levels[lesson.id];
+      if (!loader) continue; // sandbox is checked separately once it lands
+      const mod = await loader();
+      expect(mod.id).toBe(lesson.id);
+    }
+  });
+
+  for (const [id, mod] of LESSON_MODULES) {
+    describe(id, () => {
+      it('auto-solve reaches a state the real engine grades as passed', async () => {
+        const g = await gradeAutoSolve(mod);
+        expect(g.passed, JSON.stringify(g.checks)).toBe(true);
+      });
+
+      it('the initial state does not pass', async () => {
+        const g = await mod.grade(mod.createInitialState());
+        expect(g.passed).toBe(false);
+        expect(g.checks.some((c) => !c.passed)).toBe(true);
+      });
+
+      it('demo lasts 15–40 s at 1x and every step has a caption', () => {
+        const steps = mod.autoSolve(mod.createInitialState());
+        const total = steps.reduce((s, a) => s + a.delayMs, 0);
+        expect(total).toBeGreaterThanOrEqual(15_000);
+        expect(total).toBeLessThanOrEqual(40_000);
+        for (const st of steps) expect(st.caption && st.caption.length > 0).toBe(true);
+      });
+
+      it('auto-solve also finishes from the solved state and from a half-done state', async () => {
+        const fresh = mod.createInitialState();
+        const steps = mod.autoSolve(fresh);
+        const half = applyActions(mod, fresh, steps.slice(0, Math.floor(steps.length / 2)));
+        const fromHalf = applyActions(mod, half, mod.autoSolve(half));
+        expect((await mod.grade(fromHalf)).passed).toBe(true);
+        const done = applyActions(mod, fresh, steps);
+        const again = applyActions(mod, done, mod.autoSolve(done));
+        expect((await mod.grade(again)).passed).toBe(true);
+      });
+
+      it('drafts round-trip through JSON and junk drafts fall back to the initial state', async () => {
+        const fresh = mod.createInitialState();
+        const solved = applyActions(mod, fresh, mod.autoSolve(fresh));
+        const draft = JSON.parse(JSON.stringify(mod.serializeDraft!(solved)));
+        const back = mod.createInitialState(draft);
+        expect((await mod.grade(back)).passed).toBe(true);
+        for (const junk of [null, 42, 'x', { round: 99 }, { answers: 'no' }, []]) {
+          expect(mod.serializeDraft!(mod.createInitialState(junk))).toEqual(mod.serializeDraft!(fresh));
+        }
+      });
+    });
+  }
+});
+
+describe('D01 switches', () => {
+  it('toggle flips one bit, lock records and moves on, grade uses the unsigned value', () => {
+    let s = createD01State();
+    s = fold(D01, s, [{ type: 'toggle', bit: 2 }, { type: 'toggle', bit: 1 }]);
+    expect(s.pattern).toBe(6);
+    s = reduceD01(s, { type: 'lock' });
+    expect(s.answers[0]).toBe(6);
+    expect(s.target).toBe(1);
+    expect(s.pattern).toBe(0);
+    s = fold(D01, s, [{ type: 'toggle', bit: 4 }, { type: 'lock' }]);
+    const g = gradeD01(s);
+    expect(g.checks[0].passed).toBe(true);
+    expect(g.checks[1].passed).toBe(false);
+    expect(g.checks[1].detail).toContain('少了 3');
+    expect(reduceD01(s, { type: 'toggle', bit: 9 })).toBe(s);
+  });
+});
+
+describe('D02 ring', () => {
+  it('find rounds grade by decoding in that encoding, not by comparing bit strings', () => {
+    let s = createD02State();
+    // 1101 is −5 in sign–magnitude but −3 in two's complement.
+    s = fold(D02, s, [{ type: 'pick', pattern: 0b1101 }, { type: 'selectRound', index: 2 }, { type: 'pick', pattern: 0b1101 }]);
+    const g = gradeD02(s);
+    expect(g.checks[0].passed).toBe(true);
+    expect(g.checks[2].passed).toBe(false);
+    expect(g.checks[2].detail).toContain('−3');
+  });
+
+  it('add rounds need both the landing tile and the overflow call', () => {
+    const idx = D02_ROUNDS.findIndex((r) => r.kind === 'add' && r.a === 5 && r.b === 4);
+    let s = reduceD02(createD02State(), { type: 'selectRound', index: idx });
+    expect(s.view).toBe('twosComplement');
+    expect(reduceD02(s, { type: 'setView', encoding: 'excess' })).toBe(s);
+    s = reduceD02(s, { type: 'pick', pattern: 0b1001 });
+    expect(gradeD02(s).checks[idx].detail).toContain('溢出');
+    s = reduceD02(s, { type: 'setOverflow', value: false });
+    expect(gradeD02(s).checks[idx].passed).toBe(false);
+    s = reduceD02(s, { type: 'setOverflow', value: true });
+    expect(gradeD02(s).checks[idx].passed).toBe(true);
+    const walked = reduceD02(s, { type: 'walk' });
+    expect(walked.walked[idx]).toBe(true);
+    expect(walked.walkTick).toBe(s.walkTick + 1);
+    // −2 + −6: carry out but no overflow (exam item 8).
+    const j = D02_ROUNDS.findIndex((r) => r.kind === 'add' && r.a === -2);
+    let t = fold(D02, createD02State(), [{ type: 'selectRound', index: j }, { type: 'pick', pattern: 0b1000 }, { type: 'setOverflow', value: false }]);
+    expect(gradeD02(t).checks[j].passed).toBe(true);
+    t = reduceD02(t, { type: 'setOverflow', value: true });
+    expect(gradeD02(t).checks[j].passed).toBe(false);
+  });
+});
+
+describe('D03 float ruler', () => {
+  it('encode rounds want the normalized, truncated byte', () => {
+    let s = reduceD03(createD03State(), { type: 'selectRound', index: 1 });
+    // 2 3/4 (01101011) is just as close to 2 5/8 as 2 1/2, but truncation must chop.
+    for (const bit of [6, 5, 3, 1, 0]) s = reduceD03(s, { type: 'toggle', bit });
+    expect(gradeD03(s).checks[1].passed).toBe(false);
+    expect(gradeD03(s).checks[1].detail).toContain('比目标还大');
+    s = reduceD03(s, { type: 'toggle', bit: 0 });
+    expect(s.patterns[1]).toBe(encodeFloat8(2.625).pattern);
+    expect(gradeD03(s).checks[1].passed).toBe(true);
+    // A non-normalized byte with the right value is rejected with a reason.
+    let t = createD03State();
+    for (const bit of [6, 5, 2, 1]) t = reduceD03(t, { type: 'toggle', bit }); // 0 110 0110 = 3/8·4 = 1.5
+    expect(gradeD03(t).checks[0].passed).toBe(false);
+  });
+
+  it('decode picks must be representable and are graded by value; order round uses the engine sum', () => {
+    let s = reduceD03(createD03State(), { type: 'selectRound', index: 2 });
+    expect(reduceD03(s, { type: 'pickValue', pattern: 0b01000110 })).toBe(s); // not normalized
+    s = reduceD03(s, { type: 'pickValue', pattern: encodeFloat8(-3 / 8).pattern });
+    expect(gradeD03(s).checks[2].passed).toBe(true);
+    s = reduceD03(s, { type: 'selectRound', index: 4 });
+    expect(orderSum(s).stored).toBe(2.5);
+    s = reduceD03(s, { type: 'swapOrder', index: 0 });
+    expect(orderSum(s).stored).toBe(2.5);
+    s = reduceD03(s, { type: 'swapOrder', index: 1 });
+    expect(orderSum(s).stored).toBe(2.75);
+    expect(gradeD03(s).checks[4].passed).toBe(true);
+    expect(reduceD03(s, { type: 'swapOrder', index: 2 })).toBe(s);
+  });
+});

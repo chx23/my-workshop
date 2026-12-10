@@ -50,35 +50,56 @@ export async function expectZeroOuterScroll(page: Page): Promise<void> {
 
 /**
  * The 3D stage really drew something: samples the WebGL canvas (preserveDrawingBuffer is on)
- * and requires a meaningful share of pixels to differ visibly from the wafer background
- * (#070816). A canvas showing only background and sparse stars stays well below the threshold.
+ * over the part of it the player can see (not under the task panel or the dock) and requires
+ * 1. a rendered frame: >= 95% opaque pixels (an unrendered canvas is transparent), and
+ * 2. content: a share of pixels that differ visibly from the wafer background (#070816).
+ * Measured at quality=low, 1440x900, the sparsest scene (N05's embedding stars) covers 0.019 of
+ * its visible stage and the median level about 0.1; background with fog and stars is near 0.
  */
-export async function expectCanvasPainted(page: Page, selector = '[data-testid$="stage"] canvas, .stage canvas', minShare = 0.05): Promise<number> {
+export async function expectCanvasPainted(page: Page, selector = '[data-testid$="stage"] canvas, .stage canvas', minShare = 0.01): Promise<number> {
   const canvas = page.locator(selector).first();
   await expect(canvas).toBeVisible();
-  let share = 0;
+  let sample = { lit: 0, opaque: 0 };
   for (let attempt = 0; attempt < 20; attempt += 1) {
-    share = await canvas.evaluate((el) => {
+    sample = await canvas.evaluate((el) => {
       const c = el as HTMLCanvasElement;
+      const box = c.getBoundingClientRect();
+      let right = box.right;
+      let bottom = box.bottom;
+      for (const sel of ['.level-side', '.level-dock']) {
+        const r = document.querySelector(sel)?.getBoundingClientRect();
+        if (!r || r.width === 0) continue;
+        const overlapsY = r.top < box.bottom && r.bottom > box.top;
+        const overlapsX = r.left < box.right && r.right > box.left;
+        if (r.left > box.left + box.width / 2 && overlapsY) right = Math.min(right, r.left);
+        else if (r.top > box.top + box.height / 2 && overlapsX) bottom = Math.min(bottom, r.top);
+      }
+      const sx = c.width / box.width;
+      const sy = c.height / box.height;
       const probe = document.createElement('canvas');
       probe.width = 96;
       probe.height = 96;
       const ctx = probe.getContext('2d');
-      if (!ctx) return 0;
-      ctx.drawImage(c, 0, 0, probe.width, probe.height);
+      if (!ctx) return { lit: 0, opaque: 0 };
+      ctx.drawImage(c, 0, 0, (right - box.left) * sx, (bottom - box.top) * sy, 0, 0, probe.width, probe.height);
       const { data } = ctx.getImageData(0, 0, probe.width, probe.height);
       let lit = 0;
+      let opaque = 0;
       for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 250) continue;
+        opaque += 1;
         const diff = Math.max(Math.abs(data[i] - 7), Math.abs(data[i + 1] - 8), Math.abs(data[i + 2] - 22));
         if (diff > 10) lit += 1;
       }
-      return lit / (probe.width * probe.height);
+      const n = probe.width * probe.height;
+      return { lit: lit / n, opaque: opaque / n };
     });
-    if (share >= minShare) break;
+    if (sample.opaque >= 0.95 && sample.lit >= minShare) break;
     await page.waitForTimeout(250);
   }
-  expect(share, 'share of lit canvas pixels').toBeGreaterThanOrEqual(minShare);
-  return share;
+  expect(sample.opaque, 'share of opaque canvas pixels (a frame was rendered)').toBeGreaterThanOrEqual(0.95);
+  expect(sample.lit, 'share of lit pixels in the visible stage').toBeGreaterThanOrEqual(minShare);
+  return sample.lit;
 }
 
 /** Starts the app with a given saved workspace (or none) and low graphics quality. */

@@ -422,3 +422,120 @@
   color: var(--gold);
   margin-right: 8px;
 }
+
+/* ---------- R07 pipeline ---------- */
+.r07 {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+.r07__stats {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.r07__table-wrap {
+  flex: 1;
+  min-height: 0;
+}
+.r07__table-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+}
+.r07__table {
+  border-collapse: collapse;
+  font-size: 11px;
+  width: max-content;
+}
+.r07__table th,
+.r07__table td {
+  padding: 0;
+  height: 24px;
+  min-width: 15px;
+  text-align: center;
+  color: var(--ink-3);
+  font-weight: 400;
+}
+.r07__table th {
+  font-size: 10px;
+}
+.r07__table td.r07__text,
+.r07__table th.r07__text {
+  text-align: left;
+  min-width: 132px;
+  padding: 0 8px 0 6px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  border-left: 3px solid transparent;
+}
+.r07__table th.r07__text {
+  border-left: 0;
+}
+.r07__mv {
+  white-space: nowrap;
+}
+.r07__mv button {
+  width: 18px;
+  height: 20px;
+  padding: 0;
+  margin-right: 1px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  font-size: 11px;
+}
+.r07__mv button:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+.r07__mv button:not(:disabled):hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.r07__table td.st-stall {
+  color: var(--coral);
+  background: color-mix(in srgb, var(--coral) 14%, transparent);
+}
+.r07__table td.st-EX {
+  font-weight: 600;
+}
+.r07__table .is-now {
+  background: color-mix(in srgb, var(--gold) 16%, transparent);
+  color: var(--gold);
+}
+.r07__stall {
+  margin-left: 6px;
+  font-size: 10px;
+  color: var(--coral);
+}
+.r07__legend {
+  margin: 0;
+  font-size: var(--t-xs);
+}
+.r07__clock-body {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.r07__clock-body .slider {
+  flex: 1;
+}
+.r07__hazards {
+  margin: 0;
+  padding: 0 0 0 16px;
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.r07__hazards li.is-stall {
+  color: var(--coral);
+}

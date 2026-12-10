@@ -271,3 +271,28 @@ describe('V8 textbook levels', () => {
     expect(gradeV04(createV04State({ source: wrongJump })).passed).toBe(false);
   });
 });
+
+describe('R07 pipeline level', () => {
+  it('needs both forwarding and reordering, and rejects reorders that change the output', async () => {
+    const { createR07State, gradeR07, reduceR07, r07Schedule } = await import('../../src/worlds/cpu/levels/r07Runtime.ts');
+    const s0 = createR07State();
+    expect(r07Schedule(s0).totalCycles).toBe(24);
+    const fwd = reduceR07(s0, { type: 'forwarding', on: true });
+    expect(r07Schedule(fwd).totalCycles).toBe(16);
+    expect(gradeR07(fwd).passed).toBe(false);
+    const moved = reduceR07(reduceR07(s0, { type: 'move', from: 3, to: 4 }), { type: 'move', from: 4, to: 5 });
+    expect(gradeR07(moved).checks[0].passed).toBe(true);
+    expect(gradeR07(moved).passed).toBe(false); // 21 cycles without forwarding
+    const both = reduceR07(moved, { type: 'forwarding', on: true });
+    const g = gradeR07(both);
+    expect(g.passed).toBe(true);
+    expect(r07Schedule(both).stallCycles).toBe(0);
+    // MUL before SUB reads a stale R3: fewer cycles cannot pass if the output changes.
+    const broken = reduceR07(both, { type: 'move', from: 7, to: 6 });
+    const gb = gradeR07(broken);
+    expect(gb.passed).toBe(false);
+    expect(gb.checks[0].detail).toContain('原程序输出 60');
+    // Drafts with an invalid permutation fall back to the original order.
+    expect(createR07State({ order: [0, 0, 1, 2, 3, 4, 5, 6, 7], forwarding: true }).order).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+});

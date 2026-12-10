@@ -53,5 +53,5 @@ export default createCompilerLevel({
     takeaway: '数组下标只是地址算术：起点加偏移，CPU 眼里没有“数组”，只有一段连续的内存。',
   },
   autoSolve: demo,
-  scene: { focusPattern: 'while (j' },
+  scene: { focusPattern: ['while (j', 'arr[i] = in'] },
 });

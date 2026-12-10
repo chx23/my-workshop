@@ -184,6 +184,15 @@ export function execSourceLine(state: CompilerState): number | null {
   return entry.sourceSpan.line;
 }
 
+/** The narrowest AST node whose code the machine is executing (null before boot or at the final HLT). */
+export function execNodeId(state: CompilerState): string | null {
+  const m = state.machine;
+  if (!m) return null;
+  const entry = findMostSpecificSourceMapForAddr(state.compiled.sourceMap, m.halted ? (m.fetchedPc ?? m.pc) : m.pc);
+  if (!entry || entry.astNodeId === state.compiled.ast?.nodeId) return null;
+  return entry.astNodeId;
+}
+
 const EXPR_KINDS = new Set<AstNode['kind']>(['AssignExpr', 'BinaryExpr', 'UnaryExpr', 'CallExpr', 'IndexExpr', 'IdentExpr', 'IntLiteral']);
 
 export function parentMap(compiled: CompileResult): Map<string, AstNode> {

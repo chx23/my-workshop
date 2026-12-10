@@ -3,14 +3,13 @@ import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { ChipBlock, COLORS, DieFloor, FlowPath, GlowLine, InstancedCells, Label, PulseRing, lerpColor, type CellSpec } from '../../../platform/three/primitives.tsx';
 import { MEM_MAP, PALETTE_16, formatHex12, toI16 } from '../../cpu/engine/isa.ts';
 import type { AstNode } from '../engine/parser.ts';
-import { findMostSpecificSourceMapForAddr } from '../engine/pipeline.ts';
-import { execAsmLine, linkedView, selectionForAsmLine, type CompilerAction, type CompilerState } from '../levels/compilerRuntime.ts';
+import { execAsmLine, execNodeId, linkedView, selectionForAsmLine, type CompilerAction, type CompilerState } from '../levels/compilerRuntime.ts';
 import { useReplayClock } from './useReplayClock.ts';
 import { ASM_STEP, ASM_X, ASM_Z, BELT_X, BELT_Z, CPU_POS, buildPipelineLayout, focusRootFor, type V3 } from './pipelineLayout.ts';
 
 export interface PipelineSceneOptions {
-  /** Source line pattern the stage focuses on before the player selects anything. */
-  readonly focusPattern: string;
+  /** Source line patterns (first match wins, comments skipped) the stage focuses on before the player selects anything. */
+  readonly focusPattern: string | readonly string[];
   /** Show the live call-frame tower next to the CPU (C04 / C05). */
   readonly frames?: boolean;
   /** Show the 16×16 LED screen (C06 / sandbox). */
@@ -57,14 +56,18 @@ function nodeColor(n: AstNode): string {
   }
 }
 
-function focusLineOf(source: string, pattern: string): number {
-  const idx = source.split('\n').findIndex((l) => l.includes(pattern));
-  return idx >= 0 ? idx + 1 : 1;
+function focusLineOf(source: string, pattern: string | readonly string[]): number {
+  const lines = source.split('\n');
+  for (const p of typeof pattern === 'string' ? [pattern] : pattern) {
+    const idx = lines.findIndex((l) => !l.trim().startsWith('//') && l.includes(p));
+    if (idx >= 0) return idx + 1;
+  }
+  return 1;
 }
 
 function Screen({ fb }: { fb: Uint8Array | null }) {
   const cell = 0.15;
-  const origin: V3 = [-2.3, 4.25, -3.2];
+  const origin: V3 = [-2.3, 4.7, -3.4];
   const cells = useMemo<CellSpec[]>(() => {
     const out: CellSpec[] = [];
     for (let i = 0; i < MEM_MAP.FB_PIXELS; i += 1) {
@@ -77,7 +80,7 @@ function Screen({ fb }: { fb: Uint8Array | null }) {
     <group>
       <ChipBlock position={[origin[0] + 7.5 * cell, origin[1] + 7.5 * cell, origin[2] - 0.1]} size={[16 * cell + 0.24, 16 * cell + 0.24, 0.08]} color={COLORS.oxide} />
       <InstancedCells cells={cells} size={cell * 0.86} emissive={1.1} />
-      <Label position={[origin[0] + 7.5 * cell, origin[1] - 0.3, origin[2]]} tone="dim" size="sm">
+      <Label position={[origin[0] + 7.5 * cell, origin[1] + 16 * cell + 0.25, origin[2]]} tone="dim" size="sm">
         显存 16×16
       </Label>
     </group>
@@ -87,7 +90,7 @@ function Screen({ fb }: { fb: Uint8Array | null }) {
 function FrameTower({ state }: { state: CompilerState }) {
   const frames = state.machine?.callFrames ?? [];
   const shown = frames.slice(-6);
-  const base: V3 = [ASM_X + 0.1, 0.12, 1.25];
+  const base: V3 = [-3.45, 0.12, -0.4];
   return (
     <group>
       {shown.map((f, i) => {
@@ -95,7 +98,7 @@ function FrameTower({ state }: { state: CompilerState }) {
         const args = f.args.map((a) => toI16(a.value)).join(', ');
         return (
           <group key={`${f.index}-${f.fp}`}>
-            <ChipBlock position={[base[0], base[1] + 0.18 + i * 0.36, base[2]]} size={[1.6, 0.3, 0.5]} color={top ? COLORS.gold : COLORS.world.cpu} glow={top ? 0.9 : 0.3} />
+            <ChipBlock position={[base[0], base[1] + 0.18 + i * 0.36, base[2]]} size={[1.3, 0.3, 0.5]} color={top ? COLORS.gold : COLORS.world.cpu} glow={top ? 0.9 : 0.3} />
             <Label position={[base[0], base[1] + 0.18 + i * 0.36, base[2] + 0.32]} tone={top ? 'gold' : 'dim'} size="sm">
               {f.functionName}({args})
             </Label>
@@ -112,17 +115,15 @@ function FrameTower({ state }: { state: CompilerState }) {
 export function PipelineScene({ state, dispatch, quality, options }: LevelViewProps<CompilerState, CompilerAction> & { options: PipelineSceneOptions }) {
   const view = useMemo(() => linkedView(state), [state.compiled, state.selection, state.source]);
   const fallbackLine = focusLineOf(state.source, options.focusPattern);
-  const root = useMemo(() => focusRootFor(state.compiled, state.source, view.primaryNodeId, fallbackLine), [state.compiled, state.source, view.primaryNodeId, fallbackLine]);
-  const layout = useMemo(() => buildPipelineLayout(state.compiled, root, { treeTop: options.screen ? 3.9 : undefined }), [state.compiled, root, options.screen]);
+  const execId = execNodeId(state);
+  // With nothing selected, the stage follows the statement the CPU is running.
+  const focusId = view.primaryNodeId ?? (state.machine && !state.machine.halted ? execId : null);
+  const root = useMemo(() => focusRootFor(state.compiled, state.source, focusId, fallbackLine), [state.compiled, state.source, focusId, fallbackLine]);
+  const layout = useMemo(() => buildPipelineLayout(state.compiled, root, { treeTop: options.screen ? 3.9 : undefined, treeX: options.frames ? [-2.1, 1.35] : undefined }), [state.compiled, root, options.screen, options.frames]);
   const t = useReplayClock(state.compileTick, BUILD_END);
   const m = state.machine;
 
   const execLine = execAsmLine(state);
-  const execNodeId = useMemo(() => {
-    if (!m) return null;
-    const e = findMostSpecificSourceMapForAddr(state.compiled.sourceMap, m.halted ? (m.fetchedPc ?? m.pc) : m.pc);
-    return e?.astNodeId ?? null;
-  }, [m, state.compiled.sourceMap]);
   const asmHot = new Set(view.asmLines);
   const posOf = new Map(layout.nodes.map((n) => [n.node.nodeId, n.position]));
   const tokenPos = new Map(layout.tokens.map((tk) => [tk.token.span.start, tk.position]));
@@ -202,7 +203,7 @@ export function PipelineScene({ state, dispatch, quality, options }: LevelViewPr
         const id = n.node.nodeId;
         const primary = view.primaryNodeId === id;
         const hot = view.nodeIds.has(id);
-        const exec = execNodeId === id;
+        const exec = execId === id;
         const color = primary ? COLORS.gold : exec ? COLORS.green : hot ? lerpColor(nodeColor(n.node), COLORS.gold, 0.45) : nodeColor(n.node);
         const leaf = n.node.kind === 'IdentExpr' || n.node.kind === 'IntLiteral';
         const w = leaf ? 0.56 : 0.78;
@@ -273,14 +274,14 @@ export function PipelineScene({ state, dispatch, quality, options }: LevelViewPr
         );
       })}
       {layout.asmHidden > 0 && t >= asmAppear(layout.asm.length) ? (
-        <Label position={[ASM_X, lastAsmY - ASM_STEP, ASM_Z + 0.2]} tone="dim" size="sm">
+        <Label position={[ASM_X, lastAsmY - ASM_STEP, ASM_Z + 0.2]} tone="dim" size="sm" className="mc-asm-label">
           还有 {layout.asmHidden} 条
         </Label>
       ) : null}
       {layout.asm.length > 0 ? (
         <FlowPath
           points={[
-            [ASM_X, lastAsmY - (layout.asmHidden > 0 ? 0.55 : 0.25), ASM_Z],
+            [ASM_X, lastAsmY - (layout.asmHidden > 0 ? ASM_STEP + 0.15 : 0.15), ASM_Z],
             [ASM_X, CPU_POS[1] + 0.42, ASM_Z],
           ]}
           color={COLORS.cyan}

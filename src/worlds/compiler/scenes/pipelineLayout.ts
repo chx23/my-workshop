@@ -20,7 +20,6 @@ export const BELT_Z = 1.7;
 export const BELT_X: readonly [number, number] = [-3.2, 1.5];
 export const ASM_X = 2.85;
 export const ASM_Z = -0.6;
-export const ASM_TOP_Y = 6.6;
 export const ASM_STEP = 0.34;
 export const CPU_POS: V3 = [ASM_X, 0.5, ASM_Z];
 const MAX_NODES = 15;
@@ -134,7 +133,7 @@ function isInstructionLine(text: string): boolean {
   return t.length > 0 && !t.startsWith(';') && !t.startsWith('.');
 }
 
-export function buildPipelineLayout(compiled: CompileResult, root: AstNode | null, opts: { readonly treeTop?: number } = {}): PipelineLayout {
+export function buildPipelineLayout(compiled: CompileResult, root: AstNode | null, opts: { readonly treeTop?: number; readonly treeX?: readonly [number, number] } = {}): PipelineLayout {
   if (!root) return { root: null, nodes: [], tokens: [], asm: [], asmHidden: 0, beams: [], maxDepth: 0 };
 
   // Breadth-first cut: keep the shallow part of big statements (loops, functions).
@@ -178,11 +177,12 @@ export function buildPipelineLayout(compiled: CompileResult, root: AstNode | nul
   };
   visit(root, 0, null);
 
-  const width = TREE_X[1] - TREE_X[0];
+  const tx = opts.treeX ?? TREE_X;
+  const width = tx[1] - tx[0];
   const span = Math.max(1, leaf - 1);
   const dx = Math.min(0.95, width / span);
-  const x0 = (TREE_X[0] + TREE_X[1]) / 2 - (dx * (leaf - 1)) / 2;
-  const dy = Math.min(1.05, ((opts.treeTop ?? TREE_TOP_Y) - TREE_BASE_Y) / Math.max(1, maxDepth));
+  const x0 = (tx[0] + tx[1]) / 2 - (dx * (leaf - 1)) / 2;
+  const dy = Math.min(1.25, ((opts.treeTop ?? TREE_TOP_Y) - TREE_BASE_Y) / Math.max(1, maxDepth));
   const nodes: TreeNodeView[] = [];
   const posOf = new Map<string, V3>();
   const order: AstNode[] = [];
@@ -212,10 +212,13 @@ export function buildPipelineLayout(compiled: CompileResult, root: AstNode | nul
   const lines: number[] = [];
   if (entry) for (let l = entry.asmStartLine; l <= entry.asmEndLine; l += 1) if (isInstructionLine(all[l - 1] ?? '')) lines.push(l);
   const shown = lines.slice(0, MAX_ASM);
+  // The column stands on the CPU: the last shown instruction sits just above it (one slot
+  // lower when a "more" marker is needed), earlier instructions stack upward.
+  const bottom = CPU_POS[1] + 0.9 + (lines.length > shown.length ? ASM_STEP : 0);
   const asm = shown.map((line, i) => ({
     line,
-    text: (all[line - 1] ?? '').replace(/;.*$/, '').trim(),
-    position: [ASM_X, ASM_TOP_Y - i * ASM_STEP, ASM_Z] as V3,
+    text: (all[line - 1] ?? '').replace(/;.*$/, '').replace(/__mc_/g, '').trim(),
+    position: [ASM_X, bottom + (shown.length - 1 - i) * ASM_STEP, ASM_Z] as V3,
   }));
   const rowOf = new Map(asm.map((a, i) => [a.line, i]));
 
@@ -226,11 +229,11 @@ export function buildPipelineLayout(compiled: CompileResult, root: AstNode | nul
     if (!e) continue;
     const rows = asm.filter((a) => a.line >= e.asmStartLine && a.line <= e.asmEndLine).map((a) => rowOf.get(a.line)!);
     if (rows.length === 0) continue;
-    const mid = (Math.min(...rows) + Math.max(...rows)) / 2;
+    const mid = (asm[Math.min(...rows)].position[1] + asm[Math.max(...rows)].position[1]) / 2;
     beams.push({
       nodeId: n.node.nodeId,
       from: n.position,
-      to: [ASM_X - 0.86, ASM_TOP_Y - mid * ASM_STEP, ASM_Z],
+      to: [ASM_X - 0.86, mid, ASM_Z],
       lines: [e.asmStartLine, e.asmEndLine],
     });
   }

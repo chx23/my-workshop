@@ -3,11 +3,11 @@ import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { CodeEditor } from '../../../platform/ui/CodeEditor.tsx';
 import { Button, ChipPanel, Segmented, Tabs } from '../../../platform/ui/kit.tsx';
 import { PALETTE_16, toI16 } from '../../cpu/engine/isa.ts';
-import { findMostSpecificSourceMapForAddr } from '../engine/pipeline.ts';
 import { COMPILER_LEVEL_BY_ID } from '../levels/compilerLevels.ts';
 import {
   diagnosticLines,
   execAsmLine,
+  execNodeId,
   execSourceLine,
   linkedView,
   publicCases,
@@ -52,10 +52,7 @@ export function CompilerWorkbench({ state, dispatch, autoPlaying, grade }: Level
   const view = useMemo(() => linkedView(state), [state.compiled, state.selection, state.source]);
   const execLine = execAsmLine(state);
   const execSrc = execSourceLine(state);
-  const execNodeId = useMemo(() => {
-    if (!m) return null;
-    return findMostSpecificSourceMapForAddr(compiled.sourceMap, m.halted ? (m.fetchedPc ?? m.pc) : m.pc)?.astNodeId ?? null;
-  }, [m, compiled.sourceMap]);
+  const execNode = execNodeId(state);
   const cases = publicCases(spec);
   const failFocus = grade && !grade.passed ? (grade.focus as { kind?: string; publicIndex?: number } | undefined) : undefined;
   const select = (selection: CompilerSelection) => dispatch({ type: 'select', selection });
@@ -128,7 +125,7 @@ export function CompilerWorkbench({ state, dispatch, autoPlaying, grade }: Level
         bodyClassName="mc__stages-body"
       >
         {state.tab === 'tokens' ? <TokenList tokens={compiled.tokens} view={view} onSelect={select} /> : null}
-        {state.tab === 'ast' ? <AstOutline ast={compiled.ast} view={view} execNodeId={execNodeId} onSelect={select} /> : null}
+        {state.tab === 'ast' ? <AstOutline ast={compiled.ast} view={view} execNodeId={execNode} onSelect={select} /> : null}
         {state.tab === 'asm' ? <AsmList assembly={compiled.assembly} view={view} execLine={execLine} onSelectLine={(line) => select(selectionForAsmLine(compiled, line))} /> : null}
       </ChipPanel>
 

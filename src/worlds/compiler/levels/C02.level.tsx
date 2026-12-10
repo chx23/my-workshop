@@ -48,5 +48,5 @@ export default createCompilerLevel({
     takeaway: '结构化的 if 和 while 是编译器送的礼物：硬件上只有“比较，然后跳或不跳”。',
   },
   autoSolve: demo,
-  scene: { focusPattern: 'while (b' },
+  scene: { focusPattern: ['while (b', 'if (a'] },
 });

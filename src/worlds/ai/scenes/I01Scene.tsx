@@ -1,0 +1,96 @@
+import { useMemo } from 'react';
+import type { LevelViewProps } from '../../../platform/contracts.ts';
+import { COLORS, DieFloor, Label } from '../../../platform/three/primitives.tsx';
+import { GOAL } from '../engine/search/puzzle.ts';
+import { firstDeviation } from '../engine/search/treeSearch.ts';
+import { focusRound } from '../levels/common.ts';
+import { BFS_PICKS, DFS_PICKS, RUN_BUDGET, manualTree, referenceOrder, runOf, type I01Action, type I01State } from '../levels/I01.runtime.ts';
+import { BoardSlab } from './BoardSlab.tsx';
+import { SearchTree3D } from './SearchTree3D.tsx';
+import { useBloom } from './useBloom.ts';
+
+const TREE_ORIGIN = [-1, 4.2, 0] as const;
+
+function ManualTree({ state, dispatch, autoPlaying, quality, mode }: LevelViewProps<I01State, I01Action> & { mode: 'bfs' | 'dfs' }) {
+  const picks = mode === 'bfs' ? state.bfsPicks : state.dfsPicks;
+  const need = mode === 'bfs' ? BFS_PICKS : DFS_PICKS;
+  const tree = useMemo(() => manualTree(state, mode), [state, mode]);
+  const dev = firstDeviation(picks, referenceOrder(mode));
+  const full = picks.length >= need;
+  return (
+    <>
+      <SearchTree3D
+        nodes={tree.nodes}
+        shownExpansions={tree.order.length}
+        quality={quality}
+        origin={TREE_ORIGIN}
+        layout={{ ringGap: 2.3, levelGap: 1.3 }}
+        nodeScale={1.25}
+        orderLabels
+        flagged={dev >= 0 ? picks[dev] : null}
+        onPick={autoPlaying || full ? undefined : (id) => dispatch({ type: 'expand', mode, id })}
+        pickable={(id) => tree.isOpen(id)}
+      />
+      <Label position={[TREE_ORIGIN[0], TREE_ORIGIN[1] + 1.1, TREE_ORIGIN[2]]} tone="dim" size="sm">
+        起点
+      </Label>
+      <Label position={[TREE_ORIGIN[0], TREE_ORIGIN[1] + 2.0, 0]} tone={dev >= 0 ? 'coral' : full ? 'green' : 'accent'} size="lg">
+        {dev >= 0 ? `第 ${dev + 1} 步不是${mode === 'bfs' ? '宽度' : '深度'}优先的顺序` : `${mode === 'bfs' ? '宽度优先' : '深度优先'}：已展开 ${picks.length} / ${need}`}
+      </Label>
+    </>
+  );
+}
+
+function RunTree({ state, quality }: LevelViewProps<I01State, I01Action>) {
+  const ran = state.ran;
+  const run = useMemo(() => (ran ? runOf(ran, 400) : null), [ran]);
+  const total = run ? run.order.length : 0;
+  const shown = useBloom(total, state.runId, Math.min(5200, 1400 + total * 12));
+  if (!ran || !run) {
+    return (
+      <Label position={[0, TREE_ORIGIN[1] + 1.2, 0]} tone="dim" size="lg">
+        选好策略，点「运行搜索」
+      </Label>
+    );
+  }
+  const done = shown >= total;
+  const maxDepth = run.nodes.reduce((m, n) => Math.max(m, n.depth), 1);
+  const ringGap = Math.min(1.7, 6.8 / maxDepth);
+  const overBudget = run.order.length > RUN_BUDGET || run.goalId === null;
+  const found = run.goalId !== null;
+  return (
+    <>
+      <SearchTree3D
+        nodes={run.nodes}
+        shownExpansions={shown}
+        quality={quality}
+        origin={TREE_ORIGIN}
+        layout={{ ringGap, levelGap: Math.min(1.1, 7.5 / maxDepth) }}
+        nodeScale={Math.min(0.9, ringGap * 0.55)}
+        path={done ? run.path : []}
+        goalId={done ? run.goalId : null}
+      />
+      <Label position={[TREE_ORIGIN[0], TREE_ORIGIN[1] + 1.6, 0]} tone={!done ? 'accent' : found && !overBudget ? 'green' : 'coral'} size="lg">
+        {!done
+          ? `已展开 ${Math.min(shown, total)} 个节点`
+          : found
+            ? `展开 ${run.order.length} 个，找到 ${run.path.length - 1} 步解${run.order.length > RUN_BUDGET ? `（超出预算 ${RUN_BUDGET}）` : ''}`
+            : `展开 ${run.order.length} 个，${run.exhausted ? '深度上限内没有目标' : '还没找到'}`}
+      </Label>
+    </>
+  );
+}
+
+export function I01Scene(props: LevelViewProps<I01State, I01Action>) {
+  const { state, grade } = props;
+  const failed = grade && !grade.passed ? focusRound(grade.focus) : null;
+  return (
+    <group>
+      <DieFloor size={44} y={-4.6} color={COLORS.world.ai} />
+      {state.round === 0 ? <ManualTree {...props} mode="bfs" /> : null}
+      {state.round === 1 ? <ManualTree {...props} mode="dfs" /> : null}
+      {state.round === 2 ? <RunTree {...props} /> : null}
+      <BoardSlab board={GOAL} position={[-9, 4.4, -3]} label="目标" tone={failed === state.round ? 'coral' : 'green'} />
+    </group>
+  );
+}

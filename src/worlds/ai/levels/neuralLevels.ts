@@ -1,7 +1,7 @@
 /**
- * Neural Track (N01..N08 + S-NEURAL) level definitions, state schemas,
- * real mathematical/topological/convergence graders, reference solutions,
- * and Tsinghua CS course contrast cards.
+ * Engine-backed graders and oracles shared by the N01–N08 level runtimes: state schemas of
+ * each experiment, graders that recompute everything with the real engine, and reference
+ * solutions used by the unit tests.
  */
 
 import {
@@ -54,29 +54,6 @@ import {
   type ActivationName,
 } from '../engine/tensor.ts';
 
-export type GradedNeuralLevelId =
-  | 'N01'
-  | 'N02'
-  | 'N03'
-  | 'N04'
-  | 'N05'
-  | 'N06'
-  | 'N07'
-  | 'N08';
-
-export type NeuralLevelId = GradedNeuralLevelId | 'S-NEURAL';
-
-export const GRADED_NEURAL_LEVEL_IDS: readonly GradedNeuralLevelId[] = [
-  'N01',
-  'N02',
-  'N03',
-  'N04',
-  'N05',
-  'N06',
-  'N07',
-  'N08',
-];
-
 export interface CheckItem {
   readonly id: string;
   readonly label: string;
@@ -91,197 +68,6 @@ export interface GradeResult {
   readonly checks: readonly CheckItem[];
   readonly metrics?: Readonly<Record<string, number | string>>;
 }
-
-export interface CourseContrastSpec {
-  readonly title: string;
-  readonly courseRef: string;
-  readonly leftTitle: string;
-  readonly leftBody: string;
-  readonly rightTitle: string;
-  readonly rightBody: string;
-  readonly takeaway: string;
-}
-
-export interface NeuralLevelGuide {
-  readonly id: NeuralLevelId;
-  readonly goal: string;
-  readonly steps: readonly string[];
-  readonly hint: string;
-  readonly contrast: CourseContrastSpec;
-}
-
-export const NEURAL_LEVEL_GUIDES: Readonly<Record<NeuralLevelId, NeuralLevelGuide>> = {
-  N01: {
-    id: 'N01',
-    goal: '用单个 M-P 神经元 y = step(w₁x₁ + w₂x₂ + b) 分别实现 AND、OR、NAND 逻辑门（4/4 真值表全对），并实证单条直线无法分割 XOR。',
-    steps: [
-      '依次切换到 AND、OR、NAND 标签页，拖动 w₁、w₂、b 滑块，使右侧 2D 决策直线将 0/1 样本完全分离。',
-      '切换到「XOR（线性不可分）」标签，尝试拖动直线或点击「线性不可分证明」，记录单层感知机的理论局限。',
-      '点击「提交判题」验证 3 个逻辑门真值表与 XOR 实验记录。',
-    ],
-    hint: 'AND 可取 w₁=1, w₂=1, b=-1.5；OR 可取 w₁=1, w₂=1, b=-0.5；NAND 取反号 w₁=-1, w₂=-1, b=1.5。',
-    contrast: {
-      title: '物理逻辑门（主线一 L01）vs M-P 神经元（Ch10 1943）',
-      courseRef: 'Ch1 / Ch10 感知机',
-      leftTitle: '计算主线：硬连线晶体管 NAND',
-      leftBody: '通过固定电平与物理开关构造布尔函数，输入到输出由确定性硬件门电路完成。',
-      rightTitle: '智能主线：可调权重阈值神经元',
-      rightBody: '1943 年 McCulloch-Pitts 模型用同一公式 step(w₁x₁+w₂x₂+b)，仅改变参数即可切换 AND/OR/NAND。',
-      takeaway: '但单个 M-P 神经元只能画一条直线（线性超平面），永远无法将对角分布的 XOR 四点分开——这引出了隐藏层（MLP）。',
-    },
-  },
-  N02: {
-    id: 'N02',
-    goal: '同屏对比 Step / Sigmoid / Tanh / ReLU 的函数值与解析导数曲线，定位梯度消失饱和区并完成激活特性检验。',
-    steps: [
-      '拖动横轴探针 x 至 |x| ≥ 4.5 的饱和区，实时观察 Sigmoid 导数趋近 0 而 ReLU 正半轴导数恒为 1。',
-      '依据下方实时数学求值表，完成 3 项激活函数特性辨析题。',
-      '点击「提交判题」完成真实导数特征核验。',
-    ],
-    hint: 'Step 几乎处处导数为 0；Sigmoid 输出在 (0,1) 且 |x|≥5 时导数 < 0.01；ReLU 在 x>0 时导数恒为 1。',
-    contrast: {
-      title: '阶跃阈值（不可微）vs 平滑/分段非线性激活',
-      courseRef: 'Ch10 激活函数',
-      leftTitle: '阶跃函数 Step（课件经典感知机）',
-      leftBody: '除原点外导数处处为 0，梯度无法通过链式法则向隐藏层回传。',
-      rightTitle: 'Sigmoid / Tanh / ReLU',
-      rightBody: '引入可微非线性使多层网络不再坍缩为线性变换；ReLU 在正区间恒定导数 1，极大缓解深层梯度消失。',
-      takeaway: '没有非线性激活函数，再多层矩阵相乘 W₂(W₁x) 都等价于单层线性变换，依然攻不破 XOR！',
-    },
-  },
-  N03: {
-    id: 'N03',
-    goal: '在 React Flow 节点画布中搭建 2→2→1 多层感知机（MLP），调节权重或真实反向传播微调，使 XOR 4/4 全对且 MSE Loss < 0.05。',
-    steps: [
-      '在节点画布中连线补齐输入 (x₁, x₂) → 隐藏层 (h₁, h₂) → 输出 (y) 的全部通路（未连线的边权重等效为 0）。',
-      '调节隐藏层与输出层参数（或点击「真实反向传播微调」），观察二维决策边界如何弯曲包抄 XOR 对角点。',
-      '确保 XOR 4/4 全对且 MSE Loss < 0.05 后点击「提交判题」。',
-    ],
-    hint: '可把 h₁ 设为 OR 神经元（w=[8,8], b=-3.5），h₂ 设为 NAND 神经元（w=[-8,-8], b=12），输出层做 AND（w=[9,9], b=-13.5），恰好对应 XOR = OR ∧ NAND！',
-    contrast: {
-      title: '德摩根组合 XOR（L02）vs 隐藏层特征映射 XOR（MLP）',
-      courseRef: 'Ch1 L02 / Ch10 MLP',
-      leftTitle: '数字电路：XOR = (x₁∨x₂) ∧ ¬(x₁∧x₂)',
-      leftBody: '在门级电路里，我们串联 OR 门、NAND 门再接入 AND 门实现异或。',
-      rightTitle: 'MLP：h₁=OR, h₂=NAND → y=AND(h₁,h₂)',
-      rightBody: '隐藏层两个神经元先将原平面映射到可分的新特征空间，输出层再用一条直线完成完美切割！',
-      takeaway: '深度神经网络的本质，是让隐藏层自动学习“把线性不可分问题掰直”的特征表示。',
-    },
-  },
-  N04: {
-    id: 'N04',
-    goal: '基于纯 TypeScript 自动微分计算图实时观察每条边 ∂L/∂w 梯度回传，调节学习率在 300 步内训练 MLP 收敛至 XOR Loss < 0.05。',
-    steps: [
-      '点击「单步前向+反向」观察输出误差如何沿链式法则逆流回传至每条权重边（∂L/∂w 脉冲）。',
-      '默认学习率 0.02 过小导致收敛极慢；尝试调大至 0.6–1.5，点击「自动训练」观察 Loss 曲线快速跌破 0.05。',
-      '右侧同时运行中心有限差分数值梯度检验（|解析 - 数值| < 1e-4），确认 Autograd 精确无误后提交判题。',
-    ],
-    hint: '将学习率调到 0.8–1.2（隐藏层 4 个 Tanh 神经元），约 80–160 步即可稳定降至 Loss < 0.03 且 4/4 全对。',
-    contrast: {
-      title: '手工调参（N03）vs 链式法则自动微分（Backprop）',
-      courseRef: 'Ch10 反向传播',
-      leftTitle: '手动配权重',
-      leftBody: '对 9 个参数还能靠数学直觉手配，但面对现代大模型数十亿参数完全不可能人工设定。',
-      rightTitle: '反向传播 + 梯度下降',
-      rightBody: '一次反向遍历拓扑计算图即可同时求得所有权重的 ∂L/∂w，再按 w ← w − η·∂L/∂w 自动迭代降低损失。',
-      takeaway: '数值有限差分检验（|analytic - numeric| < 1e-4）是验证反向传播推导正确的黄金标准。',
-    },
-  },
-  N05: {
-    id: 'N05',
-    goal: '探索中文/英文 CS 词表分词、16 维词向量热力图与 2D 语义投影，完成语义近邻匹配并验证正弦位置编码对同词不同位置的区分作用。',
-    steps: [
-      '在输入框切换或编辑双语句子，点击 2D 语义投影中的词元点，对比硬件/软件/神经网络三类词向量簇的余弦相似度。',
-      '完成下方 2 组语义最近邻匹配选择题。',
-      '开启「叠加正弦位置编码（Sinusoidal PE）」开关，观察同一词元「神经元」在位置 0 与位置 4 的余弦相似度由 1.000 显著下降并点击验证。',
-    ],
-    hint: '「CPU」与「ALU」同属硬件核心簇（余弦相似度 > 0.9）；「注意力」与「Transformer」同属 LLM 簇（> 0.9）；开启 PE 后点击「验证位置区分」。',
-    contrast: {
-      title: 'ASCII/补码编码（Ch1）vs 语义稠密嵌入 Embedding（Ch10）',
-      courseRef: 'Ch1 数据表示 / Ch10 表示学习',
-      leftTitle: '离散符号编码（ASCII / One-Hot）',
-      leftBody: '任意两个不同词的编码彼此正交，距离相等，无法表达「CPU 与 ALU 比 CPU 与注意力更相关」。',
-      rightTitle: 'Embedding + Sinusoidal PE',
-      rightBody: '每个 Token 映射到连续 16 维几何空间，余弦夹角刻画语义相近度；叠加 sin/cos 位置向量注入词序信息。',
-      takeaway: '把离散语言变成连续几何向量，是神经网络能够对文本执行矩阵微积分的第一步。',
-    },
-  },
-  N06: {
-    id: 'N06',
-    goal: '走通 Q·Kᵀ/√d_k → Causal Mask → Softmax → ×V 完整矩阵流，消除未来词元泄露，并识别双头自注意力中的指代归因头。',
-    steps: [
-      '先在 Causal Mask 关闭时观察矩阵右上角（j > i）：主语「CPU」竟然偷看到了未来的「ALU」！',
-      '开启「Causal Mask（因果遮罩）」开关，确认所有 j > i 权重严格清零（上三角和 = 0.0000）。',
-      '点击代词「它」，在 Head 0 与 Head 1 之间切换观察弧线粗细，识别哪一个头将「它」高权重指向主语「CPU」。',
-    ],
-    hint: '开启 Causal Mask，选择 Head 0（指代归因头），代词「它」对位置 0「CPU」的注意力权重超过 70%。',
-    contrast: {
-      title: '顺序循环扫描（RNN）vs 全局并行寻址（Self-Attention）',
-      courseRef: 'Ch10 Transformer',
-      leftTitle: '固定局部窗口 / 顺序状态',
-      leftBody: '长距离指代（「CPU … 它 … ALU」）必须步步传递隐藏状态，信息易衰减。',
-      rightTitle: 'Q/K/V 动态加权检索',
-      rightBody: '每个词元发出 Query 与所有历史 Key 点积匹配，一步直连主语；Causal Mask 屏蔽 j>i 保证自回归因果律。',
-      takeaway: '除以 √d_k 防止高维点积方差爆炸导致 Softmax 梯度饱和，多头机制让不同头分工捕捉指代与局部语法。',
-    },
-  },
-  N07: {
-    id: 'N07',
-    goal: '在模块画布中完整装配 Pre-LN Transformer Block（补齐两条 ResNet 残差旁路），通过拓扑合法性与真实张量前向数值等价验证（误差 < 1e-5）。',
-    steps: [
-      '检查画布中缺失的连线：在 React Flow 中拖动连接两条关键残差旁路「Input → Residual Add 1」与「Residual Add 1 → Residual Add 2」（以及主干缺口）。',
-      '点击「运行残差消融对比」，观察堆叠 6 层时移除残差旁路造成的表示坍缩与退化。',
-      '确认右侧实时张量前向误差 Max |Δ| < 1e-5 后点击「提交判题」。',
-    ],
-    hint: 'Pre-LN 标准拓扑共 9 条有向边：主干 Input→LN1→MHA→Add1→LN2→FFN→Add2→Output，外加两条残差旁路 Input→Add1 与 Add1→Add2。',
-    contrast: {
-      title: '深层网络退化 vs ResNet 残差旁路（Ch10 p117）',
-      courseRef: 'Ch10 p117 ResNet',
-      leftTitle: '无残差直连堆叠 y = F(x)',
-      leftBody: '每层变换反复挤压表示空间，信号相关性快速衰减、反向梯度逐层连乘易消失。',
-      rightTitle: '残差高速公路 y = x + F(LN(x))',
-      rightBody: '呼应课件第 10 章 p117 ResNet 思想：恒等跳跃连接让梯度与原始特征无损直通，支撑百层 GPT 稳定训练。',
-      takeaway: '从 ResNet 到现代 Transformer，Pre-LN + Residual Add 已成为深度学习最核心的架构积木。',
-    },
-  },
-  N08: {
-    id: 'N08',
-    goal: '在纯前端 2 层 2 头 Mini-GPT 上完成真实自回归推理：对比低温贪心与高温采样熵差、连续生成 ≥2 个词元，并完成注意力归因检验。',
-    steps: [
-      '先将 Temperature 调至 ≤ 0.05（贪心模式），点击「运行低温贪心实验」记录确定性 Top-1 预测。',
-      '将 Temperature 调至 ≥ 1.1（高温采样），点击「运行高温采样实验」对比过滤后概率分布与香农熵变化。',
-      '点击「单步生成」至少 2 次观察自回归拼接，并在底部注意力归因面板选出当前 Layer/Head 中最后词元权重最高的来源词。',
-    ],
-    hint: '先在 T=0.0 运行贪心实验，再调到 T=1.3 运行高温实验，点击两次「单步生成」，最后对照注意力热力图/弧线选出峰值词元即可通关！',
-    contrast: {
-      title: '确定性图灵机/CPU（主线一）vs 概率自回归大模型（主线二）',
-      courseRef: '全书总结 · 双主线合流',
-      leftTitle: '计算系统主线（NAND → CPU → Mini-C）',
-      leftBody: '严格遵循指令集与精确控制流，输入相同则每拍寄存器与内存演化 100% 确定。',
-      rightTitle: '智能计算主线（M-P → Backprop → Mini-GPT）',
-      rightBody: '用 6,464 个静态浮点权重执行真实矩阵乘法，输出词表概率分布并经 Temperature/Top-K/Top-P 采样生成语言。',
-      takeaway: '大模型推理的底层依然运行在由 NAND 与 ALU 构成的硬件矩阵乘法之上——两条主线在计算机科学之巅合而为一！',
-    },
-  },
-  'S-NEURAL': {
-    id: 'S-NEURAL',
-    goal: '自由实验沙盒：无限制探索 2 层 2 头 Mini-GPT 任意词表提示推理，或自由训练多层感知机拟合 XOR / 同心圆二维数据集。',
-    steps: [
-      '在「Mini-GPT 推理台」自由点击 64 词表芯片拼接提示语，调节 Temperature / Top-K / Top-P / Seed 逐词生成。',
-      '切换到「MLP 分类实验台」，在 XOR 与同心圆数据集上自由调节隐藏神经元数量、激活函数与学习率。',
-    ],
-    hint: '沙盒模式无通关门槛，可随时切换数据集与超参数观察真实张量变化。',
-    contrast: {
-      title: '从 1 个神经元到 2 层 Transformer',
-      courseRef: '自由实验沙盒',
-      leftTitle: '小规模可微分类器（MLP）',
-      leftBody: '在二维平面上直观呈现决策边界弯曲与梯度下降轨迹。',
-      rightTitle: '因果语言模型（Mini-GPT）',
-      rightBody: '在 16 维语义空间中叠加双层多头因果注意力，实时展示 Next-Token 预测机制。',
-      takeaway: '尝试改变随机种子与温度参数，体会确定性计算与随机核采样的平衡。',
-    },
-  },
-};
 
 /* ============================================================================
  * N01: M-P Neuron & Logic Gates
@@ -402,29 +188,29 @@ export function gradeN01(state: N01State): GradeResult {
   const checks: CheckItem[] = [
     {
       id: 'n01-and',
-      label: 'AND 真值表 4/4',
+      label: '与门：真值表 4 行全对',
       passed: andRes.passed,
-      detail: `${andRes.correctCount}/4 正确 (w₁=${state.params.AND.w1.toFixed(1)}, w₂=${state.params.AND.w2.toFixed(1)}, b=${state.params.AND.b.toFixed(1)})`,
+      detail: `${andRes.correctCount}/4 行正确（w₁ = ${state.params.AND.w1.toFixed(1)}, w₂ = ${state.params.AND.w2.toFixed(1)}，偏置 ${state.params.AND.b.toFixed(1)}）`,
     },
     {
       id: 'n01-or',
-      label: 'OR 真值表 4/4',
+      label: '或门：真值表 4 行全对',
       passed: orRes.passed,
-      detail: `${orRes.correctCount}/4 正确 (w₁=${state.params.OR.w1.toFixed(1)}, w₂=${state.params.OR.w2.toFixed(1)}, b=${state.params.OR.b.toFixed(1)})`,
+      detail: `${orRes.correctCount}/4 行正确（w₁ = ${state.params.OR.w1.toFixed(1)}, w₂ = ${state.params.OR.w2.toFixed(1)}，偏置 ${state.params.OR.b.toFixed(1)}）`,
     },
     {
       id: 'n01-nand',
-      label: 'NAND 真值表 4/4',
+      label: '与非门：真值表 4 行全对',
       passed: nandRes.passed,
-      detail: `${nandRes.correctCount}/4 正确 (w₁=${state.params.NAND.w1.toFixed(1)}, w₂=${state.params.NAND.w2.toFixed(1)}, b=${state.params.NAND.b.toFixed(1)})`,
+      detail: `${nandRes.correctCount}/4 行正确（w₁ = ${state.params.NAND.w1.toFixed(1)}, w₂ = ${state.params.NAND.w2.toFixed(1)}，偏置 ${state.params.NAND.b.toFixed(1)}）`,
     },
     {
       id: 'n01-xor',
-      label: 'XOR 线性不可分实证',
+      label: '异或：试过所有权重组合',
       passed: state.xorTested && xorRes.correctCount <= 3,
       detail: state.xorTested
-        ? `已实证单神经元最高仅 ${xorRes.correctCount}/4（线性不可分）`
-        : '请切至 XOR 标签并完成线性不可分验证实验',
+        ? `当前这组参数分对 ${xorRes.correctCount}/4，换哪组都到不了 4/4：一条直线分不开`
+        : '在异或页点「试遍所有组合」',
     },
   ];
 
@@ -434,8 +220,8 @@ export function gradeN01(state: N01State): GradeResult {
     passed,
     score: Math.round((passedCount / checks.length) * 100),
     summary: passed
-      ? 'M-P 神经元完美复现 AND/OR/NAND，并从几何与代数上实证 XOR 线性不可分！'
-      : `已完成 ${passedCount}/${checks.length} 项：请检查未通过的逻辑门或 XOR 验证。`,
+      ? '一个神经元能做与、或、与非，做不了异或'
+      : `对了 ${passedCount}/${checks.length} 项`,
     checks,
   };
 }
@@ -503,35 +289,35 @@ export function gradeN02(state: N02State): GradeResult {
   const checks: CheckItem[] = [
     {
       id: 'n02-probe',
-      label: '探针观测梯度饱和区 (|x| ≥ 4.5)',
+      label: '把探针拖到饱和区（|x| ≥ 4.5）',
       passed: probeAtSat,
       detail: probeAtSat
-        ? `已在 x=${state.probeX.toFixed(1)} 观测到 σ'(5)=${sigmoidDeriv(5).toFixed(5)} vs ReLU'(5)=${reluDeriv(5).toFixed(1)}`
-        : `当前探针 x=${state.probeX.toFixed(1)}，请拖动探针至 |x| ≥ 4.5 观测饱和现象`,
+        ? `在 x = 5 处 Sigmoid 的导数只有 ${sigmoidDeriv(5).toFixed(4)}，ReLU 的导数是 ${reluDeriv(5).toFixed(0)}`
+        : `探针在 x = ${state.probeX.toFixed(1)}，往两边再拖远一点`,
     },
     {
       id: 'n02-sat',
-      label: '识别 (0,1) 有界且 |x|≥5 梯度饱和函数',
+      label: '会饱和的函数',
       passed: satPassed,
       detail: satPassed
-        ? `验证通过：${state.saturatedFn}(5)=${sigmoid(5).toFixed(4)}, 导数=${sigmoidDeriv(5).toFixed(5)} < 0.01`
-        : '请选择输出落在 (0,1) 且在 |x|≥5 时导数趋近 0 的平滑激活函数',
+        ? `Sigmoid(5) = ${sigmoid(5).toFixed(4)}，导数 ${sigmoidDeriv(5).toFixed(4)}，几乎为 0`
+        : '找输出在 0 到 1 之间、两头变平的那条曲线',
     },
     {
       id: 'n02-step',
-      label: '识别几乎处处导数为 0（无法梯度下降）的函数',
+      label: '导数处处为 0 的函数',
       passed: zeroGradPassed,
       detail: zeroGradPassed
-        ? `验证通过：${state.zeroGradientFn}'(x) 在非零点恒等于 0`
-        : '请选择阶跃不可微、导数几乎处处为 0 的激活函数',
+        ? '阶跃函数除原点外全是平台，导数是 0'
+        : '找那条只有两级台阶的曲线',
     },
     {
       id: 'n02-relu',
-      label: '识别正半轴恒定导数 1 且 x=0 具非线性折点的函数',
+      label: '正半轴不饱和的函数',
       passed: reluLikePassed,
       detail: reluLikePassed
-        ? `验证通过：${state.nonSaturatingPosFn}'(+5)=1, (-2)=0，有效缓解正区间梯度消失`
-        : '请选择正半轴导数恒为 1、负半轴截断为 0 的激活函数',
+        ? 'ReLU 在 x > 0 导数恒为 1，x < 0 为 0'
+        : '找正半轴是一条斜线、负半轴贴着 0 的曲线',
     },
   ];
 
@@ -541,8 +327,8 @@ export function gradeN02(state: N02State): GradeResult {
     passed,
     score: Math.round((passedCount / checks.length) * 100),
     summary: passed
-      ? '激活函数值与解析导数特性全部通过数学核验！'
-      : `已完成 ${passedCount}/${checks.length} 项激活特性核验。`,
+      ? '四种激活函数的形状和导数都认对了'
+      : `对了 ${passedCount}/${checks.length} 项`,
     checks,
   };
 }
@@ -630,23 +416,23 @@ export function gradeN03(state: N03State): GradeResult {
   const checks: CheckItem[] = [
     {
       id: 'n03-topology',
-      label: '2→2→1 隐藏层拓扑连线完整',
+      label: '2 → 2 → 1 的 6 条连线都接上',
       passed: topologyValid,
       detail: topologyValid
-        ? 'x₁/x₂ 完整接入 h₁/h₂ 并汇入输出 y（共 6 条有效权重连边）'
-        : `拓扑未完整：h₁完整=${h0Wired ? '是' : '否'}，h₂完整=${h1Wired ? '是' : '否'}`,
+        ? 'x₁、x₂ 都连到 h₁、h₂，h₁、h₂ 都连到 y'
+        : `${h0Wired ? '' : 'h₁ 还缺连线；'}${h1Wired ? '' : 'h₂ 还缺连线'}`,
     },
     {
       id: 'n03-acc',
-      label: 'XOR 真值表分类 4/4 全对',
+      label: '异或 4 个点全分对',
       passed: accuracyPassed,
-      detail: `当前分类准确率 ${evalRes.correctCount}/4 (${Math.round(evalRes.accuracy * 100)}%)`,
+      detail: `分对 ${evalRes.correctCount}/4`,
     },
     {
       id: 'n03-loss',
-      label: '真实前向 MSE Loss < 0.05',
+      label: '均方误差小于 0.05',
       passed: lossPassed,
-      detail: `当前 MSE Loss = ${evalRes.loss.toFixed(5)}（目标 < 0.05000）`,
+      detail: `均方误差 ${evalRes.loss.toFixed(4)}`,
     },
   ];
 
@@ -656,8 +442,8 @@ export function gradeN03(state: N03State): GradeResult {
     passed,
     score: Math.round((passedCount / checks.length) * 100),
     summary: passed
-      ? `MLP 成功弯曲决策边界攻克 XOR！（4/4 全对，MSE=${evalRes.loss.toFixed(5)}）`
-      : `已完成 ${passedCount}/${checks.length} 项：请补全节点连线并微调参数使 MSE < 0.05。`,
+      ? `两层网络分开了异或（均方误差 ${evalRes.loss.toFixed(4)}）`
+      : `对了 ${passedCount}/${checks.length} 项`,
     checks,
     metrics: {
       loss: Number(evalRes.loss.toFixed(6)),
@@ -805,23 +591,23 @@ export function gradeN04(state: N04State): GradeResult {
   const checks: CheckItem[] = [
     {
       id: 'n04-budget',
-      label: `使用真实 Autograd 在 ${state.stepBudget} 步预算内训练`,
+      label: `用反向传播训练，不超过 ${state.stepBudget} 步`,
       passed: ranAutograd && withinBudget,
       detail: ranAutograd
-        ? `已执行 ${state.step} / ${state.stepBudget} 步反向传播更新`
-        : '尚未执行真实反向传播训练步进',
+        ? `训练了 ${state.step} / ${state.stepBudget} 步`
+        : '还没训练',
     },
     {
       id: 'n04-loss',
-      label: `独立复验 MSE Loss < ${state.targetLoss}`,
+      label: `网络的均方误差小于 ${state.targetLoss}`,
       passed: converged,
-      detail: `当前实测 MSE Loss = ${evalRes.loss.toFixed(5)}`,
+      detail: `重新计算的均方误差 ${evalRes.loss.toFixed(4)}`,
     },
     {
       id: 'n04-acc',
-      label: 'XOR 分类准确率 4/4',
+      label: '网络把异或 4 个点全分对',
       passed: accurate,
-      detail: `${evalRes.correctCount}/4 样本预测正确`,
+      detail: `分对 ${evalRes.correctCount}/4`,
     },
   ];
 
@@ -831,8 +617,8 @@ export function gradeN04(state: N04State): GradeResult {
     passed,
     score: Math.round((passedCount / checks.length) * 100),
     summary: passed
-      ? `真实反向传播在 ${state.step} 步内成功收敛！（MSE=${evalRes.loss.toFixed(5)}，4/4 全对）`
-      : `已完成 ${passedCount}/${checks.length} 项：请调大合适学习率并执行 Autograd 训练直至 Loss < ${state.targetLoss}。`,
+      ? `${state.step} 步训练后均方误差 ${evalRes.loss.toFixed(4)}`
+      : `对了 ${passedCount}/${checks.length} 项`,
     checks,
     metrics: {
       step: state.step,
@@ -938,27 +724,27 @@ export function gradeN05(state: N05State): GradeResult {
   const checks: CheckItem[] = [
     {
       id: 'n05-cpu',
-      label: '语义近邻匹配 1：与「CPU」余弦相似度最高词元',
+      label: '离「CPU」最近的词',
       passed: cpuPassed,
       detail: cpuPassed
-        ? `正确！cos(CPU, ${cpuOracle.bestToken}) = ${cpuOracle.bestSim.toFixed(4)}`
-        : '请查看 2D 嵌入投影与余弦相似度，选出与「CPU」最相近的词元',
+        ? `「${cpuOracle.bestToken}」，余弦相似度 ${cpuOracle.bestSim.toFixed(2)}`
+        : '点星星看看哪个候选和「CPU」挨得最近',
     },
     {
       id: 'n05-attn',
-      label: '语义近邻匹配 2：与「注意力」余弦相似度最高词元',
+      label: '离「注意力」最近的词',
       passed: attnPassed,
       detail: attnPassed
-        ? `正确！cos(注意力, ${attnOracle.bestToken}) = ${attnOracle.bestSim.toFixed(4)}`
-        : '请选出与「注意力」在嵌入空间中最相近的词元',
+        ? `「${attnOracle.bestToken}」，余弦相似度 ${attnOracle.bestSim.toFixed(2)}`
+        : '点星星看看哪个候选和「注意力」挨得最近',
     },
     {
       id: 'n05-pe',
-      label: '正弦位置编码区分同词不同位置',
+      label: '位置编码让同一个词在不同位置变得不同',
       passed: pePassed,
       detail: pePassed
-        ? `验证通过：未加 PE 余弦=${peStats.cosWithoutPe.toFixed(3)}，加 PE 后 pos0 vs pos4 降至 ${peStats.cosWithPe.toFixed(3)}`
-        : '请开启「叠加正弦位置编码 (PE)」开关并点击「验证位置区分」',
+        ? `不加位置编码余弦相似度 ${peStats.cosWithoutPe.toFixed(2)}，加上后第 0 位和第 4 位降到 ${peStats.cosWithPe.toFixed(2)}`
+        : '打开位置编码，再点「比较两个位置」',
     },
   ];
 
@@ -968,8 +754,8 @@ export function gradeN05(state: N05State): GradeResult {
     passed,
     score: Math.round((passedCount / checks.length) * 100),
     summary: passed
-      ? 'Token 嵌入几何聚类与正弦位置编码区分实验全部验证通过！'
-      : `已完成 ${passedCount}/${checks.length} 项语义嵌入与位置编码任务。`,
+      ? '词向量和位置编码都看明白了'
+      : `对了 ${passedCount}/${checks.length} 项`,
     checks,
     metrics: {
       cosWithoutPe: Number(peStats.cosWithoutPe.toFixed(4)),
@@ -1057,29 +843,29 @@ export function gradeN06(state: N06State): GradeResult {
   const checks: CheckItem[] = [
     {
       id: 'n06-mask',
-      label: '开启 Causal Mask 且上三角权重严格为 0',
+      label: '打开因果遮罩，没有光束指向后面的词',
       passed: maskPassed,
       detail: maskPassed
-        ? `验证通过：双头上三角权重和 = 0.0000，每行 Softmax 和误差 = ${maxRowSumErr.toExponential(1)}`
+        ? '两个头指向未来的权重都是 0，每行权重加起来仍是 1'
         : state.causalMask
-          ? `检测到异常上三角权重 ${maxUpperWeight.toFixed(4)}`
-          : `Causal Mask 未开启！当前上三角未来泄露权重和 = ${maxUpperWeight.toFixed(4)}`,
+          ? `还有 ${maxUpperWeight.toFixed(3)} 的权重指向后面`
+          : `遮罩没开：有 ${maxUpperWeight.toFixed(2)} 的权重偷看了后面的词`,
     },
     {
       id: 'n06-head',
-      label: `识别代词「${scenario.tokens[pIdx]}」主语指代归因头`,
+      label: `找出把「${scenario.tokens[pIdx]}」连到它所指的词的那个头`,
       passed: headPassed,
       detail: headPassed
-        ? `正确！Head ${trueCorefHead} 分配给「${scenario.tokens[aIdx]}」权重 ${(mha.weights[trueCorefHead][pIdx][aIdx] * 100).toFixed(1)}%（对比另一头 ${(mha.weights[1 - trueCorefHead][pIdx][aIdx] * 100).toFixed(1)}%）`
-        : '请对比 Head 0 与 Head 1 在代词「它」上的连线弧，选出主语指代头',
+        ? `第 ${trueCorefHead + 1} 个头给「${scenario.tokens[aIdx]}」的权重 ${(mha.weights[trueCorefHead][pIdx][aIdx] * 100).toFixed(1)}%（对比另一头 ${(mha.weights[1 - trueCorefHead][pIdx][aIdx] * 100).toFixed(1)}%）`
+        : '切换两个头，比较「它」的光束指向哪里',
     },
     {
       id: 'n06-target',
-      label: `定位指代头中「${scenario.tokens[pIdx]}」的峰值关注词元`,
+      label: `「${scenario.tokens[pIdx]}」指的是哪个词`,
       passed: antecedentPassed,
       detail: antecedentPassed
-        ? `正确！峰值指向位置 ${truePeakIdx}「${scenario.tokens[truePeakIdx]}」（权重 ${(corefRow[truePeakIdx] * 100).toFixed(1)}%）`
-        : `请选择在指代头中获得「${scenario.tokens[pIdx]}」最高注意力的来源词元`,
+        ? `「${scenario.tokens[truePeakIdx]}」，权重 ${(corefRow[truePeakIdx] * 100).toFixed(0)}%`
+        : `在指代头里找「${scenario.tokens[pIdx]}」最亮的那道光束`,
     },
   ];
 
@@ -1089,8 +875,8 @@ export function gradeN06(state: N06State): GradeResult {
     passed,
     score: Math.round((passedCount / checks.length) * 100),
     summary: passed
-      ? '自注意力 Q/K/V 矩阵流、因果遮罩零泄露与多头指代归因全部验证通过！'
-      : `已完成 ${passedCount}/${checks.length} 项自注意力验证挑战。`,
+      ? '遮罩和指代都找对了'
+      : `对了 ${passedCount}/${checks.length} 项`,
     checks,
     metrics: {
       upperTriangleSum: Number(maxUpperWeight.toFixed(6)),
@@ -1123,6 +909,17 @@ export const BLOCK_NODE_IDS: readonly BlockNodeId[] = [
   'add2',
   'output',
 ];
+
+export const BLOCK_ZH: Readonly<Record<BlockNodeId, string>> = {
+  input: '输入',
+  ln1: '层归一化 1',
+  mha: '多头注意力',
+  add1: '相加 1',
+  ln2: '层归一化 2',
+  ffn: '前馈网络',
+  add2: '相加 2',
+  output: '输出',
+};
 
 export const N07_CANONICAL_EDGES: readonly SimpleEdge[] = [
   { source: 'input', target: 'ln1' },
@@ -1225,7 +1022,7 @@ export function executeTransformerBlockGraph(
 
   const hasCycle = topo.length !== BLOCK_NODE_IDS.length;
   if (hasCycle) {
-    errors.push('检测到有向环路：Transformer Block 必须是无环前向计算图（DAG）。');
+    errors.push('连线绕成了圈：数据只能从下往上走一遍。');
   }
 
   const hasResidual1 = seenEdges.has('input->add1');
@@ -1233,31 +1030,31 @@ export function executeTransformerBlockGraph(
 
   // Check required structural constraints
   const requiredSingles: Array<[BlockNodeId, BlockNodeId, string]> = [
-    ['input', 'ln1', 'Input → LayerNorm 1'],
-    ['ln1', 'mha', 'LayerNorm 1 → Multi-Head Attn'],
-    ['mha', 'add1', 'Multi-Head Attn → Residual Add 1'],
-    ['add1', 'ln2', 'Residual Add 1 → LayerNorm 2'],
-    ['ln2', 'ffn', 'LayerNorm 2 → FFN'],
-    ['ffn', 'add2', 'FFN → Residual Add 2'],
-    ['add2', 'output', 'Residual Add 2 → Block Output'],
+    ['input', 'ln1', '输入 → 层归一化 1'],
+    ['ln1', 'mha', '层归一化 1 → 多头注意力'],
+    ['mha', 'add1', '多头注意力 → 相加 1'],
+    ['add1', 'ln2', '相加 1 → 层归一化 2'],
+    ['ln2', 'ffn', '层归一化 2 → 前馈网络'],
+    ['ffn', 'add2', '前馈网络 → 相加 2'],
+    ['add2', 'output', '相加 2 → 输出'],
   ];
   for (const [src, dst, desc] of requiredSingles) {
     if (!seenEdges.has(edgeKey(src, dst))) {
-      errors.push(`缺少主干连接：${desc}`);
+      errors.push(`缺主干连线：${desc}`);
     }
   }
   if (!hasResidual1) {
-    errors.push('缺少第 1 条残差旁路：Input → Residual Add 1');
+    errors.push('缺第 1 条残差旁路：输入 → 相加 1');
   }
   if (!hasResidual2) {
-    errors.push('缺少第 2 条残差旁路：Residual Add 1 → Residual Add 2');
+    errors.push('缺第 2 条残差旁路：相加 1 → 相加 2');
   }
 
   // Reject spurious extra edges that distort canonical semantics
   const canonicalSet = buildEdgeSet(N07_CANONICAL_EDGES);
   for (const key of seenEdges) {
     if (!canonicalSet.has(key)) {
-      errors.push(`检测到多余或错位连接：${key}`);
+      errors.push(`多了一条线：${key.split('->').map((id) => BLOCK_ZH[id as BlockNodeId] ?? id).join(' → ')}`);
     }
   }
 
@@ -1444,36 +1241,36 @@ export function gradeN07(state: N07State): GradeResult {
   const checks: CheckItem[] = [
     {
       id: 'n07-topology',
-      label: 'Pre-LN Transformer Block 拓扑合法且无环',
+      label: '连线组成一层完整的 Transformer',
       passed: exec.topologyValid,
       detail: exec.topologyValid
-        ? '9 条有向边全部就位（含两条 ResNet 残差旁路）'
+        ? '9 条连线都在，没有多余的线'
         : exec.errors[0] ?? '拓扑连接尚未完成',
     },
     {
       id: 'n07-residual',
-      label: '双残差旁路（Input→Add1 与 Add1→Add2）就位',
+      label: '两条残差旁路都接上',
       passed: exec.hasResidual1 && exec.hasResidual2,
       detail:
         exec.hasResidual1 && exec.hasResidual2
-          ? '两条恒等残差旁路均已连通'
-          : `残差1=${exec.hasResidual1 ? '已连' : '缺失'}，残差2=${exec.hasResidual2 ? '已连' : '缺失'}`,
+          ? '输入 → 相加 1、相加 1 → 相加 2 都在'
+          : `${exec.hasResidual1 ? '' : '缺输入 → 相加 1；'}${exec.hasResidual2 ? '' : '缺相加 1 → 相加 2'}`,
     },
     {
       id: 'n07-equiv',
-      label: '真实张量前向数值等价（Max |Δ| < 1e-5）',
+      label: '算出的结果和真实的层一致（误差小于 0.00001）',
       passed: numericalPassed,
       detail: Number.isFinite(exec.maxAbsDiff)
-        ? `当前前向最大绝对误差 = ${exec.maxAbsDiff.toExponential(2)}`
-        : '图尚未输出有效张量',
+        ? `最大误差 ${exec.maxAbsDiff.toExponential(1)}`
+        : '连线还不完整，算不出输出',
     },
     {
       id: 'n07-ablation',
-      label: '完成 ResNet 残差消融对比观测（Ch10 p117）',
+      label: '比较有无残差的深层网络',
       passed: state.ablationChecked,
       detail: state.ablationChecked
-        ? '已对比移除残差旁路后的深层表示退化数据'
-        : '请点击「运行残差消融对比」观察有/无残差的深层差异',
+        ? '看过了：没有残差，叠深以后信息被冲掉'
+        : '点「叠 6 层比一比」',
     },
   ];
 
@@ -1483,8 +1280,8 @@ export function gradeN07(state: N07State): GradeResult {
     passed,
     score: Math.round((passedCount / checks.length) * 100),
     summary: passed
-      ? `Pre-LN Transformer Block 装配精确等价！（Max |Δ| = ${exec.maxAbsDiff.toExponential(2)} < 1e-5）`
-      : `已完成 ${passedCount}/${checks.length} 项 Block 拼装与数值核验。`,
+      ? '这一层装对了'
+      : `对了 ${passedCount}/${checks.length} 项`,
     checks,
     metrics: {
       maxAbsDiff: Number.isFinite(exec.maxAbsDiff) ? exec.maxAbsDiff : -1,
@@ -1640,20 +1437,20 @@ export function gradeN08(state: N08State): GradeResult {
 
   // Verify greedy experiment against real forwardMiniGpt
   let greedyPassed = false;
-  let greedyDetail = '请将 Temperature 调至 ≤ 0.05 并点击「运行低温贪心实验」';
+  let greedyDetail = '把温度调到 0，点「生成下一个词」';
   if (state.greedyRecord && state.greedyRecord.temperature <= 0.05) {
     const verifyGreedy = generateNextToken(state.greedyRecord.promptIds, { temperature: 0.0 });
     greedyPassed =
       state.greedyRecord.nextToken === verifyGreedy.nextToken &&
       state.greedyRecord.entropy === 0;
     greedyDetail = greedyPassed
-      ? `实测通过：T=${state.greedyRecord.temperature.toFixed(2)} 贪心预测「${verifyGreedy.nextToken}」(熵=0.000 bit)`
-      : '低温实验结果与真实引擎前向 Argmax 不一致，请重新运行';
+      ? `温度 ${state.greedyRecord.temperature.toFixed(2)} 时总是选最高的「${verifyGreedy.nextToken}」，没有随机性`
+      : '记录和模型重新算的结果对不上，重新生成一次';
   }
 
   // Verify high-temperature sampling experiment against real forwardMiniGpt
   let highTempPassed = false;
-  let highTempDetail = '请将 Temperature 调至 ≥ 1.1 并点击「运行高温采样实验」';
+  let highTempDetail = '把温度调到 1.1 以上，点「生成下一个词」';
   if (state.highTempRecord && state.highTempRecord.temperature >= 1.1) {
     const verifyHigh = generateNextToken(state.highTempRecord.promptIds, {
       temperature: state.highTempRecord.temperature,
@@ -1664,8 +1461,8 @@ export function gradeN08(state: N08State): GradeResult {
     highTempPassed =
       verifyHigh.sample.keptIndices.length >= 2 && verifyHigh.sample.entropy > 0.25;
     highTempDetail = highTempPassed
-      ? `实测通过：T=${state.highTempRecord.temperature.toFixed(2)} 候选保留 ${verifyHigh.sample.keptIndices.length} 词，分布熵=${verifyHigh.sample.entropy.toFixed(3)} bit > 贪心熵`
-      : '请适当调大 Top-K (≥3) 或 Top-P (≥0.8) 以观察高温多候选分布';
+      ? `温度 ${state.highTempRecord.temperature.toFixed(2)} 时有 ${verifyHigh.sample.keptIndices.length} 个候选可抽，熵 ${verifyHigh.sample.entropy.toFixed(2)} 比特`
+      : '那一步只剩一个候选：在提示词刚输完时试，或把 Top-P 调大';
   }
 
   // Verify autoregressive generation length >= prompt + 2
@@ -1682,31 +1479,31 @@ export function gradeN08(state: N08State): GradeResult {
   const checks: CheckItem[] = [
     {
       id: 'n08-greedy',
-      label: '低温贪心实验（T ≤ 0.05 确定性 Argmax）',
+      label: '温度调到 0 附近生成一次（贪心）',
       passed: greedyPassed,
       detail: greedyDetail,
     },
     {
       id: 'n08-hightemp',
-      label: '高温核采样实验（T ≥ 1.1 熵增与候选展开）',
+      label: '温度调到 1.1 以上生成一次（抽样）',
       passed: highTempPassed,
       detail: highTempDetail,
     },
     {
       id: 'n08-generate',
-      label: '自回归连续生成 ≥ 2 个词元',
+      label: '接着提示词至少生成 2 个词',
       passed: genPassed,
       detail: genPassed
-        ? `已基于真实 2 层 2 头前向连续生成 ${generatedCount} 个后续 Token`
-        : `当前仅生成 ${generatedCount} 个 Token，请点击「单步生成」至少 2 次`,
+        ? `生成了 ${generatedCount} 个词`
+        : `只生成了 ${generatedCount} 个，再点「生成下一个词」`,
     },
     {
       id: 'n08-attr',
-      label: `注意力归因：识别 Layer ${state.inspectLayer} Head ${state.inspectHead} 中「${oracle.queryToken}」峰值来源词`,
+      label: `第 ${state.inspectLayer + 1} 层第 ${state.inspectHead + 1} 个头里，「${oracle.queryToken}」最关注的词`,
       passed: attrPassed,
       detail: attrPassed
-        ? `正确！「${oracle.queryToken}」对「${oracle.topToken}」权重最高（${(oracle.topWeight * 100).toFixed(1)}%）`
-        : `请观察下方 Layer ${state.inspectLayer} · Head ${state.inspectHead} 注意力弧线，选出权重最高的来源词元`,
+        ? `「${oracle.topToken}」，权重 ${(oracle.topWeight * 100).toFixed(0)}%`
+        : '看塔里最粗的那道光束指向哪个词',
     },
   ];
 
@@ -1716,87 +1513,12 @@ export function gradeN08(state: N08State): GradeResult {
     passed,
     score: Math.round((passedCount / checks.length) * 100),
     summary: passed
-      ? 'Mini-GPT 真实自回归推理、温控采样对比与注意力归因全部通关！'
-      : `已完成 ${passedCount}/${checks.length} 项大模型推理实验任务。`,
+      ? '迷你 GPT 的生成和注意力都看明白了'
+      : `对了 ${passedCount}/${checks.length} 项`,
     checks,
     metrics: {
       generatedCount,
       topAttnToken: oracle.topToken,
     },
   };
-}
-
-/* ============================================================================
- * Unified Typed Dispatcher for Graded Neural Levels (N01..N08)
- * ============================================================================ */
-
-export interface NeuralStateMap {
-  readonly N01: N01State;
-  readonly N02: N02State;
-  readonly N03: N03State;
-  readonly N04: N04State;
-  readonly N05: N05State;
-  readonly N06: N06State;
-  readonly N07: N07State;
-  readonly N08: N08State;
-}
-
-export function isGradedNeuralLevelId(id: string): id is GradedNeuralLevelId {
-  return (
-    id === 'N01' ||
-    id === 'N02' ||
-    id === 'N03' ||
-    id === 'N04' ||
-    id === 'N05' ||
-    id === 'N06' ||
-    id === 'N07' ||
-    id === 'N08'
-  );
-}
-
-export function createNeuralInitialState<K extends GradedNeuralLevelId>(
-  lessonId: K
-): NeuralStateMap[K] {
-  switch (lessonId) {
-    case 'N01':
-      return createN01InitialState() as NeuralStateMap[K];
-    case 'N02':
-      return createN02InitialState() as NeuralStateMap[K];
-    case 'N03':
-      return createN03InitialState() as NeuralStateMap[K];
-    case 'N04':
-      return createN04InitialState() as NeuralStateMap[K];
-    case 'N05':
-      return createN05InitialState() as NeuralStateMap[K];
-    case 'N06':
-      return createN06InitialState() as NeuralStateMap[K];
-    case 'N07':
-      return createN07InitialState() as NeuralStateMap[K];
-    case 'N08':
-      return createN08InitialState() as NeuralStateMap[K];
-  }
-}
-
-export function gradeNeuralLevel<K extends GradedNeuralLevelId>(
-  lessonId: K,
-  state: NeuralStateMap[K]
-): GradeResult {
-  switch (lessonId) {
-    case 'N01':
-      return gradeN01(state as N01State);
-    case 'N02':
-      return gradeN02(state as N02State);
-    case 'N03':
-      return gradeN03(state as N03State);
-    case 'N04':
-      return gradeN04(state as N04State);
-    case 'N05':
-      return gradeN05(state as N05State);
-    case 'N06':
-      return gradeN06(state as N06State);
-    case 'N07':
-      return gradeN07(state as N07State);
-    case 'N08':
-      return gradeN08(state as N08State);
-  }
 }

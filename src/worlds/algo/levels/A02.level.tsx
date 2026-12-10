@@ -33,7 +33,8 @@ const module: LevelModule<SearchState, SearchAction> = {
   Scene: BookshelfScene,
   Panel: SearchPanel,
   intro: INTRO,
-  camera: { position: [2.2, 2.4, 17.8], target: [2.2, 2.35, 0] },
+  // three-quarter view so the wall reads as a shelf with depth, not a flat chart
+  camera: { position: [-8, 6.05, 17.5], target: [2.1, 2.6, 0] },
 };
 
 export default module;

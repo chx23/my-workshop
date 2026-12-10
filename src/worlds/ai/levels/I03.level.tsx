@@ -27,7 +27,7 @@ const I03: LevelModule<I03State, I03Action> = {
   serializeDraft: serializeI03,
   Scene: I03Scene,
   Panel: I03Panel,
-  camera: { position: [-2, 9, 16], target: [-2.5, 2.2, 0] },
+  camera: { position: [-0.4, 9, 16.6], target: [-0.9, 2.2, 0] },
   intro: [
     { position: [-9, 6.5, 4], target: [-8.5, 3, -1], durationMs: 2200, caption: '轮到 O。X 已经在中线摆了两个。' },
     { position: [0, 9, 12], target: [0, 3, 0], durationMs: 2400, caption: '右边是一棵搜索树：每根柱子是一步棋，越高说明试得越多。' },

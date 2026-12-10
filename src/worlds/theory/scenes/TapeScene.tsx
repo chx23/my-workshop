@@ -1,6 +1,6 @@
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type { ResolvedQuality } from '../../../platform/contracts.ts';
 import { COLORS, ChipBlock, DieFloor, InstancedCells, Label, lerpColor, type CellSpec } from '../../../platform/three/primitives.tsx';
 import { prefersReducedMotion } from '../../../platform/three/quality.ts';
@@ -9,7 +9,10 @@ import { describeRule, symbolText } from '../levels/tmTable.ts';
 
 const CELL = 1.0;
 /** Cells drawn on each side of the view centre. */
+/** At most this many cells either side of the view centre. */
 const HALF = 6;
+/** Never fewer: the head may sit up to 3 cells off centre and must stay labelled. */
+const MIN_HALF = 4;
 const HISTORY = 6;
 const ROW_GAP = 0.62;
 
@@ -81,7 +84,7 @@ function StateLamps({ states, current, stop }: { states: readonly string[]; curr
 }
 
 /** Earlier configurations stacked under the live tape, newest on top, like the book's figures. */
-function History({ frames, step, centre }: { frames: readonly TmFrame[]; step: number; centre: number }) {
+function History({ frames, step, centre, half }: { frames: readonly TmFrame[]; step: number; centre: number; half: number }) {
   const cells = useMemo<CellSpec[]>(() => {
     const out: CellSpec[] = [];
     for (let k = 1; k <= HISTORY; k += 1) {
@@ -89,20 +92,34 @@ function History({ frames, step, centre }: { frames: readonly TmFrame[]; step: n
       if (!f) break;
       const y = -1.05 - k * ROW_GAP;
       const fade = 0.25 + 0.5 * (k / HISTORY);
-      for (let p = centre - HALF; p <= centre + HALF; p += 1) {
+      for (let p = centre - half; p <= centre + half; p += 1) {
         const sym = readAt(f.tape, p);
         out.push({ position: [p * CELL, y, 0], scale: [0.86, 0.46, 0.1], color: lerpColor(symbolColor(sym), COLORS.wafer, fade) });
       }
       out.push({ position: [f.head * CELL, y - 0.3, 0.06], scale: [0.5, 0.07, 0.07], color: lerpColor(COLORS.cyan, COLORS.wafer, fade) });
     }
     return out;
-  }, [frames, step, centre]);
+  }, [frames, step, centre, half]);
   return <InstancedCells cells={cells} size={1} emissive={0.45} />;
+}
+
+/**
+ * How many cells fit either side of the centre at the tape plane for the current canvas
+ * aspect, so a narrow (workspace) stage shows a shorter strip instead of clipping cells.
+ */
+function useVisibleHalf(): number {
+  const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
+  if (!(camera instanceof THREE.PerspectiveCamera) || size.height === 0) return HALF;
+  const dist = Math.abs(camera.position.z);
+  const halfWidth = dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (size.width / size.height);
+  return Math.max(MIN_HALF, Math.min(HALF, Math.floor(halfWidth / CELL - 0.5)));
 }
 
 export function TapeScene({ frames, step, fired, states, stop, quality, title }: TapeSceneProps) {
   const frame = frames[Math.min(step, frames.length - 1)];
   const centre = viewCentre(frame);
+  const half = useVisibleHalf();
   const strip = useRef<THREE.Group>(null);
   const carriage = useRef<THREE.Group>(null);
   const instant = quality === 'low' || prefersReducedMotion();
@@ -127,7 +144,7 @@ export function TapeScene({ frames, step, fired, states, stop, quality, title }:
   const caption = stop ? statusText : fired && step > 0 ? describeRule(fired) : `第 0 步：状态 ${frame.state}，读写头在右端的 *`;
 
   const positions: number[] = [];
-  for (let p = centre - HALF; p <= centre + HALF; p += 1) positions.push(p);
+  for (let p = centre - half; p <= centre + half; p += 1) positions.push(p);
 
   return (
     <group>
@@ -139,8 +156,15 @@ export function TapeScene({ frames, step, fired, states, stop, quality, title }:
           const written = p === wrotePos;
           return (
             <group key={p}>
-              <ChipBlock position={[p * CELL, 0, 0]} size={[0.88, 0.88, 0.14]} color={symbolColor(sym)} glow={written ? 1 : sym === BLANK ? 0.05 : 0.35} />
-              {Math.abs(p - centre) <= HALF - 1 ? (
+              <ChipBlock
+                position={[p * CELL, 0, 0]}
+                size={[0.88, 0.88, 0.14]}
+                color={symbolColor(sym)}
+                glow={written ? 1 : sym === BLANK ? 0.05 : 0.35}
+                // the outermost cells fade out: the tape keeps going past the edge of the stage
+                opacity={Math.abs(p - centre) >= half ? 0.3 : undefined}
+              />
+              {Math.abs(p - centre) <= half - 1 ? (
                 <Label position={[p * CELL, 0, 0.12]} tone={sym === '1' ? 'gold' : sym === '*' ? 'cyan' : sym === BLANK ? 'dim' : 'default'} size="lg">
                   <span className="mono">{symbolText(sym)}</span>
                 </Label>
@@ -162,7 +186,7 @@ export function TapeScene({ frames, step, fired, states, stop, quality, title }:
             <span className="mono">{frame.state}</span>
           </Label>
         </group>
-        <History frames={frames} step={step} centre={centre} />
+        <History frames={frames} step={step} centre={centre} half={half} />
       </group>
       <Label position={[0, -0.92, 0.3]} tone={halted ? 'green' : stop ? 'coral' : 'default'} size="md">
         {caption}

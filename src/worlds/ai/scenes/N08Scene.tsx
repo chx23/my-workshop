@@ -10,7 +10,7 @@ const SP = 1.55;
 const ROW_Y = 0.5;
 const PLATE_Y = [2.1, 3.7] as const;
 const BAR_Y = 4.9;
-const BAR_H = 2.2;
+const BAR_H = 1.8;
 
 /**
  * The prompt rides up through two Transformer plates; above the top plate the next-token
@@ -82,7 +82,7 @@ export function N08Scene({ state, quality }: LevelViewProps<N08LevelState, N08Ac
           </group>
         );
       })}
-      <Label position={[bx0 + 3.5 * 1.15, BAR_Y + BAR_H + 1, 0]} size="lg" tone="accent">
+      <Label position={[bx0 + 3.5 * 1.15, BAR_Y + BAR_H + 0.95, 0]} size="lg" tone="accent">
         下一个词：温度 {state.temperature.toFixed(2)}，Top-K {state.topK}，Top-P {state.topP}
       </Label>
     </group>

@@ -27,7 +27,7 @@ const N08: LevelModule<N08LevelState, N08Action> = {
   serializeDraft: serializeN08,
   Scene: N08Scene,
   Panel: N08Panel,
-  camera: { position: [-3.4, 6, 19.5], target: [-3.2, 1.6, 0] },
+  camera: { position: [-3.4, 6.2, 20.6], target: [-3.2, 1.9, 0] },
   intro: [
     { position: [-8, 2, 8], target: [-4, 1, 0], durationMs: 2200, caption: '底下一排是提示词，每个词是一颗球。' },
     { position: [-3.4, 7, 15], target: [-3.2, 4, 0], durationMs: 2400, caption: '它们穿过两层 Transformer，顶上的柱子是下一个词的概率。' },

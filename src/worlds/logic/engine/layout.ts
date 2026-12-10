@@ -1,15 +1,11 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
-import type { Circuit, ComponentLibrary, NodeType, Port } from './contracts.ts';
+import type { Circuit, ComponentLibrary, Port } from './contracts.ts';
+import { estimateNodeSize } from './nodeSize.ts';
 import { getPorts } from './ports.ts';
 
-const elk = new ELK();
+export { estimateNodeSize };
 
-export function estimateNodeSize(kind: NodeType, ports: { inputs: Port[]; outputs: Port[] }) {
-  const width = ['COMPONENT', 'DFF', 'ROM', 'RAM'].includes(kind) ? 186 : 136;
-  const maxPorts = Math.max(ports.inputs.length, ports.outputs.length);
-  const height = Math.max(108, 48 + maxPorts * 26);
-  return { width, height };
-}
+const elk = new ELK();
 
 /**
  * Runs ELK layered left-to-right auto-layout on a Circuit without mutating topology.

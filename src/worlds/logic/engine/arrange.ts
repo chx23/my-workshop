@@ -1,5 +1,5 @@
 import type { Circuit, ComponentLibrary } from './contracts.ts';
-import { estimateNodeSize } from './layout.ts';
+import { estimateNodeSize } from './nodeSize.ts';
 import { getPorts } from './ports.ts';
 
 export interface Point {

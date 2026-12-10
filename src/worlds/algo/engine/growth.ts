@@ -74,5 +74,7 @@ export function compactCount(v: number): string {
   if (!Number.isFinite(v)) return '∞';
   if (v < 1e4) return String(Math.round(v * 10) / 10);
   if (v < 1e8) return `${+(v / 1e4).toPrecision(3)}万`;
-  return v.toExponential(1).replace('e+', '×10^');
+  const [m, e] = v.toExponential(1).split('e+');
+  const sup = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+  return `${m}×10${[...e].map((d) => sup[Number(d)]).join('')}`;
 }

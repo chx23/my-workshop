@@ -6,7 +6,7 @@
 
 - **仓库**：`/Users/chenhongxuan/Downloads/计算机科学基础/my-workshop`
 - **集成分支**：`overhaul/v3`（自 `main@e106b69` 分出；`main` 保留 v2 发布版）
-- **当前阶段**：P2 第二波：除 ai 外七个世界已合入（569 单测全绿）；ai 进行中
+- **当前阶段**：P2 八轨全部合入；P3/P4 收口完成（四门禁全绿：652 单测、92 e2e）。待决定是否合入 `main`
 - **集成基线 SHA**：`4b2e396`（P1 收口：平台壳层 `38c3cbf`、规范与边界 `7f8465a`、R04 样板关 `911d70f`、世界作者简报 `4b2e396`）
 - **世界作者契约**：[v3/world-agent-brief.md](./v3/world-agent-brief.md)
 - **只读参考边界**：`../logic-workshop` 零修改
@@ -17,10 +17,10 @@
 |---|---|---|
 | P0 | 依赖、v2 基线截图 `docs/assets/v2-baseline/`、`.claude/launch.json` | ✅ `a9853d9` |
 | P1 | 引擎迁入 `src/worlds/<id>/`、契约 v3、存档 v2 迁移、路由、3D 层、UI 套件、地图/世界/关卡页、R04 样板 | ✅ `3be78ec` → `4b2e396` |
-| P2 第一波 | logic / cpu / compiler / bits | 进行中 |
-| P2 第二波 | os / algo / ai / theory | 待开始 |
-| P3 | 跨世界贯通、性能、文案、无障碍、文档 | 待开始 |
-| P4 | e2e 重写、四门禁、v3 截图、交接 | 待开始 |
+| P2 第一波 | logic / cpu / compiler / bits | ✅ 全部合入 |
+| P2 第二波 | os / algo / ai / theory | ✅ 全部合入 |
+| P3 | 跨世界链接、演示字幕时序、沙盒演示、ELK 移出应用包、README | ✅（真机帧率与无障碍审计未做） |
+| P4 | 逐关 e2e 冒烟、四门禁、`docs/assets/v3/` 截图、交接 | ✅ |
 
 ## P2 世界轨
 
@@ -31,7 +31,7 @@
 | compiler | `.worktrees/w-compiler`（已移除）/ `v3/compiler` | `src/worlds/compiler/**`、`tests/unit/compiler*.test.ts`、`docs/specs/mini-c-spec.md` | 5193 | ✅ 合入 `b181dca`（C01–C07 + 沙盒，208 单测） |
 | bits | `.worktrees/w-bits`（已移除）/ `v3/bits` | `src/worlds/bits/**`、`tests/unit/bits*.test.ts`、`docs/specs/bits-engine.md` | 5194 | ✅ 合入（D01–D06 + 沙盒） |
 | algo（第二波） | `.worktrees/w-algo`（已移除）/ `v3/algo` | `src/worlds/algo/**`、`tests/unit/algo*.test.ts`、`docs/specs/algo-engine.md` | 5195 | ✅ 合入（A/DS/FS 11 关 + 沙盒） |
-| ai（第二波） | `.worktrees/w-ai` / `v3/ai` | `src/worlds/ai/**`、`tests/unit/{ai*,neural}.test.ts`、`docs/specs/{neural-llm-spec,ai-search}.md` | 5196 | 进行中 |
+| ai（第二波） | `.worktrees/w-ai`（已移除）/ `v3/ai` | `src/worlds/ai/**`、`tests/unit/{ai*,neural}.test.ts`、`docs/specs/{neural-llm-spec,ai-search}.md` | 5196 | ✅ 合入（I01–I03、N01–N08 + 沙盒） |
 | theory（第二波） | `.worktrees/w-theory`（已移除）/ `v3/theory` | `src/worlds/theory/**`、`tests/unit/theory*.test.ts`、`docs/specs/theory-engine.md` | 5197 | ✅ 合入 `fea6783`（T01–T05 + 沙盒） |
 | os（第二波） | `.worktrees/w-os`（已移除）/ `v3/os` | `src/worlds/os/**`、`tests/unit/os*.test.ts`、`docs/specs/os-engine.md` | 5198 | ✅ 合入（O01–O07 + 沙盒） |
 

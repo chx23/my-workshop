@@ -187,7 +187,7 @@ function fmtCost(puzzle: HuffPuzzle, cost: number): string {
 export function gradeD05(s: D05State): GradeResult {
   const checks: GradeCheck[] = D05_PUZZLES.map((puzzle, i) => {
     const sum = summarizeForest(s, i);
-    const label = `${puzzle.title}的哈夫曼树`;
+    const label = /^[A-Za-z]/.test(puzzle.title) ? `${puzzle.title} 的哈夫曼树` : `${puzzle.title}的哈夫曼树`;
     if (!sum.done) return { label, passed: false, detail: `还剩 ${s.forests[i].length} 棵子树，继续两两合并` };
     const ok = sum.cost === sum.optimal;
     return {

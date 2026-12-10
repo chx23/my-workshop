@@ -6,7 +6,7 @@
 
 - **仓库**：`/Users/chenhongxuan/Downloads/计算机科学基础/my-workshop`
 - **集成分支**：`overhaul/v3`（自 `main@e106b69` 分出；`main` 保留 v2 发布版）
-- **当前阶段**：P2 第二波：bits、logic、cpu、compiler、algo、theory 已合入（501 单测；e2e 66 项 + 新世界启动冒烟全绿）；ai、os 进行中
+- **当前阶段**：P2 第二波：除 ai 外七个世界已合入（569 单测全绿）；ai 进行中
 - **集成基线 SHA**：`4b2e396`（P1 收口：平台壳层 `38c3cbf`、规范与边界 `7f8465a`、R04 样板关 `911d70f`、世界作者简报 `4b2e396`）
 - **世界作者契约**：[v3/world-agent-brief.md](./v3/world-agent-brief.md)
 - **只读参考边界**：`../logic-workshop` 零修改
@@ -33,7 +33,7 @@
 | algo（第二波） | `.worktrees/w-algo`（已移除）/ `v3/algo` | `src/worlds/algo/**`、`tests/unit/algo*.test.ts`、`docs/specs/algo-engine.md` | 5195 | ✅ 合入（A/DS/FS 11 关 + 沙盒） |
 | ai（第二波） | `.worktrees/w-ai` / `v3/ai` | `src/worlds/ai/**`、`tests/unit/{ai*,neural}.test.ts`、`docs/specs/{neural-llm-spec,ai-search}.md` | 5196 | 进行中 |
 | theory（第二波） | `.worktrees/w-theory`（已移除）/ `v3/theory` | `src/worlds/theory/**`、`tests/unit/theory*.test.ts`、`docs/specs/theory-engine.md` | 5197 | ✅ 合入 `fea6783`（T01–T05 + 沙盒） |
-| os（第二波） | `.worktrees/w-os` / `v3/os` | `src/worlds/os/**`、`tests/unit/os*.test.ts`、`docs/specs/os-engine.md` | 5198 | 进行中 |
+| os（第二波） | `.worktrees/w-os`（已移除）/ `v3/os` | `src/worlds/os/**`、`tests/unit/os*.test.ts`、`docs/specs/os-engine.md` | 5198 | ✅ 合入（O01–O07 + 沙盒） |
 
 所有轨禁改：`src/platform/**`、其他世界、`src/worlds/registry.ts`、`tests/e2e/**`、本看板与 `docs/HANDOFF.md`。平台改动由协调者在合入时统一处理。
 

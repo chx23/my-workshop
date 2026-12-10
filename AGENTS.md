@@ -4,9 +4,9 @@
 
 ## 1. 项目定位与参考边界
 
-- **本仓库**：`/Users/chenhongxuan/Downloads/计算机科学基础/my-workshop/`，清华大学《计算机科学基础》双主线交互工坊（34 关 + 4 沙盒，全本地真实仿真）。
+- **本仓库**：`/Users/chenhongxuan/Downloads/计算机科学基础/my-workshop/`，清华大学《计算机科学基础》v3「芯片宇宙」交互工坊（8 世界、73 关 + 8 沙盒，3D 主舞台 + 2D 精操作，全本地真实仿真）。
 - **只读参考仓库**：`../logic-workshop/`，**严禁修改其中任何文件**；仅可只读借鉴门级仿真内核与教学设计。
-- **已批准实施计划**：[docs/antigravity/implementation_plan.md](./docs/antigravity/implementation_plan.md)。
+- **v2 历史计划**：[docs/antigravity/implementation_plan.md](./docs/antigravity/implementation_plan.md)（v3 计划与进度见 [docs/BOARD.md](./docs/BOARD.md)）。
 
 ## 2. 目录所有权与导入铁律
 
@@ -14,13 +14,16 @@
 
 | 目录 | 责任域 | 允许依赖 | 严禁导入 |
 |---|---|---|---|
-| `src/platform/` | 冻结平台契约、目录、存档、主题与通用壳层 | 仅外部库与 `src/platform/**` | 任何业务引擎内部实现（仅 `App.tsx` 挂载 4 个 Workbench 入口） |
-| `src/computing/logic/` | 真门级 14 关引擎、Worker 与 UI | `src/platform/**` | `src/neural/**`、`src/computing/risc/**`、`src/computing/compiler/**` |
-| `src/computing/risc/` | CS-RISC-16 周期精确 CPU、汇编器、6 关与 UI | `src/platform/**` | `src/neural/**`、`src/computing/compiler/**` |
-| `src/computing/compiler/` | Mini-C 四段编译器、6 关与 UI | `src/platform/**`、`src/computing/risc/**` | `src/neural/**`、`src/computing/logic/**` |
-| `src/neural/` | 纯 TS 张量/Autograd/Attention/Mini-GPT、8 关与 UI | `src/platform/**` | `src/computing/**` |
+| `src/platform/` | 契约、目录、存档 v2、路由、store、UI 套件、关卡运行器、壳层页面 | 外部库、`src/platform/**`、`src/worlds/registry.ts` | 任何 `src/worlds/<id>/**` 内部文件 |
+| `src/platform/three/` | Stage 画布、画质分档、共享 3D 原语 | 同上 | 同上 |
+| `src/worlds/registry.ts` | 8 个世界的唯一注册入口（meta + lessons + 懒加载 levels） | 各世界 `meta.ts` / `index.ts` | — |
+| `src/worlds/<id>/engine/` | 纯 TS 引擎（可单测） | 本世界 engine / levels 数据；`compiler`、`os` 可读 `src/worlds/cpu/engine` | React、three、`@react-three/*`、zustand、motion、CodeMirror、`src/platform/**`、ui、scenes |
+| `src/worlds/<id>/levels/` | `LevelModule`：状态 reducer、判题、autoSolve 动作脚本 | 本世界、`src/platform/{contracts,ui,three,level}` | 其他世界（同上例外）、`src/platform/shell/**` |
+| `src/worlds/<id>/{ui,scenes}/` | 2D 浮层组件 / R3F 场景 | 同 levels | 同 levels |
 
-**冻结契约红线**：Wave 1/2 业务作者不得擅自破坏 [src/platform/contracts.ts](./src/platform/contracts.ts) 与 `docs/specs/*.md` 的接口签名；如需变更，必须由协调者或契约负责人同步更新规格与所有消费方。
+世界 id：`bits, logic, cpu, compiler, os, algo, ai, theory`。`index.ts` 导出 `levels: Record<lessonId, () => Promise<LevelModule>>`（动态 import，按世界切块）。参照实现：CPU 世界 R04。
+
+**冻结契约红线**：世界作者不得擅自破坏 [src/platform/contracts.ts](./src/platform/contracts.ts) 与 `docs/specs/*.md` 的接口签名；如需变更，必须由协调者或契约负责人同步更新规格与所有消费方。
 
 ## 3. 规格与规范文档索引
 

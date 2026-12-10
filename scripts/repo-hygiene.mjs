@@ -56,6 +56,8 @@ const requiredFiles = [
   'docs/specs/cs-risc-isa.md',
   'docs/specs/mini-c-spec.md',
   'docs/specs/neural-llm-spec.md',
+  'src/worlds/registry.ts',
+  'src/platform/contracts.ts',
 ];
 
 for (const rel of requiredFiles) {
@@ -191,84 +193,58 @@ const srcFiles = walkFiles(
   (p) => /\.(ts|tsx|mts|mjs|js|jsx)$/.test(p)
 );
 
-const boundaryRules = [
-  {
-    name: 'computing-no-neural',
-    fromPrefix: 'src/computing/',
-    forbidPrefixes: ['src/neural/', 'src/neural'],
-    message: 'src/computing/** must not import src/neural/**',
-  },
-  {
-    name: 'neural-no-computing',
-    fromPrefix: 'src/neural/',
-    forbidPrefixes: ['src/computing/', 'src/computing'],
-    message: 'src/neural/** must not import src/computing/**',
-  },
-  {
-    name: 'logic-no-risc-or-compiler',
-    fromPrefix: 'src/computing/logic/',
-    forbidPrefixes: [
-      'src/computing/risc/',
-      'src/computing/risc',
-      'src/computing/compiler/',
-      'src/computing/compiler',
-    ],
-    message: 'src/computing/logic/** must not import risc or compiler',
-  },
-  {
-    name: 'risc-no-compiler',
-    fromPrefix: 'src/computing/risc/',
-    forbidPrefixes: ['src/computing/compiler/', 'src/computing/compiler'],
-    message: 'src/computing/risc/** must not import compiler',
-  },
-  {
-    name: 'compiler-no-logic',
-    fromPrefix: 'src/computing/compiler/',
-    forbidPrefixes: ['src/computing/logic/', 'src/computing/logic'],
-    message: 'src/computing/compiler/** must not import logic',
-  },
-  {
-    name: 'platform-no-track-internals',
-    fromPrefix: 'src/platform/',
-    forbidPrefixes: ['src/computing/', 'src/computing', 'src/neural/', 'src/neural'],
-    message: 'src/platform/** must not import track modules (only src/App.tsx mounts workbenches)',
-  },
-];
+// v3 boundaries (see AGENTS.md §2):
+//  - src/worlds/<w>/engine/** is pure TS: no React / three / UI libs, no platform or ui/scenes imports (own levels data is allowed).
+//  - worlds never import each other, except compiler/os -> src/worlds/cpu/engine (cross-world demos).
+//  - src/platform/** reaches world code only through src/worlds/registry.ts.
+const ENGINE_FORBIDDEN_PACKAGES = [/^react($|\/)/, /^react-dom($|\/)/, /^three($|\/)/, /^@react-three\//, /^zustand($|\/)/, /^motion($|\/)/, /^@codemirror\//, /^@xyflow\//];
+const CROSS_WORLD_ALLOW = { compiler: ['src/worlds/cpu/engine'], os: ['src/worlds/cpu/engine'] };
+
+function worldOf(rel) {
+  const m = /^src\/worlds\/([^/]+)\//.exec(rel);
+  return m ? m[1] : null;
+}
+
+function resolveSpec(file, spec) {
+  if (spec.startsWith('.')) return relFromRoot(path.resolve(path.dirname(file), spec));
+  if (spec.startsWith('/src/') || spec.startsWith('src/')) return spec.replace(/^\//, '');
+  return null;
+}
 
 let importsChecked = 0;
 
 for (const file of srcFiles) {
   const fromRel = relFromRoot(file);
-  const matchingRules = boundaryRules.filter((r) => fromRel.startsWith(r.fromPrefix));
-  if (matchingRules.length === 0) continue;
+  const fromWorld = worldOf(fromRel);
+  const isEngine = /^src\/worlds\/[^/]+\/engine\//.test(fromRel);
+  const isPlatform = fromRel.startsWith('src/platform/');
+  if (!fromWorld && !isPlatform) continue;
 
-  const content = readFileSync(file, 'utf8');
-  const specifiers = extractImportSpecifiers(content);
+  const specifiers = extractImportSpecifiers(readFileSync(file, 'utf8'));
   for (const spec of specifiers) {
-    if (!spec.startsWith('.') && !spec.startsWith('/src/') && !spec.startsWith('src/')) {
+    importsChecked += 1;
+    const targetRel = resolveSpec(file, spec);
+    if (targetRel === null) {
+      if (isEngine && ENGINE_FORBIDDEN_PACKAGES.some((re) => re.test(spec))) {
+        errors.push(`[import-boundary:engine-pure] ${fromRel} imports "${spec}" (engines must stay free of React/three/UI libs)`);
+      }
       continue;
     }
-    importsChecked += 1;
-    let targetRel;
-    if (spec.startsWith('.')) {
-      targetRel = relFromRoot(path.resolve(path.dirname(file), spec));
-    } else {
-      targetRel = spec.replace(/^\//, '');
+    const targetWorld = worldOf(targetRel);
+    if (isPlatform && targetRel.startsWith('src/worlds/') && !/^src\/worlds\/registry(\.ts)?$/.test(targetRel)) {
+      errors.push(`[import-boundary:platform-via-registry] ${fromRel} imports "${spec}" (platform may only import src/worlds/registry.ts)`);
     }
-    // Check if resolved file or directory exists just to normalize extensionless imports
-    const normalized = targetRel.replace(/\.(ts|tsx|mts|mjs|js|jsx|css)$/, '');
-
-    for (const rule of matchingRules) {
-      const violates = rule.forbidPrefixes.some(
-        (prefix) =>
-          targetRel === prefix ||
-          targetRel.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`) ||
-          normalized === prefix ||
-          normalized.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`)
-      );
-      if (violates) {
-        errors.push(`[import-boundary:${rule.name}] ${fromRel} imports "${spec}" (${rule.message})`);
+    if (isEngine && (targetRel.startsWith('src/platform/') || /^src\/worlds\/[^/]+\/(ui|scenes)\//.test(targetRel))) {
+      errors.push(`[import-boundary:engine-pure] ${fromRel} imports "${spec}" (engines must not import platform, ui or scenes)`);
+    }
+    if (fromWorld && targetWorld && targetWorld !== fromWorld) {
+      const allowed = (CROSS_WORLD_ALLOW[fromWorld] ?? []).some((prefix) => targetRel === prefix || targetRel.startsWith(`${prefix}/`));
+      if (!allowed) {
+        errors.push(`[import-boundary:cross-world] ${fromRel} imports "${spec}" (worlds are isolated; only compiler/os -> cpu/engine is allowed)`);
       }
+    }
+    if (fromWorld && targetRel.startsWith('src/platform/shell/')) {
+      errors.push(`[import-boundary:world-no-shell] ${fromRel} imports "${spec}" (worlds must not depend on the app shell)`);
     }
   }
 }

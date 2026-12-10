@@ -25,8 +25,23 @@ const ALU_POS: V3 = [1.6, 0.45, -1.3];
 const PC_POS: V3 = [-4.6, 0.35, -1.4];
 const IR_POS: V3 = [-2.6, 0.3, -1.4];
 const STACK_POS: V3 = [3.6, 0, 1.3];
-const STACK_SLOT_H = 0.56;
-const STACK_VISIBLE = 8;
+
+/** Per-level emphasis. `deep` packs many thin stack slots so a recursion several frames deep fits. */
+export interface DatapathOptions {
+  readonly stack?: 'normal' | 'deep';
+}
+
+interface StackLayout {
+  readonly slotH: number;
+  readonly gap: number;
+  readonly visible: number;
+  readonly deep: boolean;
+}
+
+const STACK_LAYOUTS: Record<'normal' | 'deep', StackLayout> = {
+  normal: { slotH: 0.56, gap: 0.06, visible: 8, deep: false },
+  deep: { slotH: 0.24, gap: 0.04, visible: 24, deep: true },
+};
 const LED_CELL = 0.26;
 const LED_ORIGIN: V3 = [-1.95, 0.45, -10.9];
 
@@ -60,20 +75,20 @@ function towerHeight(value: number): number {
   return 0.18 + (Math.log2(1 + mag) / 15) * 2.6;
 }
 
-function stackSlotPosition(addr: number, sp: number): V3 {
+function stackSlotPosition(addr: number, sp: number, L: StackLayout = STACK_LAYOUTS.normal): V3 {
   // Slot 0xDFE sits on the floor; deeper pushes stack upward like plates.
   const depth = MEM_MAP.STACK_INIT_SP - 1 - addr;
-  const firstVisible = Math.max(0, MEM_MAP.STACK_INIT_SP - 1 - sp - (STACK_VISIBLE - 1));
-  return [STACK_POS[0], STACK_SLOT_H / 2 + (depth - firstVisible) * (STACK_SLOT_H + 0.06), STACK_POS[2]];
+  const firstVisible = Math.max(0, MEM_MAP.STACK_INIT_SP - 1 - sp - (L.visible - 1));
+  return [STACK_POS[0], L.slotH / 2 + (depth - firstVisible) * (L.slotH + L.gap), STACK_POS[2]];
 }
 
 /** Where a memory address lives in the scene (stack and framebuffer have their own props). */
-function addrAnchor(addr: number, m: MachineState): V3 {
+function addrAnchor(addr: number, m: MachineState, L: StackLayout): V3 {
   if (addr >= MEM_MAP.FB_START) {
     const i = addr - MEM_MAP.FB_START;
     return [LED_ORIGIN[0] + (i % 16) * LED_CELL, LED_ORIGIN[1] + (15 - Math.floor(i / 16)) * LED_CELL, LED_ORIGIN[2]];
   }
-  if (addr >= MEM_MAP.STACK_START && addr <= MEM_MAP.STACK_END && addr >= m.sp) return stackSlotPosition(addr, m.sp);
+  if (addr >= MEM_MAP.STACK_START && addr <= MEM_MAP.STACK_END && addr >= m.sp) return stackSlotPosition(addr, m.sp, L);
   return memCellPosition(addr);
 }
 
@@ -149,36 +164,45 @@ function RegisterFile({ machine, written, read }: { machine: MachineState | null
   );
 }
 
-function StackTower({ machine }: { machine: MachineState | null }) {
+function StackTower({ machine, layout: L }: { machine: MachineState | null; layout: StackLayout }) {
   const sp = machine?.sp ?? MEM_MAP.STACK_INIT_SP;
   const fp = machine?.fp ?? MEM_MAP.STACK_INIT_FP;
   const slots: number[] = [];
   for (let addr = MEM_MAP.STACK_INIT_SP - 1; addr >= sp; addr -= 1) slots.push(addr);
-  const visible = slots.slice(-STACK_VISIBLE);
-  const returnAddrs = new Set((machine?.callStackTrace ?? []).map((c) => c.spAfterCall));
+  const visible = slots.slice(-L.visible);
+  const calls = machine?.callStackTrace ?? [];
+  const returnAddrs = new Set(calls.map((c) => c.spAfterCall));
+  // Frame k = the slots from its return address down to (not including) the next call's return address.
+  const frameOf = (addr: number) => calls.filter((c) => c.spAfterCall >= addr).length;
   const hot = machine?.trace.lastAccessAddr ?? -1;
-  const topY = visible.length > 0 ? stackSlotPosition(visible[visible.length - 1], sp)[1] + STACK_SLOT_H : 0.2;
+  const topY = visible.length > 0 ? stackSlotPosition(visible[visible.length - 1], sp, L)[1] + L.slotH : 0.2;
   return (
     <group>
       <ChipBlock position={[STACK_POS[0], -0.04, STACK_POS[2]]} size={[1.5, 0.08, 1.5]} color={COLORS.oxide2} />
       {visible.map((addr) => {
-        const pos = stackSlotPosition(addr, sp);
+        const pos = stackSlotPosition(addr, sp, L);
         const isRa = returnAddrs.has(addr);
         const isFp = addr === fp;
-        const color = addr === hot ? COLORS.gold : isRa ? COLORS.violet : isFp ? COLORS.cyan : CPU;
+        const frame = frameOf(addr);
+        const band = L.deep && frame > 0 ? (frame % 2 === 1 ? CPU : lerpColor(CPU, COLORS.gold, 0.55)) : CPU;
+        const color = addr === hot ? COLORS.gold : isRa ? COLORS.violet : isFp ? COLORS.cyan : band;
         const value = machine ? machine.memory[addr] & 0xffff : 0;
+        const showLabel = !L.deep || isRa || addr === hot;
         return (
           <group key={addr}>
-            <ChipBlock position={pos} size={[1.1, STACK_SLOT_H, 1.1]} color={color} glow={addr === hot ? 1 : 0.25} />
-            <Label position={[pos[0], pos[1], pos[2] + 0.62]} tone={isRa ? 'violet' : 'dim'} size="sm">
-              {formatHex12(addr)} {isRa ? `返回地址 ${formatHex12(value)}` : toI16(value)}
-              {isFp ? ' ← FP' : ''}
-            </Label>
+            <ChipBlock position={pos} size={[1.1, L.slotH, 1.1]} color={color} glow={addr === hot ? 1 : 0.25} />
+            {showLabel ? (
+              <Label position={[pos[0], pos[1], pos[2] + 0.62]} tone={isRa ? 'violet' : 'dim'} size="sm">
+                {L.deep && isRa ? `第 ${frame} 层 返回 ${formatHex12(value)}` : `${formatHex12(addr)} ${isRa ? `返回地址 ${formatHex12(value)}` : toI16(value)}`}
+                {isFp && !L.deep ? ' ← FP' : ''}
+              </Label>
+            ) : null}
           </group>
         );
       })}
       <Label position={[STACK_POS[0], topY + 0.45, STACK_POS[2]]} tone="accent" size="md">
         SP {formatHex12(sp)}
+        {L.deep ? `　${calls.length} 层调用` : ''}
       </Label>
       <Label position={[STACK_POS[0], -0.05, STACK_POS[2] + 1.05]} tone="dim" size="sm">
         栈（向下生长）
@@ -238,8 +262,9 @@ const BUS_NAMES: Record<string, string> = {
   mmio: 'I/O',
 };
 
-export function DatapathScene({ state }: LevelViewProps<RiscState, RiscAction>) {
+export function DatapathScene({ state, options }: LevelViewProps<RiscState, RiscAction> & { options?: DatapathOptions }) {
   const m = state.machine;
+  const layout = STACK_LAYOUTS[options?.stack ?? 'normal'];
   const active = new Set<string>(m?.trace.activeBuses ?? []);
   const touchesMmio = m?.trace.lastAccessAddr !== null && m?.trace.lastAccessAddr !== undefined && m.trace.lastAccessAddr >= MEM_MAP.MMIO_START;
   if (touchesMmio) active.add('mmio');
@@ -247,7 +272,7 @@ export function DatapathScene({ state }: LevelViewProps<RiscState, RiscAction>) 
   // One-shot packet for the latest memory access: memory/stack/LED ⇄ register.
   let packet: { from: V3; to: V3; color: string } | null = null;
   if (m && m.trace.lastAccessAddr !== null && m.trace.lastAccessKind) {
-    const at = addrAnchor(m.trace.lastAccessAddr, m);
+    const at = addrAnchor(m.trace.lastAccessAddr, m, layout);
     const reg = m.trace.lastWrittenReg ?? m.trace.lastReadRegs[0] ?? null;
     const regAt: V3 = reg === null ? IR_POS : (() => {
       const p = regPosition(reg);
@@ -282,8 +307,11 @@ export function DatapathScene({ state }: LevelViewProps<RiscState, RiscAction>) 
       <Label position={[ALU_POS[0], ALU_POS[1] + 0.85, ALU_POS[2]]} tone={active.has('alu') ? 'accent' : 'dim'} size="sm">
         {m?.trace.aluOperation ?? 'ALU'}
       </Label>
+      <Label position={[ALU_POS[0], 0.05, ALU_POS[2] + 0.95]} tone={m && (m.flags.V || m.flags.N) ? 'gold' : 'dim'} size="sm">
+        {(['Z', 'N', 'C', 'V'] as const).map((f) => `${f}${m?.flags[f] ? 1 : 0}`).join(' ')}
+      </Label>
 
-      <StackTower machine={m} />
+      <StackTower machine={m} layout={layout} />
       <LedWall machine={m} />
 
       {Object.entries(BUS_PATHS).map(([name, points]) => (

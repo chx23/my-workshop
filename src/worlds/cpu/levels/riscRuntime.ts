@@ -251,3 +251,15 @@ export function editScript(from: string, to: string, captions: readonly string[]
   }
   return out;
 }
+
+/** `count` single-instruction steps sharing one caption (the first waits a little longer so the caption can be read). */
+export function stepScript(count: number, caption: string, firstDelayMs = 1000, delayMs = 560): TimedAction<RiscAction>[] {
+  return Array.from({ length: count }, (_, i) => ({ action: { type: 'step', unit: 'instruction' } as const, delayMs: i === 0 ? firstDelayMs : delayMs, caption }));
+}
+
+/** 1-based line of the first source line containing `needle` (throws if absent, so demo scripts fail loudly in tests). */
+export function lineOf(source: string, needle: string): number {
+  const idx = source.split('\n').findIndex((l) => l.includes(needle));
+  if (idx < 0) throw new Error(`demo script: line containing "${needle}" not found`);
+  return idx + 1;
+}

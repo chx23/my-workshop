@@ -29,7 +29,7 @@ function demo(): TimedAction<RiscAction>[] {
       steps.push({ action: { type: 'step', unit: 'instruction' }, delayMs: i === 0 ? 900 : 520, caption });
     }
   }
-  steps.push({ action: { type: 'run' }, delayMs: 1000, caption: '剩下两次调用一口气跑完：OUT 应该是 50，SP 回到 0xDFF。' });
+  steps.push({ action: { type: 'run' }, delayMs: 1600, caption: '剩下两次调用一口气跑完：OUT 应该是 50，SP 回到 0xDFF。' });
   return steps;
 }
 

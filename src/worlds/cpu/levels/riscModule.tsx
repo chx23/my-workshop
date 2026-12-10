@@ -1,9 +1,11 @@
+import type { ComponentType } from 'react';
 import type { IntroShot, LevelBrief, LevelModule, TimedAction } from '../../../platform/contracts.ts';
-import { DatapathScene } from '../scenes/DatapathScene.tsx';
+import type { LevelViewProps } from '../../../platform/contracts.ts';
+import { DatapathScene, type DatapathOptions } from '../scenes/DatapathScene.tsx';
 import { AsmWorkbench } from '../ui/AsmWorkbench.tsx';
 import { createRiscState, gradeRisc, reduceRisc, serializeRiscDraft, type RiscAction, type RiscState } from './riscRuntime.ts';
 
-export const DATAPATH_CAMERA = { position: [0.2, 17, 13], target: [0, 0, -4.6] } as const;
+export const DATAPATH_CAMERA = { position: [-0.5, 18, 14], target: [-0.6, 0, -4.4] } as const;
 
 export const DATAPATH_INTRO: readonly IntroShot[] = [
   { position: [0, 3.6, -1.2], target: [0, 1, -9], durationMs: 2600, caption: '这是一整块内存：4096 个字，代码、数据、栈和显存都住在这里。' },
@@ -17,10 +19,19 @@ export interface RiscLevelConfig {
   /** Demo script; receives the current state so it can start from the starter source. */
   readonly autoSolve: (state: RiscState) => readonly TimedAction<RiscAction>[];
   readonly intro?: readonly IntroShot[];
+  readonly camera?: LevelModule['camera'];
+  /** Level-specific emphasis in the 3D datapath (e.g. a deep stack for recursion). */
+  readonly scene?: DatapathOptions;
 }
 
 /** Builds a CS-RISC-16 LevelModule: real assembler + machine, 3D datapath, code workbench. */
 export function createRiscLevel(config: RiscLevelConfig): LevelModule<RiscState, RiscAction> {
+  const options = config.scene;
+  const Scene: ComponentType<LevelViewProps<RiscState, RiscAction>> = options
+    ? function RiscScene(props) {
+        return <DatapathScene {...props} options={options} />;
+      }
+    : DatapathScene;
   return {
     id: config.id,
     brief: config.brief,
@@ -30,9 +41,9 @@ export function createRiscLevel(config: RiscLevelConfig): LevelModule<RiscState,
     grade: gradeRisc,
     autoSolve: config.autoSolve,
     serializeDraft: serializeRiscDraft,
-    Scene: DatapathScene,
+    Scene,
     Panel: AsmWorkbench,
     intro: config.intro ?? DATAPATH_INTRO,
-    camera: DATAPATH_CAMERA,
+    camera: config.camera ?? DATAPATH_CAMERA,
   };
 }

@@ -1,0 +1,267 @@
+/* Compiler world 2D panels and stage labels. Tokens only (see DESIGN.md). */
+.mc {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+.mc__editor {
+  flex: 1 1 42%;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+}
+.mc__editor-body,
+.mc__stages-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mc__editor-body > .code {
+  flex: 1;
+  min-height: 0;
+}
+.mc__stages {
+  flex: 1 1 34%;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+}
+.mc__stages .chip__head .tabs {
+  padding: 0;
+}
+.mc__stages .chip__title {
+  flex: 1;
+}
+.mc__diag {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-xs);
+  color: var(--coral);
+}
+.mc__run {
+  flex: none;
+}
+.mc__run > .chip__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mc__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-sm);
+}
+.mc__out {
+  margin-left: auto;
+  color: var(--gold);
+  font-size: var(--t-sm);
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mc__status {
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mc__status[data-tone='error'] {
+  color: var(--coral);
+}
+.mc__status[data-tone='done'] {
+  color: var(--green);
+}
+
+/* stage views */
+.mc-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--t-sm);
+}
+.mc-empty {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+}
+.mc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 6px;
+}
+.mc-legend .mc-tok {
+  cursor: default;
+}
+.mc-ln {
+  flex: none;
+  width: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  text-align: right;
+  cursor: pointer;
+}
+.mc-tokrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 2px 4px;
+  border-radius: var(--r-sm);
+}
+.mc-tokrow[data-hot='true'] {
+  background: rgba(87, 227, 240, 0.08);
+}
+.mc-tokrow__toks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.mc-tok {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(5, 6, 18, 0.5);
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: var(--t-xs);
+  cursor: pointer;
+}
+.mc-tok--keyword {
+  color: var(--violet);
+}
+.mc-tok--number {
+  color: var(--gold);
+}
+.mc-tok--operator {
+  color: var(--cyan);
+}
+.mc-tok--builtin {
+  color: var(--w-cpu);
+}
+.mc-tok--punct {
+  color: var(--ink-3);
+}
+.mc-tok[data-hot='true'] {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold) inset;
+}
+.mc-astrow,
+.mc-asmrow {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mc-astrow:hover,
+.mc-asmrow:hover {
+  background: rgba(162, 133, 255, 0.08);
+}
+.mc-astrow__text {
+  white-space: nowrap;
+}
+.mc-astrow__kind {
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+.mc-astrow[data-hot='true'],
+.mc-asmrow[data-hot='true'] {
+  background: rgba(245, 196, 81, 0.1);
+  color: var(--gold);
+}
+.mc-astrow[data-hot='primary'] {
+  background: rgba(245, 196, 81, 0.2);
+  color: var(--gold);
+  box-shadow: inset 2px 0 0 var(--gold);
+}
+.mc-astrow[data-hot='exec'],
+.mc-asmrow[data-hot='exec'] {
+  background: rgba(110, 240, 166, 0.14);
+  color: var(--green);
+}
+.mc-asm {
+  gap: 0;
+  font-size: var(--t-xs);
+}
+.mc-asmrow {
+  gap: 8px;
+  padding: 1px 6px;
+}
+.mc-asmrow__text {
+  white-space: pre;
+}
+.mc-asmrow[data-comment='true'] {
+  color: var(--ink-3);
+}
+
+/* C06 target preview */
+.mc-target {
+  display: flex;
+  gap: 14px;
+}
+.mc-target__fig {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.mc-target__grid {
+  display: grid;
+  grid-template-columns: repeat(16, 5px);
+  gap: 1px;
+}
+.mc-target__grid > span {
+  width: 5px;
+  height: 5px;
+  background: var(--bit-0);
+}
+
+/* 3D stage labels */
+.s-label.mc-node-label {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-family: var(--font-code);
+}
+.mc-node-kind {
+  color: var(--ink-3);
+  font-family: var(--font-ui);
+  font-size: 10px;
+}
+.s-label.mc-asm-label,
+.s-label.mc-token-label {
+  font-family: var(--font-code);
+  white-space: pre;
+}
+.s-label.mc-asm-label {
+  background: transparent;
+  padding: 0;
+  font-size: 10px;
+}

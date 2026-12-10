@@ -1,0 +1,99 @@
+import { useState } from 'react';
+import { WORLD_BY_ID, getMissingPrerequisites, getResumeLesson, getLevelLoader } from '../catalog.ts';
+import { computeTrackProgress, isLessonUnlocked, type ResolvedQuality, type WorldId } from '../contracts.ts';
+import { WorldScene } from '../map/WorldScene.tsx';
+import { navigate } from '../router.ts';
+import { useWorkspace } from '../store.ts';
+import { Stage } from '../three/Stage.tsx';
+import { Button, toast } from '../ui/kit.tsx';
+
+export function WorldPage({ world, quality }: { world: WorldId; quality: ResolvedQuality }) {
+  const ws = useWorkspace((s) => s.ws);
+  const mod = WORLD_BY_ID[world];
+  const [hovered, setHovered] = useState<string | null>(null);
+  const progress = computeTrackProgress(mod.lessons, ws.completions);
+  const resume = getResumeLesson(world, ws.completions, ws.unlockMode);
+  const rows = Math.ceil(mod.lessons.length / 5);
+
+  const open = (id: string) => {
+    const lesson = mod.lessons.find((l) => l.id === id);
+    if (!lesson) return;
+    if (!isLessonUnlocked(lesson, ws.completions, ws.unlockMode)) {
+      const missing = getMissingPrerequisites(lesson, ws.completions).map((l) => `${l.id} ${l.title}`);
+      toast(`这一关需要先完成：${missing.join('、')}`, 'info', {
+        label: '全部解锁',
+        run: () => useWorkspace.getState().setUnlockMode('demo'),
+      });
+      return;
+    }
+    navigate({ name: 'level', world, lessonId: id });
+  };
+
+  return (
+    <main className="page page--world" data-testid="world-page" style={{ ['--accent' as string]: `var(${mod.meta.accentVar})` }}>
+      <Stage
+        quality={quality}
+        camera={{ position: [-2.5, 9 + rows * 2.4, 9 + rows * 3.4], target: [-3.2, 0, 0.6] }}
+        ariaLabel={`${mod.meta.title}的关卡星图`}
+        testId="world-stage"
+      >
+        <WorldScene
+          world={mod.meta}
+          lessons={mod.lessons}
+          completions={ws.completions}
+          unlockMode={ws.unlockMode}
+          currentId={resume?.id ?? null}
+          hovered={hovered}
+          onHover={setHovered}
+          onOpen={open}
+        />
+      </Stage>
+
+      <aside className="world-panel chip chip--lg" aria-labelledby="world-title">
+        <div className="chip__body">
+        <p className="faint world-panel__chapter">{mod.meta.chapterRefs}</p>
+        <h1 id="world-title" className="world-panel__title">
+          {mod.meta.title}
+        </h1>
+        <p className="world-panel__pitch">{mod.meta.pitch}</p>
+        <div className="world-panel__meter" aria-label={`已完成 ${progress.completed} / ${progress.total}`}>
+          <span style={{ width: `${progress.percent}%` }} />
+        </div>
+        <Button variant="primary" onClick={() => open(resume.id)} data-testid="world-resume-btn">
+          {progress.completed === 0 ? '开始' : progress.completed === progress.total ? '再玩一遍' : '继续'}：{resume.id}
+        </Button>
+        <ol className="world-panel__list" data-testid={`lesson-rail-${world}`}>
+          {mod.lessons.map((l) => {
+            const done = ws.completions[l.id];
+            const unlocked = isLessonUnlocked(l, ws.completions, ws.unlockMode);
+            const ready = Boolean(getLevelLoader(l.id));
+            return (
+              <li key={l.id}>
+                <button
+                  type="button"
+                  className="world-panel__item"
+                  data-testid={`rail-lesson-${l.id}`}
+                  data-done={Boolean(done)}
+                  data-locked={!unlocked}
+                  data-hover={hovered === l.id}
+                  onMouseEnter={() => setHovered(l.id)}
+                  onMouseLeave={() => setHovered(null)}
+                  onClick={() => open(l.id)}
+                >
+                  <span className="world-panel__code mono">{l.kind === 'sandbox' ? '沙盒' : l.id}</span>
+                  <span className="world-panel__name">
+                    {l.title}
+                    {l.extension ? <span className="pill">拓展</span> : null}
+                    {!ready ? <span className="pill">施工中</span> : null}
+                  </span>
+                  {done ? <span className={`pill pill--${done.origin}`}>{done.origin === 'user' ? '已通关' : done.origin === 'auto' ? '看过演示' : '参考'}</span> : null}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+        </div>
+      </aside>
+    </main>
+  );
+}

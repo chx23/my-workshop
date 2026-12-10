@@ -1,0 +1,611 @@
+/* Logic world 2D panels. Tokens only (see DESIGN.md). Prefix: lg- */
+.lg {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+.lg-top {
+  flex: none;
+}
+.lg-top__body {
+  padding: 8px 10px;
+}
+.lg-board {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lg-board__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lg-board__tools {
+  display: flex;
+  gap: 4px;
+}
+.lg-bottom {
+  flex: none;
+  height: 212px;
+  display: flex;
+  flex-direction: column;
+}
+.lg-bottom__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-top: 6px;
+}
+
+/* palette */
+.lg-palette {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lg-palette__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.lg-palette__label {
+  font-size: var(--t-xs);
+  margin-right: 2px;
+}
+.lg-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 8px 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--oxide);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-xs);
+  cursor: grab;
+  transition: border-color var(--dur-1), background var(--dur-1);
+}
+.lg-part:hover:not(:disabled) {
+  border-color: var(--cyan);
+  background: var(--oxide-2);
+}
+.lg-part:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.lg-part--chip {
+  padding: 0 8px;
+  border-color: color-mix(in srgb, var(--w-logic) 40%, var(--line));
+}
+.lg-part--chip[data-given] {
+  border-style: dashed;
+}
+.lg-bits {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: var(--t-xs);
+}
+.lg-bits select,
+.lg-field input {
+  height: 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--oxide);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-xs);
+  padding: 0 6px;
+}
+
+/* glyphs */
+.lg-glyph {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+.lg-glyph--text {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 11px;
+  font-family: var(--font-code);
+  stroke: none;
+}
+
+/* canvas */
+.lg-canvas {
+  flex: 1;
+  min-height: 0;
+  background: color-mix(in srgb, var(--wafer) 70%, transparent);
+}
+.lg-canvas .react-flow {
+  --xy-background-color: transparent;
+  --xy-background-pattern-color: var(--line-strong);
+  --xy-edge-stroke: var(--bit-0);
+  --xy-edge-stroke-selected: var(--cyan);
+  --xy-connectionline-stroke: var(--cyan);
+  --xy-selection-background-color: color-mix(in srgb, var(--cyan) 10%, transparent);
+  --xy-selection-border: 1px dashed var(--cyan);
+  --xy-node-boxshadow-selected: none;
+  --xy-node-border-radius: 6px;
+}
+.lg-canvas .react-flow__node {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+/* nodes */
+.lg-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--oxide);
+  color: var(--ink);
+  font-size: var(--t-xs);
+  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+}
+.lg-node[data-kind='COMPONENT'] {
+  border-color: color-mix(in srgb, var(--w-logic) 45%, var(--line));
+  background: color-mix(in srgb, var(--w-logic) 6%, var(--oxide));
+}
+.lg-node[data-kind='INPUT'],
+.lg-node[data-kind='OUTPUT'] {
+  background: var(--oxide-2);
+}
+.lg-node[data-selected] {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 1px var(--cyan);
+}
+.lg-node[data-wrong] {
+  border-color: var(--coral);
+  box-shadow: 0 0 0 1px var(--coral);
+}
+.lg-node[data-fresh] {
+  animation: lg-pop var(--dur-3) var(--ease-out);
+}
+@keyframes lg-pop {
+  from {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-node[data-fresh] {
+    animation: none;
+  }
+}
+.lg-node__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+.lg-node__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.lg-node__meta {
+  color: var(--ink-3);
+  font-size: 10px;
+}
+.lg-node__body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.lg-node[data-tone='hi'] .lg-node__body {
+  color: var(--gold);
+}
+.lg-node__value {
+  color: var(--ink);
+}
+.lg-switch {
+  min-width: 44px;
+  height: 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: 13px;
+  background: var(--bit-0);
+  color: var(--ink-2);
+  font: inherit;
+  font-family: var(--font-code);
+  font-weight: 700;
+  cursor: pointer;
+}
+.lg-switch[aria-pressed='true'] {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--wafer);
+}
+.lg-bus {
+  width: 70px;
+  height: 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--wafer);
+  color: var(--ink);
+  font-size: var(--t-sm);
+  padding: 0 4px;
+}
+.lg-lamp {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: var(--bit-0);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  font-weight: 700;
+}
+.lg-lamp[data-tone='hi'] {
+  background: var(--gold);
+  color: var(--wafer);
+}
+.lg-lamp[data-tone='x'] {
+  background: transparent;
+  border: 1px dashed var(--ink-3);
+}
+.lg-lamp small {
+  font-size: 10px;
+  font-weight: 500;
+}
+.lg-node[data-wrong] .lg-lamp {
+  outline: 1px solid var(--coral);
+}
+
+/* ports */
+.lg-canvas .react-flow__handle.lg-port {
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--ink-3);
+  background: var(--bit-0);
+}
+.lg-canvas .react-flow__handle.lg-port[data-tone='hi'] {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.lg-canvas .react-flow__handle.lg-port[data-dangling] {
+  border-color: var(--coral);
+  border-style: dashed;
+  background: transparent;
+}
+.lg-port__tag {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 9px;
+  line-height: 1;
+  color: var(--ink-3);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lg-port__tag--in {
+  left: 9px;
+}
+.lg-port__tag--out {
+  right: 9px;
+}
+
+/* wires */
+.lg-canvas .react-flow__edge.lg-wire path.react-flow__edge-path {
+  stroke-width: 2;
+}
+.lg-canvas .lg-wire--lo path.react-flow__edge-path {
+  stroke: color-mix(in srgb, var(--ink-3) 70%, var(--bit-0));
+}
+.lg-canvas .lg-wire--hi path.react-flow__edge-path {
+  stroke: var(--gold);
+}
+.lg-canvas .lg-wire--x path.react-flow__edge-path {
+  stroke: var(--ink-3);
+  stroke-dasharray: 4 4;
+}
+.lg-canvas .lg-wire--bad path.react-flow__edge-path {
+  stroke: var(--coral);
+  stroke-width: 2.5;
+}
+.lg-canvas .react-flow__edge.selected path.react-flow__edge-path {
+  stroke: var(--cyan);
+}
+
+/* overlays on the board */
+.lg-banner {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 8px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--coral);
+  border-radius: var(--r-sm);
+  background: var(--film-strong);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+}
+.lg-banner > span {
+  flex: 1;
+}
+.lg-inspector {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--film-strong);
+  font-size: var(--t-xs);
+}
+.lg-inspector__title {
+  font-weight: 600;
+}
+.lg-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.lg-field input {
+  width: 110px;
+}
+.lg-field input[type='number'] {
+  width: 64px;
+}
+
+/* bottom views */
+.lg-clock {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.lg-table-wrap {
+  font-size: var(--t-xs);
+}
+.lg-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.lg-table th,
+.lg-table td {
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+}
+.lg-table th {
+  color: var(--ink-3);
+  font-weight: 500;
+  position: sticky;
+  top: 0;
+  background: var(--film-strong);
+}
+.lg-table__out {
+  border-left: 1px solid var(--line);
+}
+.lg-table tbody tr {
+  cursor: pointer;
+}
+.lg-table tbody tr:hover {
+  background: color-mix(in srgb, var(--cyan) 8%, transparent);
+}
+.lg-table tr[data-now] {
+  background: color-mix(in srgb, var(--cyan) 14%, transparent);
+}
+.lg-table tr[data-focus] {
+  outline: 1px solid var(--coral);
+}
+.lg-table td[data-ok='true'] .lg-table__exp {
+  color: var(--green);
+}
+.lg-table td[data-ok='false'] .lg-table__exp {
+  color: var(--ink);
+}
+.lg-table__act {
+  margin-left: 6px;
+  color: var(--coral);
+}
+.lg-table__note {
+  margin: 6px 0 0;
+  font-size: var(--t-xs);
+}
+.lg-empty {
+  margin: 8px 0;
+  font-size: var(--t-sm);
+}
+.lg-wave {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: var(--t-xs);
+}
+.lg-wave__lane {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lg-wave__name {
+  flex: none;
+  width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+.lg-wave__lane[data-kind='out'] .lg-wave__name {
+  color: var(--gold);
+}
+.lg-wave__cells {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 16px;
+}
+.lg-wave__tick {
+  font-size: 9px;
+  color: var(--ink-3);
+  text-align: center;
+}
+.lg-wave__bit {
+  height: 14px;
+  border-bottom: 2px solid var(--ink-3);
+}
+.lg-wave__bit[data-tone='hi'] {
+  border-bottom: 0;
+  border-top: 2px solid var(--gold);
+  background: color-mix(in srgb, var(--gold) 14%, transparent);
+}
+.lg-wave__bit[data-edge] {
+  border-left: 1px solid var(--ink-2);
+}
+.lg-wave__bus {
+  height: 16px;
+  overflow: visible;
+  white-space: nowrap;
+  font-size: 9px;
+  line-height: 16px;
+  border-top: 1px solid var(--ink-3);
+  border-bottom: 1px solid var(--ink-3);
+  color: var(--ink);
+}
+.lg-wave__bus[data-change] {
+  border-left: 1px solid var(--cyan);
+  padding-left: 2px;
+}
+.lg-checks {
+  font-size: var(--t-sm);
+}
+.lg-checks p {
+  margin: 0 0 6px;
+}
+.lg-checks [data-tone='bad'] {
+  color: var(--coral);
+}
+.lg-checks [data-tone='ok'] {
+  color: var(--green);
+}
+.lg-checks [data-tone='warn'] {
+  color: var(--gold);
+}
+.lg-checks ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.lg-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--cyan);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+}
+
+/* program lesson (L14) */
+.lg-prog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+.lg-prog__editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lg-prog__editor-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lg-prog__editor-body > .code {
+  flex: 1;
+}
+.lg-prog__err {
+  margin: 0;
+  color: var(--coral);
+  font-size: var(--t-xs);
+}
+.lg-prog__run {
+  flex: none;
+}
+.lg-prog__run > .chip__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lg-prog__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-xs);
+}
+.lg-prog__status {
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.lg-prog__status[data-tone='done'] {
+  color: var(--green);
+}
+.lg-prog__status[data-tone='bad'] {
+  color: var(--coral);
+}
+.lg-prog__regs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0;
+  font-size: var(--t-sm);
+}
+.lg-prog__regs div {
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.lg-prog__regs dt {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.lg-prog__regs dd {
+  margin: 0;
+}

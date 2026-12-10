@@ -1,24 +1,28 @@
-import { DEFAULT_ACTIVE_LESSONS, LESSON_BY_ID } from './catalog.ts';
+import { LESSON_BY_ID, isWorldId } from './catalog.ts';
 import type {
-  ActiveView,
   CompletionOrigin,
   CompletionRecord,
-  ThemeMode,
+  QualityMode,
   UnifiedWorkspace,
   UnlockMode,
-  WorkbenchKind,
+  WorldId,
 } from './contracts.ts';
 
-export const STORAGE_KEY = 'cs-workshop:workspace:v1';
+export const STORAGE_KEY = 'cs-workshop:workspace:v2';
+export const LEGACY_STORAGE_KEY = 'cs-workshop:workspace:v1';
 
-const VALID_THEMES = new Set<ThemeMode>(['light', 'dark']);
 const VALID_UNLOCK_MODES = new Set<UnlockMode>(['guided', 'demo']);
-const VALID_VIEWS = new Set<ActiveView>(['home', 'logic', 'risc', 'compiler', 'neural']);
-const VALID_STAGES: readonly WorkbenchKind[] = ['logic', 'risc', 'compiler', 'neural'];
-const VALID_STAGE_SET = new Set<string>(VALID_STAGES);
+const VALID_QUALITY = new Set<QualityMode>(['auto', 'high', 'low']);
 const VALID_ORIGINS = new Set<CompletionOrigin>(['user', 'auto', 'demo']);
 const FORBIDDEN_KEYS = new Set<string>(['__proto__', 'constructor', 'prototype']);
 const MAX_JSON_DEPTH = 32;
+/** v1 stage keys → v3 world ids (lesson ids are unchanged). */
+const LEGACY_STAGE_TO_WORLD: Readonly<Record<string, WorldId>> = {
+  logic: 'logic',
+  risc: 'cpu',
+  compiler: 'compiler',
+  neural: 'ai',
+};
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -136,164 +140,180 @@ function validateJsonRecord(
 
 export function createDefaultWorkspace(nowIso = new Date().toISOString()): UnifiedWorkspace {
   return {
-    version: 1,
+    version: 2,
     updatedAt: nowIso,
-    theme: 'light',
     unlockMode: 'guided',
-    activeView: 'home',
-    activeLessons: { ...DEFAULT_ACTIVE_LESSONS },
+    quality: 'auto',
+    introsSeen: {},
+    activeLessons: {},
     completions: {},
     drafts: {},
-    customLibraries: {},
   };
 }
 
-/**
- * Resets all learning progress (completions, drafts, customLibraries, activeLessons)
- * while preserving the user's theme preference, unlock mode, and active view.
- */
+/** Clears learning progress; keeps unlock mode and quality preferences. */
 export function resetWorkspaceProgress(
   current: UnifiedWorkspace,
   nowIso = new Date().toISOString()
 ): UnifiedWorkspace {
-  return {
-    version: 1,
-    updatedAt: nowIso,
-    theme: current.theme,
-    unlockMode: current.unlockMode,
-    activeView: current.activeView,
-    activeLessons: { ...DEFAULT_ACTIVE_LESSONS },
-    completions: {},
-    drafts: {},
-    customLibraries: {},
-  };
+  return { ...createDefaultWorkspace(nowIso), unlockMode: current.unlockMode, quality: current.quality };
 }
 
 export type ValidationResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: string };
 
-export function validateWorkspace(input: unknown): ValidationResult<UnifiedWorkspace> {
+function validateCompletions(input: unknown): ValidationResult<Record<string, CompletionRecord>> {
   if (!isPlainObject(input)) {
-    return { ok: false, error: '存档根节点必须是 JSON 对象。' };
+    return { ok: false, error: 'completions 必须是对象。' };
   }
-
-  if (input.version !== 1) {
-    return { ok: false, error: `不支持的存档版本：${String(input.version)}（仅支持 version: 1）。` };
-  }
-
-  if (!isValidIsoTimestamp(input.updatedAt)) {
-    return { ok: false, error: 'updatedAt 必须为合法的非空 ISO 时间字符串。' };
-  }
-
-  if (typeof input.theme !== 'string' || !VALID_THEMES.has(input.theme as ThemeMode)) {
-    return { ok: false, error: `无效的主题配置：${String(input.theme)}。` };
-  }
-
-  if (typeof input.unlockMode !== 'string' || !VALID_UNLOCK_MODES.has(input.unlockMode as UnlockMode)) {
-    return { ok: false, error: `无效的解锁模式：${String(input.unlockMode)}。` };
-  }
-
-  if (typeof input.activeView !== 'string' || !VALID_VIEWS.has(input.activeView as ActiveView)) {
-    return { ok: false, error: `无效的当前视图：${String(input.activeView)}。` };
-  }
-
-  if (!isPlainObject(input.activeLessons)) {
-    return { ok: false, error: 'activeLessons 必须是包含四个阶段 ID 的对象。' };
-  }
-
-  for (const key of Object.keys(input.activeLessons)) {
-    if (!VALID_STAGE_SET.has(key)) {
-      return { ok: false, error: `activeLessons 包含未知阶段键名：${key}。` };
-    }
-  }
-
-  const activeLessons = {} as Record<WorkbenchKind, string>;
-  for (const stage of VALID_STAGES) {
-    const lessonId = input.activeLessons[stage];
-    if (typeof lessonId !== 'string') {
-      return { ok: false, error: `activeLessons.${stage} 必须为字符串。` };
-    }
-    const meta = hasOwn(LESSON_BY_ID, lessonId) ? LESSON_BY_ID[lessonId] : undefined;
-    if (!meta || meta.stage !== stage) {
-      return { ok: false, error: `activeLessons.${stage} 包含非法或跨阶段关卡 ID：${lessonId}。` };
-    }
-    activeLessons[stage] = lessonId;
-  }
-
-  if (!isPlainObject(input.completions)) {
-    return { ok: false, error: 'completions 必须为对象映射。' };
-  }
-
   const completions: Record<string, CompletionRecord> = {};
-  for (const key of Object.keys(input.completions)) {
+  for (const key of Object.keys(input)) {
     if (FORBIDDEN_KEYS.has(key)) {
-      return { ok: false, error: `completions 包含非法保留键名：${key}。` };
+      return { ok: false, error: `completions 含有保留键名 ${key}。` };
     }
-    const meta = hasOwn(LESSON_BY_ID, key) ? LESSON_BY_ID[key] : undefined;
-    if (!meta) {
-      return { ok: false, error: `completions 包含未知关卡 ID：${key}。` };
+    if (!hasOwn(LESSON_BY_ID, key)) {
+      return { ok: false, error: `completions 含有未知关卡 ${key}。` };
     }
-    const rawRecord = input.completions[key];
-    if (!isPlainObject(rawRecord)) {
+    const raw = input[key];
+    if (!isPlainObject(raw)) {
       return { ok: false, error: `completions["${key}"] 必须是对象。` };
     }
-    if (rawRecord.lessonId !== key) {
+    if (raw.lessonId !== key) {
       return { ok: false, error: `completions["${key}"].lessonId 与键名不一致。` };
     }
-    if (!isValidIsoTimestamp(rawRecord.completedAt)) {
-      return { ok: false, error: `completions["${key}"].completedAt 必须为合法非空时间字符串。` };
+    if (!isValidIsoTimestamp(raw.completedAt)) {
+      return { ok: false, error: `completions["${key}"].completedAt 不是合法时间。` };
     }
-    if (typeof rawRecord.origin !== 'string' || !VALID_ORIGINS.has(rawRecord.origin as CompletionOrigin)) {
-      return { ok: false, error: `completions["${key}"].origin 必须为 "user"、"auto" 或 "demo"。` };
+    if (typeof raw.origin !== 'string' || !VALID_ORIGINS.has(raw.origin as CompletionOrigin)) {
+      return { ok: false, error: `completions["${key}"].origin 只能是 user、auto 或 demo。` };
     }
-    if (
-      typeof rawRecord.hintsUsed !== 'number' ||
-      !Number.isFinite(rawRecord.hintsUsed) ||
-      !Number.isInteger(rawRecord.hintsUsed) ||
-      rawRecord.hintsUsed < 0
-    ) {
-      return { ok: false, error: `completions["${key}"].hintsUsed 必须为非负整数。` };
+    if (typeof raw.hintsUsed !== 'number' || !Number.isInteger(raw.hintsUsed) || raw.hintsUsed < 0) {
+      return { ok: false, error: `completions["${key}"].hintsUsed 必须是非负整数。` };
     }
-    if (rawRecord.proofHash !== undefined && typeof rawRecord.proofHash !== 'string') {
-      return { ok: false, error: `completions["${key}"].proofHash 必须为字符串。` };
+    if (raw.stars !== undefined && (typeof raw.stars !== 'number' || !Number.isInteger(raw.stars) || raw.stars < 0 || raw.stars > 3)) {
+      return { ok: false, error: `completions["${key}"].stars 必须是 0–3 的整数。` };
     }
-    if (rawRecord.summary !== undefined && typeof rawRecord.summary !== 'string') {
-      return { ok: false, error: `completions["${key}"].summary 必须为字符串。` };
+    for (const opt of ['proofHash', 'summary'] as const) {
+      if (raw[opt] !== undefined && typeof raw[opt] !== 'string') {
+        return { ok: false, error: `completions["${key}"].${opt} 必须是字符串。` };
+      }
     }
-
     completions[key] = {
       lessonId: key,
-      completedAt: rawRecord.completedAt,
-      origin: rawRecord.origin as CompletionOrigin,
-      hintsUsed: rawRecord.hintsUsed,
-      ...(rawRecord.proofHash !== undefined ? { proofHash: rawRecord.proofHash } : {}),
-      ...(rawRecord.summary !== undefined ? { summary: rawRecord.summary } : {}),
+      completedAt: raw.completedAt,
+      origin: raw.origin as CompletionOrigin,
+      hintsUsed: raw.hintsUsed,
+      ...(raw.stars !== undefined ? { stars: raw.stars as number } : {}),
+      ...(raw.proofHash !== undefined ? { proofHash: raw.proofHash as string } : {}),
+      ...(raw.summary !== undefined ? { summary: raw.summary as string } : {}),
     };
   }
+  return { ok: true, value: completions };
+}
 
-  const draftsResult = validateJsonRecord(input.drafts, 'drafts');
-  if (!draftsResult.ok) {
-    return draftsResult;
+function validateActiveLessons(input: unknown, legacy: boolean): ValidationResult<Partial<Record<WorldId, string>>> {
+  if (!isPlainObject(input)) {
+    return { ok: false, error: 'activeLessons 必须是对象。' };
   }
-
-  const librariesResult = validateJsonRecord(input.customLibraries, 'customLibraries');
-  if (!librariesResult.ok) {
-    return librariesResult;
+  const out: Partial<Record<WorldId, string>> = {};
+  for (const key of Object.keys(input)) {
+    const world = legacy ? LEGACY_STAGE_TO_WORLD[key] : isWorldId(key) ? key : undefined;
+    if (!world) {
+      return { ok: false, error: `activeLessons 含有未知世界 ${key}。` };
+    }
+    const lessonId = input[key];
+    if (typeof lessonId !== 'string' || !hasOwn(LESSON_BY_ID, lessonId) || LESSON_BY_ID[lessonId].world !== world) {
+      return { ok: false, error: `activeLessons.${key} 不是该世界的关卡：${String(lessonId)}。` };
+    }
+    out[world] = lessonId;
   }
+  return { ok: true, value: out };
+}
 
+/** Upgrades a v1 (four-workbench) save to v2. Completions and drafts carry over unchanged. */
+export function migrateV1Workspace(input: Record<string, unknown>): ValidationResult<UnifiedWorkspace> {
+  if (!isValidIsoTimestamp(input.updatedAt)) {
+    return { ok: false, error: '旧存档 updatedAt 不是合法时间。' };
+  }
+  const unlockMode = input.unlockMode;
+  if (typeof unlockMode !== 'string' || !VALID_UNLOCK_MODES.has(unlockMode as UnlockMode)) {
+    return { ok: false, error: `旧存档解锁模式无效：${String(unlockMode)}。` };
+  }
+  const active = validateActiveLessons(input.activeLessons ?? {}, true);
+  if (!active.ok) return active;
+  const completions = validateCompletions(input.completions ?? {});
+  if (!completions.ok) return completions;
+  const drafts = validateJsonRecord(input.drafts ?? {}, 'drafts');
+  if (!drafts.ok) return drafts;
+  // v1 keyed drafts by workbench ("risc:R02"); v3 levels read "v3:<lessonId>". Copy them across and
+  // let each level's own draft parser decide whether the old payload is still usable.
+  const migratedDrafts: Record<string, unknown> = { ...drafts.value };
+  for (const [key, value] of Object.entries(drafts.value)) {
+    const m = /^(?:logic|risc|compiler|neural):([A-Za-z0-9-]+)$/.exec(key);
+    if (m && Object.prototype.hasOwnProperty.call(LESSON_BY_ID, m[1]) && !(`v3:${m[1]}` in migratedDrafts)) migratedDrafts[`v3:${m[1]}`] = value;
+  }
   return {
     ok: true,
     value: {
-      version: 1,
+      version: 2,
       updatedAt: input.updatedAt,
-      theme: input.theme as ThemeMode,
+      unlockMode: unlockMode as UnlockMode,
+      quality: 'auto',
+      introsSeen: {},
+      activeLessons: active.value,
+      completions: completions.value,
+      drafts: migratedDrafts,
+    },
+  };
+}
+
+export function validateWorkspace(input: unknown): ValidationResult<UnifiedWorkspace> {
+  if (!isPlainObject(input)) {
+    return { ok: false, error: '存档必须是 JSON 对象。' };
+  }
+  if (input.version === 1) {
+    return migrateV1Workspace(input);
+  }
+  if (input.version !== 2) {
+    return { ok: false, error: `不支持的存档版本 ${String(input.version)}。` };
+  }
+  if (!isValidIsoTimestamp(input.updatedAt)) {
+    return { ok: false, error: 'updatedAt 不是合法时间。' };
+  }
+  if (typeof input.unlockMode !== 'string' || !VALID_UNLOCK_MODES.has(input.unlockMode as UnlockMode)) {
+    return { ok: false, error: `解锁模式无效：${String(input.unlockMode)}。` };
+  }
+  if (typeof input.quality !== 'string' || !VALID_QUALITY.has(input.quality as QualityMode)) {
+    return { ok: false, error: `画质设置无效：${String(input.quality)}。` };
+  }
+  if (!isPlainObject(input.introsSeen)) {
+    return { ok: false, error: 'introsSeen 必须是对象。' };
+  }
+  const introsSeen: Record<string, true> = {};
+  for (const key of Object.keys(input.introsSeen)) {
+    if (!hasOwn(LESSON_BY_ID, key) || input.introsSeen[key] !== true) {
+      return { ok: false, error: `introsSeen 含有无效条目 ${key}。` };
+    }
+    introsSeen[key] = true;
+  }
+  const active = validateActiveLessons(input.activeLessons, false);
+  if (!active.ok) return active;
+  const completions = validateCompletions(input.completions);
+  if (!completions.ok) return completions;
+  const drafts = validateJsonRecord(input.drafts, 'drafts');
+  if (!drafts.ok) return drafts;
+  return {
+    ok: true,
+    value: {
+      version: 2,
+      updatedAt: input.updatedAt,
       unlockMode: input.unlockMode as UnlockMode,
-      activeView: input.activeView as ActiveView,
-      activeLessons,
-      completions,
-      drafts: draftsResult.value,
-      customLibraries: librariesResult.value,
+      quality: input.quality as QualityMode,
+      introsSeen,
+      activeLessons: active.value,
+      completions: completions.value,
+      drafts: drafts.value,
     },
   };
 }
@@ -332,7 +352,7 @@ export function loadWorkspace(storage: Pick<Storage, 'getItem'> | null = getDefa
     return createDefaultWorkspace();
   }
   try {
-    const raw = storage.getItem(STORAGE_KEY);
+    const raw = storage.getItem(STORAGE_KEY) ?? storage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) {
       return createDefaultWorkspace();
     }

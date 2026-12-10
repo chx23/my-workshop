@@ -1,23 +1,18 @@
 # HANDOFF.md — 最新会话交接快照
 
-- **阶段**：Wave F（全屏零滚动桌面驾驶舱、倍速/暂停人因节奏自动通关与最终收口）✅ 已完成（待 `verifier-fit` 终验签收）
-- **分支 / 源码基线 SHA**：`main` / `5bd5571`（`5bd557132b8406d52af2c4f24337cf6e734d1f8a`）
-- **交付摘要**：
-  - **100dvh 零外层滚动桌面驾驶舱（Wave D + Wave E）**：顶栏收紧至 `48px`，四大工作台统一锁定 `calc(100dvh - 48px)` 与 `232px / 1fr / 320px` 零滚动三栏网格（适配 `1440×900` 与 `1280×800`，`<1200px` 自动退化单栏流式）：门级电路画布与底部真值表/波形观察坞同屏常驻；CS-RISC 汇编编辑器、Datapath SVG 与右侧寄存器/16×16 显存三列同屏联动；Mini-C 采用 2×2 四段矩阵（源码｜目标汇编／Token｜AST）+ 实时调用栈与显存同屏；智能计算全 8 关采用参数滑块与实时决策边界/QKV 热力图/Top-8 概率柱图左右分屏对照。
-  - **人因节奏自动通关与 `0.5x / 1x / 2x` + 暂停/继续控制**：全站 34 关默认 `1x` 调优为清晰可读的 6–12s 教学节奏，单行 `AutoSolveBar` 提供实时生效的 `0.5x / 1x / 2x` 倍速切换（跨关保留偏好）与「暂停 / 继续」冻结功能；演示结束依然严格停在 `ready_to_submit`，必须点击「提交判题」触发真实引擎判题并独立记录 `'auto'` 来源。
-  - **全站零滚动与调速/暂停端到端验收（Wave F）**：`tests/e2e/workshop.spec.ts` 新增 `expectZeroOuterScroll`（`1440×900` 严控 `scrollHeight <= innerHeight + 2`、`scrollWidth <= innerWidth + 2`），覆盖 4 大工作台 8 视角同屏联动可见性、默认 `1x` / 暂停→继续 / 实时切换 `2x`、`submit-grade-btn` 防假通过及既有主题/前置守卫/存档往返测试。
-- **直接验证证据（于源码 SHA `5bd5571` 与发布文档收口实跑，零跳过）**：
-  - `npm run check:hygiene` → EXIT 0（`AGENTS.md=63/150L, HANDOFF.md=23/35L, mdFiles=15, links=54, srcFiles=67, imports=221`）
-  - `npm test` → EXIT 0（`5 passed (5), 168 passed (168)`, `3.50s`：`platform=21, compiler=31, risc=23, neural=28, logic=65`）
-  - `npm run build` → EXIT 0（`tsc -b && vite build`, `1671 modules`, `6.44s`，主入口 `276.00 kB / 86.37 kB gzip` + 4 懒加载工作台 + `WorkbenchLayout 19.80 kB` + `machine 33.09 kB`）
-  - `npm run test:e2e` → EXIT 0（`11 passed (1.2m)`：`compiler.spec.ts=5/5`, `workshop.spec.ts=6/6`，零 console/page error）
-- **分支与工作区状态**：
-  - 活动 worktree：0（仅主仓库 `my-workshop`）；只读参考仓库 `../logic-workshop` 零修改。
-  - 保留观察期的 Wave E 分支：`swarm/fit-logic`（`f1f195a`）、`swarm/fit-risc`（`28dcb6b`）、`swarm/fit-compiler`（`d678621`）、`swarm/fit-neural`（`006cb31`）；Wave B 与 Wave 1/2 历史分支亦仍保留。
-- **未验证项**：
-  - 未在公网静态托管平台（GitHub Pages / Vercel）执行真实部署冒烟；未在真机移动端触控屏幕（iOS Safari / Android Chrome）进行小屏交互实测。
-- **既有基线失败**：无。
-- **需要用户决定**：无。
-- **后续建议**：
-  - 由 `verifier-fit` 在最终发布 `HEAD` 上复跑全部 4 项硬门禁并完成 `vite preview`（`1440×900`）6 视角全屏零滚动驾驶舱视觉签收。
-  - 观察期满且无回退需求后可按需清理 `swarm/*` 历史分支，并视发布计划补充静态站点部署流水线与移动端触控验收。
+- **阶段**：v3「芯片宇宙」P2 全部合入、P3/P4 收口完成：8 个世界 73 关 + 8 沙盒都能玩通，判题由真实引擎完成。
+- **分支 / 基线**：`overhaul/v3`（见 `git log`；`main` 仍是 v2 发布版 `e106b69`，尚未合并）。各轨合入记录见 [BOARD.md](./BOARD.md)。
+- **本轮交付**：
+  - 世界轨：bits、logic、cpu（含 V8 课本机 / 流水线 / Cache 引擎）、compiler、os、algo、ai（含搜索 / MCTS）、theory 共 8 轨，各自带引擎规格 `docs/specs/*.md`。
+  - 平台：演示 4× 速度；演示字幕改为动作落地时出现；沙盒有演示时显示「看演示」；任务栏「换个世界再看一遍」16 组跨世界链接（`src/platform/links.ts`）。
+  - 性能：ELK 不再进应用包（logic 的 vendor-flow 500 → 60 KB gzip）；首屏 index 31 KB + three 378 KB（gzip）。
+  - e2e：`tests/e2e/worlds.spec.ts` 逐关启动冒烟（三维画面非空、零报错、零外层滚动）。
+  - 截图：`docs/assets/v3/`（地图 + 每世界一张主打关）；README 已改写为 v3。
+- **实测（本次会话末）**：`npm run check:hygiene` OK；`npm test` 20 文件 652 通过；`npm run build` 通过；`npm run test:e2e` 92 通过。
+- **未验证 / 已知缺口**：
+  - logic 世界首访仍要加载约 240 KB gzip 的 circuitModule（判题直接引入 digitaljs，含 jquery / joint）；可改为只在 Worker 里加载。
+  - 地图帧率（high 档 ≥ 50fps）未在真机测量；无障碍只做了键盘焦点与 aria 标签，未做系统审计。
+  - 个别构图小问题：A02 书架几乎正视、I03 树右缘被面板遮一点、N08 顶部「100%」标签贴近副标题、T01 窄舞台纸带右端裁掉空白格。
+  - 课本答案出入已在关卡注明：O03 §3.3 Q5 课本印 5000/5001，精确值 50000/50001；T04 路线数按 (n−1)!/2。
+- **需要用户决定**：是否把 `overhaul/v3` 合入 `main` / 开 PR。
+- **下一步**：真机帧率与无障碍审计 → logic 包体拆分 → 构图小问题打磨。

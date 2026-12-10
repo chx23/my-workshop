@@ -1,3 +1,4 @@
+import { searchForWorkspaceRoot } from 'vite';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { existsSync } from 'node:fs';
@@ -38,6 +39,19 @@ function resolveModuleEntry(pkgName: string, subpath: string): string {
   }
 }
 
+function ancestorNodeModules(): string[] {
+  const out: string[] = [];
+  let dir = path.dirname(configDir);
+  for (let i = 0; i < 4; i += 1) {
+    const candidate = path.join(dir, 'node_modules');
+    if (existsSync(candidate)) out.push(candidate);
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return out;
+}
+
 export default defineConfig({
   base: './',
   plugins: [react()],
@@ -45,6 +59,27 @@ export default defineConfig({
     alias: {
       digitaljs: resolveModuleEntry('digitaljs', 'src/circuit.mjs'),
       '@joint/core': resolveModuleEntry('@joint/core', 'joint.mjs'),
+    },
+  },
+  server: {
+    fs: {
+      // Inside .worktrees/<name>/ packages (e.g. fonts) resolve from the parent checkout's node_modules.
+      allow: [searchForWorkspaceRoot(process.cwd()), ...ancestorNodeModules()],
+    },
+  },
+  build: {
+    chunkSizeWarningLimit: 900,
+    rollupOptions: {
+      output: {
+        // Long-lived vendor chunks: worlds load lazily and share these instead of re-bundling them.
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (/node_modules\/(three|@react-three|postprocessing|three-stdlib|camera-controls|maath|troika-)/.test(id)) return 'vendor-three';
+          if (/node_modules\/(@codemirror|@lezer|crelt|style-mod|w3c-keyname)/.test(id)) return 'vendor-codemirror';
+          if (/node_modules\/(@xyflow|d3-|elkjs)/.test(id)) return 'vendor-flow';
+          return undefined;
+        },
+      },
     },
   },
   test: {

@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type AutoSolveStatus = 'idle' | 'running' | 'ready_to_submit' | 'cancelled';
 
-export type AutoSolveSpeed = 0.5 | 1 | 2;
+export type AutoSolveSpeed = 0.5 | 1 | 2 | 4;
 
-export const AUTO_SOLVE_SPEEDS: readonly AutoSolveSpeed[] = [0.5, 1, 2];
+export const AUTO_SOLVE_SPEEDS: readonly AutoSolveSpeed[] = [0.5, 1, 2, 4];
 
 export interface AutoSolveRuntimeOptions {
   readonly getSpeed?: () => AutoSolveSpeed;
@@ -80,7 +80,7 @@ function resolveDurationMs(ms: number, reduced = prefersReducedMotion()): number
 }
 
 function normalizeSpeed(raw: unknown): AutoSolveSpeed {
-  if (raw === 0.5 || raw === 1 || raw === 2) {
+  if (raw === 0.5 || raw === 1 || raw === 2 || raw === 4) {
     return raw;
   }
   return 1;

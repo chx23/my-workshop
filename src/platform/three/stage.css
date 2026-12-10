@@ -1,6 +1,8 @@
 .stage {
   position: absolute;
   inset: 0;
+  overflow: hidden;
+  isolation: isolate; /* keeps DOM labels below the HUD and panels */
 }
 .stage canvas {
   display: block;

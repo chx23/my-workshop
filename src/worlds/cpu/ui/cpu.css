@@ -1,0 +1,89 @@
+/* CPU world 2D panels. Tokens only (see DESIGN.md). */
+.asm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+}
+.asm__editor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.asm__editor-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.asm__editor-body > .code {
+  flex: 1;
+}
+.asm__diag {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-xs);
+  color: var(--coral);
+}
+.asm__diag li[data-severity='warning'] {
+  color: var(--gold);
+}
+.asm__run {
+  flex: none;
+}
+.asm__run > .chip__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.asm__inputs,
+.asm__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--t-sm);
+}
+.asm__status {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asm__status[data-tone='error'] {
+  color: var(--coral);
+}
+.asm__status[data-tone='done'] {
+  color: var(--green);
+}
+.asm__regs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.asm__regs > div {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: rgba(5, 6, 18, 0.5);
+}
+.asm__regs dt {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.asm__regs dd {
+  margin: 2px 0 0;
+  font-size: var(--t-sm);
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

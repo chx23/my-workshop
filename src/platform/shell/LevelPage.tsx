@@ -412,8 +412,8 @@ function GradeCard({ grade }: { grade: GradeResult }) {
         </div>
       ) : null}
       <ul className="grade__checks">
-        {grade.checks.map((c) => (
-          <li key={c.label} data-passed={c.passed}>
+        {grade.checks.map((c, i) => (
+          <li key={`${i}-${c.label}`} data-passed={c.passed}>
             <span aria-hidden>{c.passed ? '✓' : '✕'}</span>
             <span>
               {c.label}

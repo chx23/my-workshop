@@ -348,6 +348,10 @@
 /* ================= level ================= */
 .page--level {
   --side-w: 340px;
+  --dock-w: min(38%, 560px);
+}
+.page--level.level--workspace {
+  --side-w: 312px;
 }
 .level-loading {
   display: grid;
@@ -360,7 +364,8 @@
   inset: 0;
 }
 .level--workspace .level-stage {
-  left: min(46%, 640px);
+  left: var(--dock-w);
+  right: calc(var(--side-w) + 16px);
 }
 .level-hud {
   position: absolute;
@@ -374,7 +379,7 @@
   pointer-events: none;
 }
 .level--workspace .level-hud {
-  left: calc(min(46%, 640px) + 16px);
+  left: calc(var(--dock-w) + 16px);
 }
 .level-hud > * {
   pointer-events: auto;
@@ -483,7 +488,7 @@
   top: 16px;
   bottom: 16px;
   right: auto;
-  width: calc(min(46%, 640px) - 32px);
+  width: calc(var(--dock-w) - 32px);
   max-height: none;
 }
 

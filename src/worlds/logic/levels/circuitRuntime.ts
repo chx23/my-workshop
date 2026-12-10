@@ -15,7 +15,6 @@ import { createCircuit, validateCircuit } from '../engine/model.ts';
 import { packageSelection } from '../engine/packaging.ts';
 import { getPorts } from '../engine/ports.ts';
 import { createProbe, type CircuitProbe, type ProbeSnapshot } from '../engine/probe.ts';
-import { judge } from '../engine/simulator.ts';
 import { getLogicLevel, testSequences, type LogicLevelSpec } from './catalog.ts';
 import { levelLibrary } from './chips.ts';
 
@@ -407,10 +406,16 @@ export function partCount(circuit: Circuit): number {
   return circuit.nodes.filter((n) => n.type !== 'INPUT' && n.type !== 'OUTPUT' && n.id !== 'program').length;
 }
 
-/** Real gate-level judge over the lesson's truth table / clocked sequences. */
-export function gradeCircuit(state: CircuitState): GradeResult {
+/**
+ * Real gate-level judge over the lesson's truth table / clocked sequences.
+ * The judge (compiled evaluator cross-checked against DigitalJS) is loaded on demand so
+ * digitaljs/jquery/jointjs stay out of the lesson chunk; the verdict is computed by the
+ * very same `judge` on the very same inputs.
+ */
+export async function gradeCircuit(state: CircuitState): Promise<GradeResult> {
   const spec = getLogicLevel(state.levelId);
   const lib = fullLibrary(state);
+  const { judge } = await import('../engine/simulator.ts');
   const result = judge(state.circuit, lib);
   const parts = partCount(state.circuit);
   const metrics = [

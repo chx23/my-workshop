@@ -1,11 +1,15 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
+import { useStageCamera } from '../../../platform/three/Stage.tsx';
+import { stageBridge } from '../../../platform/three/stageBridge.ts';
 import { ChipBlock, COLORS, DieFloor, FlowPath, GlowLine, InstancedCells, Label, PulseRing, lerpColor, type CellSpec } from '../../../platform/three/primitives.tsx';
 import { MEM_MAP, PALETTE_16, formatHex12, toI16 } from '../../cpu/engine/isa.ts';
 import type { AstNode } from '../engine/parser.ts';
 import { execAsmLine, execNodeId, linkedView, selectionForAsmLine, type CompilerAction, type CompilerState } from '../levels/compilerRuntime.ts';
 import { useReplayClock } from './useReplayClock.ts';
 import { ASM_STEP, ASM_X, ASM_Z, BELT_X, BELT_Z, CPU_POS, buildPipelineLayout, focusRootFor, type V3 } from './pipelineLayout.ts';
+import { ConveyorBelt, EdgePulses, TokenWafer, WAFER_CENTRE_Y, useWaferKit } from './pipelineParts.tsx';
+import { growthPulses, nodeAppearAt, passPulses, type PulseKind } from './pipelinePulses.ts';
 
 export interface PipelineSceneOptions {
   /** Source line patterns (first match wins, comments skipped) the stage focuses on before the player selects anything. */
@@ -18,6 +22,12 @@ export interface PipelineSceneOptions {
 
 const BUILD_END = 4.4;
 const ACCENT = COLORS.world.compiler;
+const GROW_COLORS: Record<PulseKind, string> = { edge: ACCENT, leaf: COLORS.cyan, code: COLORS.gold };
+const PASS_COLORS: Record<PulseKind, string> = { edge: COLORS.gold, leaf: COLORS.gold, code: COLORS.gold };
+/** Camera distance when the player clicks a tree node. */
+const NODE_FOCUS_DIST = 6.2;
+/** Seconds between repeats of the pass show. */
+const PASS_REST = 3.2;
 
 const ease = (p: number) => 1 - (1 - p) ** 3;
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -112,7 +122,7 @@ function FrameTower({ state }: { state: CompilerState }) {
   );
 }
 
-export function PipelineScene({ state, dispatch, quality, options }: LevelViewProps<CompilerState, CompilerAction> & { options: PipelineSceneOptions }) {
+export function PipelineScene({ state, dispatch, quality, phase, grade, options }: LevelViewProps<CompilerState, CompilerAction> & { options: PipelineSceneOptions }) {
   const view = useMemo(() => linkedView(state), [state.compiled, state.selection, state.source]);
   const fallbackLine = focusLineOf(state.source, options.focusPattern);
   const execId = execNodeId(state);
@@ -128,7 +138,58 @@ export function PipelineScene({ state, dispatch, quality, options }: LevelViewPr
   const posOf = new Map(layout.nodes.map((n) => [n.node.nodeId, n.position]));
   const tokenPos = new Map(layout.tokens.map((tk) => [tk.token.span.start, tk.position]));
 
-  const nodeAppear = (depth: number) => 1.0 + (layout.maxDepth - depth) * (1.1 / Math.max(1, layout.maxDepth));
+  const nodeAppear = (depth: number) => nodeAppearAt(layout.maxDepth, depth);
+  const depthOf = new Map(layout.nodes.map((n) => [n.node.nodeId, n.depth]));
+  const growth = useMemo(() => growthPulses(layout), [layout]);
+  const pass = useMemo(() => passPulses(layout), [layout]);
+  const wafers = useWaferKit();
+  const beltActive = t < layout.tokens.length * 0.05 + 0.5;
+
+  // Level-specific pass show: the value climbs the tree in evaluation order and pours into the CPU.
+  const passed = phase === 'result' && Boolean(grade?.passed);
+  const [passKey, setPassKey] = useState(0);
+  const [ringKey, setRingKey] = useState(0);
+  const passEnd = pass.arrive + 1;
+  const passT = useReplayClock(passKey, passEnd);
+  /** 0..1 gold afterglow of a node in the pass show, lit in evaluation order. */
+  const passGlow = (id: string) => {
+    const at = pass.litAt.get(id);
+    if (at === undefined || passT >= passEnd || passT < at) return 0;
+    return Math.max(0, 1 - (passT - at) / 1.1);
+  };
+  useEffect(() => {
+    if (!passed) return;
+    // Repeats calmly while the result is up, so it is still there after the payoff card closes.
+    const timers: number[] = [];
+    const reduced = stageBridge.motionReduced();
+    const play = () => {
+      setPassKey((k) => k + 1);
+      if (!reduced) timers.push(window.setTimeout(() => setRingKey((k) => k + 1), pass.arrive * 1000));
+    };
+    play();
+    const loop = reduced ? 0 : window.setInterval(play, (pass.arrive + PASS_REST) * 1000);
+    return () => {
+      window.clearInterval(loop);
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [passed]);
+
+  // Click a tree node: select it, and glide the camera to it once the stage has re-laid itself out.
+  const pendingFocus = useRef<{ id: string; at: V3 | null } | null>(null);
+  const focusNode = (id: string) => {
+    const at = posOf.get(id) ?? null;
+    if (at) useStageCamera.getState().focusPoint(at, NODE_FOCUS_DIST);
+    pendingFocus.current = { id, at };
+  };
+  useEffect(() => {
+    const pending = pendingFocus.current;
+    if (!pending) return;
+    pendingFocus.current = null;
+    const now = layout.nodes.find((x) => x.node.nodeId === pending.id)?.position;
+    const moved = now && (!pending.at || Math.abs(now[0] - pending.at[0]) + Math.abs(now[1] - pending.at[1]) > 0.01);
+    if (now && moved) useStageCamera.getState().focusPoint(now, NODE_FOCUS_DIST);
+  }, [layout, state.selection]);
   const asmAppear = (i: number) => 2.4 + i * 0.06;
   const lastAsmY = layout.asm.length > 0 ? layout.asm[layout.asm.length - 1].position[1] : CPU_POS[1] + 1.2;
   const feeding = (t > 3.1 && t < BUILD_END) || state.playing;
@@ -148,7 +209,7 @@ export function PipelineScene({ state, dispatch, quality, options }: LevelViewPr
       <DieFloor size={34} color={ACCENT} />
 
       {/* token conveyor belt */}
-      <ChipBlock position={[(BELT_X[0] + BELT_X[1]) / 2, 0.04, BELT_Z]} size={[BELT_X[1] - BELT_X[0] + 1.1, 0.08, 0.62]} color={COLORS.oxide2} />
+      <ConveyorBelt x0={BELT_X[0] - 0.55} x1={BELT_X[1] + 0.55} z={BELT_Z} active={beltActive} />
       <ChipBlock position={[BELT_X[0] - 0.8, 0.3, BELT_Z]} size={[0.7, 0.6, 0.8]} color={ACCENT} glow={t < 1 ? 0.9 : 0.25} />
       <Label position={[BELT_X[0] - 0.8, 0.9, BELT_Z]} tone="dim" size="sm">
         源码
@@ -158,20 +219,21 @@ export function PipelineScene({ state, dispatch, quality, options }: LevelViewPr
         if (p <= 0) return null;
         const hot = view.tokenIds.has(tk.token.id);
         const x = BELT_X[0] - 0.8 + (tk.position[0] - (BELT_X[0] - 0.8)) * p;
-        const pos: V3 = [x, tk.position[1], tk.position[2]];
+        const pos: V3 = [x, WAFER_CENTRE_Y, tk.position[2]];
         return (
           <group key={tk.token.id}>
-            <ChipBlock
+            <TokenWafer
+              kit={wafers}
               position={pos}
-              size={[0.44, 0.2, 0.4]}
-              color={hot ? COLORS.gold : tokenColor(tk.token.kind)}
-              glow={hot ? 1 : 0.35}
+              text={tk.token.value}
+              color={tokenColor(tk.token.kind)}
+              hot={hot}
               onClick={(e) => {
                 e.stopPropagation();
                 dispatch({ type: 'select', selection: { kind: 'line', line: tk.token.span.line } });
               }}
             />
-            <Label position={[pos[0], pos[1] + 0.3, pos[2] + 0.1]} tone={hot ? 'gold' : 'default'} size="sm" className="mc-token-label">
+            <Label position={[pos[0], pos[1] + 0.36, pos[2] - 0.08]} tone={hot ? 'gold' : 'default'} size="sm" className="mc-token-label">
               {tk.token.value}
             </Label>
           </group>
@@ -187,7 +249,7 @@ export function PipelineScene({ state, dispatch, quality, options }: LevelViewPr
       {layout.nodes.map((n) => {
         if (!n.parentId) return null;
         const a = posOf.get(n.parentId);
-        if (!a || t < nodeAppear(n.depth) + 0.2) return null;
+        if (!a || t < nodeAppear(depthOf.get(n.parentId) ?? 0)) return null;
         const hot = view.nodeIds.has(n.node.nodeId);
         return <GlowLine key={`e-${n.node.nodeId}`} points={[a, n.position]} color={hot ? COLORS.gold : ACCENT} width={hot ? 2.4 : 1.4} intensity={hot ? 1 : 0.35} opacity={hot ? 1 : 0.7} />;
       })}
@@ -204,19 +266,23 @@ export function PipelineScene({ state, dispatch, quality, options }: LevelViewPr
         const primary = view.primaryNodeId === id;
         const hot = view.nodeIds.has(id);
         const exec = execId === id;
-        const color = primary ? COLORS.gold : exec ? COLORS.green : hot ? lerpColor(nodeColor(n.node), COLORS.gold, 0.45) : nodeColor(n.node);
+        const won = passGlow(id);
+        const base = primary ? COLORS.gold : exec ? COLORS.green : hot ? lerpColor(nodeColor(n.node), COLORS.gold, 0.45) : nodeColor(n.node);
+        const color = won > 0 ? lerpColor(base, COLORS.gold, won) : base;
         const leaf = n.node.kind === 'IdentExpr' || n.node.kind === 'IntLiteral';
         const w = leaf ? 0.56 : 0.78;
+        const flash = Math.max(0, 1 - (t - nodeAppear(n.depth)) / 0.7);
         return (
           <group key={id} position={[...n.position]} scale={[s, s, s]}>
             <ChipBlock
               position={[0, 0, 0]}
               size={[w, 0.34, 0.5]}
               color={color}
-              glow={primary ? 1 : exec ? 0.9 : hot ? 0.6 : 0.2}
+              glow={Math.min(1, (primary ? 1 : exec ? 0.9 : hot ? 0.6 : 0.2) + Math.max(flash, won) * 0.8)}
               onClick={(e) => {
                 e.stopPropagation();
                 dispatch({ type: 'select', selection: { kind: 'node', nodeId: id } });
+                focusNode(id);
               }}
             />
             {s > 0.6 ? (
@@ -229,6 +295,10 @@ export function PipelineScene({ state, dispatch, quality, options }: LevelViewPr
           </group>
         );
       })}
+
+      <EdgePulses segs={growth} trigger={state.compileTick} colors={GROW_COLORS} size={0.08} trail={quality === 'low' ? 1 : 3} />
+      <EdgePulses segs={pass.pulses} trigger={passKey} colors={PASS_COLORS} size={0.12} trail={quality === 'low' ? 1 : 3} />
+      {ringKey > 0 ? <PulseRing position={[CPU_POS[0], 0.06, CPU_POS[2]]} color={COLORS.gold} radius={2.2} trigger={ringKey} /> : null}
 
       {/* light beams: AST node → the instructions it produced */}
       {layout.beams.map((b) => {

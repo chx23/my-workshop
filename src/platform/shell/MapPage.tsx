@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ALL_LESSONS, WORLDS, WORLD_BY_ID, getResumeLesson, getWorldLessons, isWorldUnlocked } from '../catalog.ts';
 import { computeTrackProgress, type ResolvedQuality, type WorldId } from '../contracts.ts';
 import { WaferMap } from '../map/WaferMap.tsx';
-import { lessonRoute, navigate } from '../router.ts';
+import { fromEvent, lessonRoute, navigate, type NavigateOptions } from '../router.ts';
 import { useWorkspace } from '../store.ts';
 import { Stage } from '../three/Stage.tsx';
 import { Button, toast } from '../ui/kit.tsx';
@@ -24,12 +24,12 @@ export function MapPage({ quality }: { quality: ResolvedQuality }) {
   const resumeWorld: WorldId = lastWorld ? (ALL_LESSONS.find((l) => l.id === lastWorld.lessonId)?.world ?? 'bits') : 'bits';
   const resume = getResumeLesson(resumeWorld, ws.completions, ws.unlockMode);
 
-  const open = (id: WorldId) => {
+  const open = (id: WorldId, opts?: NavigateOptions) => {
     if (!isWorldUnlocked(id, ws.completions, ws.unlockMode)) {
       const first = getWorldLessons(id)[0];
       toast(`先完成前置关卡 ${first.prerequisiteIds.join('、')}，或在右上角切换为「全部解锁」`, 'info');
     }
-    navigate({ name: 'world', world: id });
+    navigate({ name: 'world', world: id }, opts);
   };
 
   const info = hovered ? WORLD_BY_ID[hovered] : null;
@@ -70,7 +70,7 @@ export function MapPage({ quality }: { quality: ResolvedQuality }) {
           这枚芯片上的八个区块，对应《计算机科学基础》的八个部分。从一个比特出发，搭电路、造 CPU、写编译器、调度进程，最后跑起一个小型 GPT。每一关都在你的浏览器里真实运行。
         </p>
         <div className="row">
-          <Button variant="primary" size="lg" data-testid="hero-primary-cta" onClick={() => navigate(lessonRoute(resume.id))}>
+          <Button variant="primary" size="lg" data-testid="hero-primary-cta" onClick={(e) => navigate(lessonRoute(resume.id), fromEvent(e))}>
             {progress.completed > 0 ? `继续：${resume.id} ${resume.title}` : '从第一个比特开始'}
           </Button>
         </div>
@@ -97,7 +97,7 @@ export function MapPage({ quality }: { quality: ResolvedQuality }) {
                   onMouseLeave={() => setHovered(null)}
                   onFocus={() => setHovered(w.id)}
                   onBlur={() => setHovered(null)}
-                  onClick={() => open(w.id)}
+                  onClick={(e) => open(w.id, fromEvent(e))}
                 >
                   <span className="map-index__dot" aria-hidden />
                   <span className="map-index__name">{w.title}</span>

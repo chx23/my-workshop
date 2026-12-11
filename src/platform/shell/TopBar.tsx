@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { ALL_LESSONS, LESSON_BY_ID, WORLD_BY_ID } from '../catalog.ts';
 import { computeTrackProgress } from '../contracts.ts';
-import { navigate, type Route } from '../router.ts';
+import { fromEvent, navigate, type Route } from '../router.ts';
 import { exportWorkspaceJson, importWorkspaceJson } from '../storage.ts';
 import { useWorkspace } from '../store.ts';
 import { Button, Modal, Segmented, toast } from '../ui/kit.tsx';
@@ -81,7 +81,7 @@ export function TopBar({ route }: { route: Route }) {
 
   return (
     <header className="topbar">
-      <button type="button" className="topbar__brand" onClick={() => navigate({ name: 'map' })} aria-label="CS Workshop：回到芯片地图">
+      <button type="button" className="topbar__brand" onClick={(e) => navigate({ name: 'map' }, fromEvent(e))} aria-label="CS Workshop：回到芯片地图">
         <ChipMark />
         <span>CS Workshop</span>
       </button>
@@ -95,7 +95,7 @@ export function TopBar({ route }: { route: Route }) {
               type="button"
               className="topbar__crumb"
               style={{ color: `var(${world.accentVar})` }}
-              onClick={() => navigate({ name: 'world', world: world.id })}
+              onClick={(e) => navigate({ name: 'world', world: world.id }, fromEvent(e))}
             >
               {world.title}
             </button>

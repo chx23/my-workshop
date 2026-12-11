@@ -6,6 +6,8 @@ import { TopBar } from './platform/shell/TopBar.tsx';
 import { WorldPage } from './platform/shell/WorldPage.tsx';
 import { startWorkspacePersistence, useWorkspace } from './platform/store.ts';
 import { hasWebGL, resolveQuality } from './platform/three/quality.ts';
+import { Veil } from './platform/transition/Veil.tsx';
+import { useTransitionState } from './platform/transition/runtime.ts';
 import { ToastHost } from './platform/ui/kit.tsx';
 import './platform/shell/shell.css';
 
@@ -14,6 +16,7 @@ export function App() {
   const qualityMode = useWorkspace((s) => s.ws.quality);
   const quality = useMemo(() => resolveQuality(qualityMode), [qualityMode]);
   const webgl = useMemo(() => hasWebGL(), []);
+  const transition = useTransitionState((s) => s.phase);
 
   useEffect(() => startWorkspacePersistence(), []);
   useEffect(() => {
@@ -21,7 +24,7 @@ export function App() {
   }, [route.name]);
 
   return (
-    <div className="app" data-quality={quality}>
+    <div className="app" data-quality={quality} data-transition={transition}>
       <TopBar route={route} />
       {!webgl ? (
         <div className="nowebgl" role="alert">
@@ -34,6 +37,7 @@ export function App() {
       ) : (
         <LevelPage key={route.lessonId} lessonId={route.lessonId} quality={quality} />
       )}
+      <Veil />
       <ToastHost />
     </div>
   );

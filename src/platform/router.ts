@@ -26,9 +26,40 @@ export function routeToHash(route: Route): string {
   return '#/';
 }
 
-export function navigate(route: Route): void {
+/** Writes the hash directly (no transition). */
+export function writeRoute(route: Route): void {
   const next = routeToHash(route);
   if (window.location.hash !== next) window.location.hash = next;
+}
+
+export interface NavigateOptions {
+  /** Screen point of the gesture (the transition veil closes around it). */
+  readonly origin?: { readonly x: number; readonly y: number };
+  /** World-space point the stage camera dives towards while leaving. */
+  readonly at?: readonly [number, number, number];
+}
+
+let navigator_: ((route: Route, opts?: NavigateOptions) => void) | null = null;
+
+/** The app installs the transition director here; without one, navigation is an instant hash write. */
+export function installNavigator(fn: ((route: Route, opts?: NavigateOptions) => void) | null): void {
+  navigator_ = fn;
+}
+
+export function navigate(route: Route, opts?: NavigateOptions): void {
+  if (navigator_) navigator_(route, opts);
+  else writeRoute(route);
+}
+
+/** Origin options from a DOM click, so the veil closes around the pressed control. */
+export function fromEvent(e: { readonly clientX: number; readonly clientY: number; readonly currentTarget?: unknown }): NavigateOptions {
+  const el = e.currentTarget instanceof Element ? e.currentTarget : null;
+  if (el && e.clientX === 0 && e.clientY === 0) {
+    // keyboard activation: use the control's centre
+    const r = el.getBoundingClientRect();
+    return { origin: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
+  }
+  return { origin: { x: e.clientX, y: e.clientY } };
 }
 
 export function lessonRoute(lessonId: string): Route {

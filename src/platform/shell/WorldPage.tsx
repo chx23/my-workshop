@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { WORLD_BY_ID, getMissingPrerequisites, getResumeLesson, getLevelLoader } from '../catalog.ts';
 import { computeTrackProgress, isLessonUnlocked, type ResolvedQuality, type WorldId } from '../contracts.ts';
 import { WorldScene } from '../map/WorldScene.tsx';
-import { navigate } from '../router.ts';
+import { fromEvent, navigate, type NavigateOptions } from '../router.ts';
 import { useWorkspace } from '../store.ts';
 import { Stage } from '../three/Stage.tsx';
 import { Button, toast } from '../ui/kit.tsx';
@@ -15,7 +15,7 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
   const resume = getResumeLesson(world, ws.completions, ws.unlockMode);
   const rows = Math.ceil(mod.lessons.length / 5);
 
-  const open = (id: string) => {
+  const open = (id: string, opts?: NavigateOptions) => {
     const lesson = mod.lessons.find((l) => l.id === id);
     if (!lesson) return;
     if (!isLessonUnlocked(lesson, ws.completions, ws.unlockMode)) {
@@ -26,7 +26,7 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
       });
       return;
     }
-    navigate({ name: 'level', world, lessonId: id });
+    navigate({ name: 'level', world, lessonId: id }, opts);
   };
 
   return (
@@ -67,7 +67,7 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
         >
           <span style={{ width: `${progress.percent}%` }} />
         </div>
-        <Button variant="primary" onClick={() => open(resume.id)} data-testid="world-resume-btn">
+        <Button variant="primary" onClick={(e) => open(resume.id, fromEvent(e))} data-testid="world-resume-btn">
           {progress.completed === 0 ? '开始' : progress.completed === progress.total ? '再玩一遍' : '继续'}：{resume.id}
         </Button>
         <ol className="world-panel__list" data-testid={`lesson-rail-${world}`}>
@@ -86,7 +86,7 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
                   data-hover={hovered === l.id}
                   onMouseEnter={() => setHovered(l.id)}
                   onMouseLeave={() => setHovered(null)}
-                  onClick={() => open(l.id)}
+                  onClick={(e) => open(l.id, fromEvent(e))}
                 >
                   <span className="world-panel__code mono">{l.kind === 'sandbox' ? '沙盒' : l.id}</span>
                   <span className="world-panel__name">

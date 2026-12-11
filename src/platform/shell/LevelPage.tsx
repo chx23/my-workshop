@@ -4,7 +4,7 @@ import { LESSON_BY_ID, WORLD_BY_ID, getLevelLoader, getMissingPrerequisites, get
 import type { GradeResult, LessonMeta, LevelModule, LevelPhase, ResolvedQuality } from '../contracts.ts';
 import { toAutoSolveSteps } from '../level/runLevel.ts';
 import { linksFor } from '../links.ts';
-import { lessonRoute, navigate } from '../router.ts';
+import { fromEvent, lessonRoute, navigate } from '../router.ts';
 import { useWorkspace } from '../store.ts';
 import { Stage } from '../three/Stage.tsx';
 import { COLORS, ChipBlock, DieFloor, Label, PulseRing } from '../three/primitives.tsx';
@@ -429,7 +429,7 @@ function CrossLinks({ lessonId }: { lessonId: string }) {
             className="level-link"
             data-testid={`cross-link-${l.id}`}
             style={{ ['--link-accent' as string]: `var(${WORLD_BY_ID[target.world].meta.accentVar})` }}
-            onClick={() => navigate(lessonRoute(l.id))}
+            onClick={(e) => navigate(lessonRoute(l.id), fromEvent(e))}
           >
             <span className="level-link__title">
               <span className="mono">{target.id}</span> {target.title}
@@ -510,11 +510,11 @@ function Payoff({
         <div className="row" style={{ justifyContent: 'center' }}>
           <Button onClick={onClose}>留在这里</Button>
           {next ? (
-            <Button variant="primary" data-testid="next-lesson-btn" onClick={() => navigate(lessonRoute(next.id))}>
+            <Button variant="primary" data-testid="next-lesson-btn" onClick={(e) => navigate(lessonRoute(next.id), fromEvent(e))}>
               下一关：{next.id} {next.title}
             </Button>
           ) : (
-            <Button variant="primary" data-testid="next-lesson-btn" onClick={() => navigate({ name: 'world', world: lesson.world })}>
+            <Button variant="primary" data-testid="next-lesson-btn" onClick={(e) => navigate({ name: 'world', world: lesson.world }, fromEvent(e))}>
               回到世界地图
             </Button>
           )}
@@ -569,7 +569,7 @@ function UnderConstruction({ lesson, quality }: { lesson: LessonMeta; quality: R
       <p className="muted">
         内容：{lesson.subtitle}（{lesson.courseRef}）。
       </p>
-      <Button onClick={() => navigate({ name: 'world', world: lesson.world })}>回到{world.title}</Button>
+      <Button onClick={(e) => navigate({ name: 'world', world: lesson.world }, fromEvent(e))}>回到{world.title}</Button>
     </PlaceholderLevel>
   );
 }
@@ -587,7 +587,7 @@ function LockedLesson({ lesson, quality, missing }: { lesson: LessonMeta; qualit
           </li>
         ))}
       </ul>
-      <Button variant="primary" data-testid="go-prerequisite-btn" onClick={() => navigate(lessonRoute(first.id))}>
+      <Button variant="primary" data-testid="go-prerequisite-btn" onClick={(e) => navigate(lessonRoute(first.id), fromEvent(e))}>
         先去 {first.id} {first.title}
       </Button>
       <Button variant="quiet" data-testid="unlock-all-btn" onClick={() => setUnlockMode('demo')}>

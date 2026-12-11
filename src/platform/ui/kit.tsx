@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type CSSProperties, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { create } from 'zustand';
 import './ui.css';
 
@@ -187,8 +187,16 @@ export interface TabsProps<T extends string> {
 }
 
 export function Tabs<T extends string>({ value, tabs, onChange, ...rest }: TabsProps<T>) {
+  const list = useRef<HTMLDivElement>(null);
+  const [ink, setInk] = useState<{ x: number; w: number } | null>(null);
+  // one underline that glides to the selected tab
+  useLayoutEffect(() => {
+    const el = list.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!el) return;
+    setInk({ x: el.offsetLeft, w: el.offsetWidth });
+  }, [value, tabs]);
   return (
-    <div className="tabs" role="tablist" aria-label={rest['aria-label']}>
+    <div ref={list} className="tabs" role="tablist" aria-label={rest['aria-label']}>
       {tabs.map((t) => (
         <button
           key={t.value}
@@ -202,8 +210,28 @@ export function Tabs<T extends string>({ value, tabs, onChange, ...rest }: TabsP
           {t.label}
         </button>
       ))}
+      {ink ? <span className="tabs__ink" aria-hidden style={{ transform: `translateX(${ink.x}px)`, width: ink.w }} /> : null}
     </div>
   );
+}
+
+/**
+ * Glass panels catch a soft highlight that follows the pointer (one passive listener for the
+ * whole app; positions are written as CSS variables on the panel under the pointer).
+ */
+export function installGlassLight(): () => void {
+  let last: HTMLElement | null = null;
+  const move = (e: PointerEvent) => {
+    const chip = (e.target as Element | null)?.closest?.('.chip') as HTMLElement | null;
+    if (last && last !== chip) last.style.removeProperty('--mx');
+    last = chip;
+    if (!chip) return;
+    const r = chip.getBoundingClientRect();
+    chip.style.setProperty('--mx', `${Math.round(e.clientX - r.left)}px`);
+    chip.style.setProperty('--my', `${Math.round(e.clientY - r.top)}px`);
+  };
+  window.addEventListener('pointermove', move, { passive: true });
+  return () => window.removeEventListener('pointermove', move);
 }
 
 /* ---------------- Stat ---------------- */

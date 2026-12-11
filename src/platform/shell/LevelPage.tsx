@@ -302,7 +302,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           {panelTab === 'hints' ? (
             <div className="stack">
               {module.brief.hints.slice(0, hintsShown).map((h, i) => (
-                <p key={h} className="level-hint">
+                <p key={h} className="level-hint level-hint--new">
                   <span className="faint mono">{i + 1}</span> {h}
                 </p>
               ))}
@@ -469,7 +469,7 @@ function GradeCard({ grade }: { grade: GradeResult }) {
       ) : null}
       <ul className="grade__checks">
         {grade.checks.map((c, i) => (
-          <li key={`${i}-${c.label}`} data-passed={c.passed}>
+          <li key={`${i}-${c.label}`} data-passed={c.passed} style={{ ['--i' as string]: Math.min(i, 12) }}>
             <span aria-hidden>{c.passed ? '✓' : '✕'}</span>
             <span>
               {c.label}

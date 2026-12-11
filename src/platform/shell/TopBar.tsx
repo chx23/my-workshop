@@ -136,7 +136,7 @@ export function TopBar({ route }: { route: Route }) {
       <div className="topbar__right">
         <div className="topbar__progress" data-testid="topbar-progress-badge" title="全部关卡完成度">
           <ProgressRing percent={progress.percent} />
-          <span className="mono">
+          <span className="mono topbar__count" key={progress.completed}>
             {progress.completed}/{progress.total}
           </span>
         </div>

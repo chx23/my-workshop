@@ -1,17 +1,26 @@
-import type { ThreeEvent } from '@react-three/fiber';
-import { useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ResolvedQuality } from '../../../platform/contracts.ts';
-import { ChipBlock, COLORS, DieFloor, FlowPath, InstancedCells, Label, PulseRing, lerpColor, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
+import { sfx } from '../../../platform/audio/sfx.ts';
+import { ChipBlock, COLORS, DieFloor, InstancedCells, Label, PulseRing, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
+import { useStageCamera } from '../../../platform/three/Stage.tsx';
+import { stageBridge } from '../../../platform/three/stageBridge.ts';
 import type { Circuit, CircuitNode, ComponentLibrary, Port, Signal } from '../engine/contracts.ts';
 import { flattenGraph } from '../engine/netlist.ts';
 import { getPorts } from '../engine/ports.ts';
 import { nodeBox, PORT_GAP, showValue, signalTone } from '../ui/GateNode.tsx';
 import { GATE_LABEL } from '../ui/GateGlyph.tsx';
+import { pinLeads, polylineLength, powerSchedule, type PinSpec, type TraceSpec } from './chipLayout.ts';
+import { ChipPackage, PinField, TRACE_STATE, TraceNet, type ShowClock, type Tone } from './chipParts.tsx';
 
 /*
- * "立体芯片视图": the board from the 2D editor extruded onto a die. Signals flow toward the
- * camera: the editor's x axis (inputs → outputs) becomes depth, its y axis becomes width,
- * so the portrait stage frames the whole circuit. Wires glow gold while they carry a 1.
+ * "立体芯片视图": the board from the 2D editor built as a populated circuit board. Signals flow
+ * toward the camera: the editor's x axis (inputs → outputs) becomes depth, its y axis becomes
+ * width, so the portrait stage frames the whole circuit. Every node is a packaged part with
+ * leads on its port edges and an etched name; wires are metal traces that glow gold with a
+ * running pulse while they carry a 1. Clicking a part selects it and pushes the camera in.
+ * On a pass, power spreads from the inputs along the traces and each part lights as it arrives
+ * (the L13 CPU lights module by module and stays powered).
  */
 
 const LOGIC = COLORS.world.logic;
@@ -21,8 +30,18 @@ const MAX_SCALE = 0.012;
 /** Width may stretch more than depth: editor columns are wide, rows are short. */
 const MAX_WIDE = 0.015;
 const HEAD = 26;
-const WIRE_Y = 0.05;
+/** Port points sit on the trace top, where the leads land. */
+const WIRE_Y = 0.026;
+/** Packages stand on their leads, a little above the board. */
+const STANDOFF = 0.05;
 const MAX_LABELS = 38;
+
+/** Pass-show pacing: how fast power runs along a trace and how long a part takes to wake. */
+const SHOW_PACE = {
+  flow: { speed: 5, pause: 0.12, hold: false },
+  cpu: { speed: 3, pause: 0.4, hold: true },
+} as const;
+export type PassShow = keyof typeof SHOW_PACE;
 
 export interface ChipSceneProps {
   readonly circuit: Circuit;
@@ -38,6 +57,8 @@ export interface ChipSceneProps {
   readonly quality: ResolvedQuality;
   readonly tick: number;
   readonly status?: string;
+  /** Plays the pass show while set ('cpu' = module-by-module power-up that stays on). */
+  readonly passShow?: PassShow | null;
 }
 
 interface Placed {
@@ -52,9 +73,9 @@ interface Placed {
 function chipHeight(n: CircuitNode): number {
   if (n.type === 'COMPONENT') return 0.5;
   if (n.type === 'DFF' || n.type === 'RAM' || n.type === 'ROM') return 0.42;
-  if (n.type === 'INPUT') return 0.7;
-  if (n.type === 'OUTPUT') return 0.34;
-  return 0.26;
+  if (n.type === 'INPUT') return 0.5;
+  if (n.type === 'OUTPUT') return 0.3;
+  return 0.22;
 }
 
 function usePlacement(circuit: Circuit, library: ComponentLibrary) {
@@ -84,9 +105,10 @@ function usePlacement(circuit: Circuit, library: ComponentLibrary) {
       const outAt: Record<string, V3> = {};
       ports.inputs.forEach((p, i) => (inAt[p.id] = to3(n.position.x, n.position.y + HEAD + 10 + i * PORT_GAP, WIRE_Y)));
       ports.outputs.forEach((p, i) => (outAt[p.id] = to3(n.position.x + box.width, n.position.y + HEAD + 10 + i * PORT_GAP, WIRE_Y)));
-      const c = to3(n.position.x + box.width / 2, n.position.y + box.height / 2, h / 2);
+      const c = to3(n.position.x + box.width / 2, n.position.y + box.height / 2, STANDOFF + h / 2);
       const sx = Math.max(0.22, box.height * sw * 0.9);
-      const sz = Math.max(0.3, box.width * sd * 0.92);
+      // shorter than the editor box so the leads show between the package and its ports
+      const sz = Math.max(0.26, box.width * sd * 0.78);
       return { node: n, ports, centre: c, size: [sx, h, sz] as V3, inAt, outAt };
     });
     return { placed };
@@ -112,12 +134,22 @@ function gateCount(node: CircuitNode, library: ComponentLibrary): number {
   }
 }
 
-function chipColour(n: CircuitNode, tone: 'hi' | 'lo' | 'x'): string {
-  if (n.type === 'INPUT' || n.type === 'OUTPUT') return tone === 'hi' ? COLORS.gold : lerpColor(COLORS.bit0, LOGIC, 0.25);
-  if (n.type === 'COMPONENT') return LOGIC;
-  if (n.type === 'DFF' || n.type === 'RAM' || n.type === 'ROM') return lerpColor(LOGIC, COLORS.ink, 0.35);
-  return tone === 'hi' ? lerpColor(COLORS.ink2, COLORS.gold, 0.55) : COLORS.ink3;
+/** Package body: black epoxy for gates, a teal-tinted can for chips, slate for memories and pins. */
+function bodyColour(n: CircuitNode): string {
+  if (n.type === 'INPUT' || n.type === 'OUTPUT') return '#171b3a';
+  if (n.type === 'COMPONENT') return '#0b1626';
+  if (n.type === 'DFF' || n.type === 'RAM' || n.type === 'ROM') return '#12142c';
+  return '#0b0c1c';
 }
+
+function etchName(n: CircuitNode): string {
+  if (n.type === 'INPUT' || n.type === 'OUTPUT') return n.alias ?? n.id;
+  if (n.type === 'COMPONENT') return n.alias ?? n.label ?? '芯片';
+  if (n.type === 'DFF' || n.type === 'RAM' || n.type === 'ROM') return n.alias ?? n.type;
+  return n.alias ?? GATE_LABEL[n.type] ?? n.type;
+}
+
+const isMajor = (n: CircuitNode) => n.type === 'COMPONENT' || n.type === 'RAM' || n.type === 'ROM';
 
 function MemoryGrid({ at, size, words, highlight, colour }: { at: V3; size: V3; words: readonly Signal[]; highlight: number | null; colour: string }) {
   const cells = useMemo<CellSpec[]>(() => {
@@ -128,7 +160,7 @@ function MemoryGrid({ at, size, words, highlight, colour }: { at: V3; size: V3; 
       const on = typeof w === 'number' && w !== 0;
       const hot = i === highlight;
       out.push({
-        position: [at[0] + ((i % 16) - 7.5) * cell, at[1] + size[1] / 2 + (hot ? 0.08 : 0.02), at[2] + (Math.floor(i / 16) - 7.5) * cell],
+        position: [at[0] + ((i % 16) - 7.5) * cell, at[1] + size[1] / 2 + (hot ? 0.06 : 0.012), at[2] + (Math.floor(i / 16) - 7.5) * cell],
         scale: [1, hot ? 3 : on ? 1.6 : 0.5, 1],
         color: hot ? COLORS.gold : on ? colour : '#151a3e',
       });
@@ -157,11 +189,51 @@ function ChipStack({ chips }: { chips: ChipSceneProps['chips'] }) {
   );
 }
 
+/** The first sweep waits for the platform's pass burst to clear; later sweeps repeat after a rest. */
+const SHOW_DELAY = 0.7;
+const SHOW_REST = 3.2;
+
+/**
+ * Shared pass-show clock: idle (−1) until `passShow` is set, then a power sweep that repeats
+ * calmly while the result is up, so it is still there after the payoff card is closed. With
+ * reduced motion it parks at the end state (everything powered, no fronts).
+ */
+function useShowClock(passShow: PassShow | null | undefined, total: number): ShowClock {
+  const clock = useRef<ShowClock>({ t: -1, cycle: 0, hold: false });
+  const playing = useRef(false);
+  clock.current.hold = passShow ? SHOW_PACE[passShow].hold : false;
+  useFrame((_, dt) => {
+    const c = clock.current;
+    if (!passShow) {
+      playing.current = false;
+      c.t = -1;
+      c.cycle = 0;
+      return;
+    }
+    if (stageBridge.motionReduced()) {
+      c.t = total + 30;
+      return;
+    }
+    if (!playing.current) {
+      playing.current = true;
+      c.t = -SHOW_DELAY;
+      c.cycle = 0;
+    }
+    c.t += Math.min(dt, 0.05);
+    if (c.t > total + SHOW_REST) {
+      c.t = -0.01;
+      c.cycle += 1;
+    }
+  });
+  return clock.current;
+}
+
 export function ChipScene(props: ChipSceneProps) {
-  const { circuit, library, ports, selection, onSelect, wrong, cone, quality, tick } = props;
+  const { circuit, library, ports, selection, onSelect, wrong, cone, quality, tick, passShow } = props;
   const { placed } = usePlacement(circuit, library);
   const byId = useMemo(() => new Map(placed.map((p) => [p.node.id, p])), [placed]);
   const value = (node: string, port: string): Signal | undefined => ports?.[`${node}:${port}`];
+  const pace = SHOW_PACE[passShow ?? 'flow'];
 
   const wires = useMemo(
     () =>
@@ -170,16 +242,90 @@ export function ChipScene(props: ChipSceneProps) {
         const b = byId.get(w.target)?.inAt[w.targetHandle];
         if (!a || !b) return [];
         const bits = byId.get(w.source)!.ports.outputs.find((p) => p.id === w.sourceHandle)?.bits ?? 1;
-        return [{ id: w.id, points: wirePoints(a, b), bits, source: w.source, handle: w.sourceHandle }];
+        const points = wirePoints(a, b);
+        return [{ id: w.id, points, bits, source: w.source, target: w.target, handle: w.sourceHandle, length: polylineLength(points) }];
       }),
     [circuit.wires, byId]
   );
 
+  // Pass show timing: when each part lights, and when each trace's power pulse leaves its source.
+  const schedule = useMemo(() => {
+    const fed = new Set(wires.map((w) => w.target));
+    const sources = placed.filter((p) => p.node.type === 'INPUT' || p.node.type === 'CONST' || !fed.has(p.node.id)).map((p) => p.node.id);
+    const edges = wires.map((w) => ({ source: w.source, target: w.target, travel: w.length / pace.speed }));
+    const at = powerSchedule(
+      placed.map((p) => p.node.id),
+      sources,
+      edges,
+      pace.pause
+    );
+    const total = Math.max(0, ...at.values(), ...wires.map((w) => (at.get(w.source) ?? 0) + w.length / pace.speed));
+    return { at, total };
+  }, [placed, wires, pace]);
+  const show = useShowClock(passShow, schedule.total);
+
+  const traces = useMemo<TraceSpec[]>(
+    () => wires.map((w) => ({ points: w.points, width: w.bits > 1 ? 0.085 : 0.05, start: schedule.at.get(w.source) ?? 0 })),
+    [wires, schedule]
+  );
+  const traceStates = useMemo(
+    () =>
+      wires.map((w) => {
+        if (cone.has(w.id)) return TRACE_STATE.bad;
+        const tone = signalTone(value(w.source, w.handle));
+        return tone === 'hi' ? TRACE_STATE.hi : tone === 'x' ? TRACE_STATE.x : TRACE_STATE.lo;
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [wires, ports, cone]
+  );
+
+  const pinData = useMemo(() => {
+    const pins: PinSpec[] = [];
+    const hot: boolean[] = [];
+    const lift = STANDOFF + 0.035;
+    for (const p of placed) {
+      const ins = p.ports.inputs.map((port) => p.inAt[port.id]);
+      const outs = p.ports.outputs.map((port) => p.outAt[port.id]);
+      pins.push(...pinLeads(p.centre, p.size[2], ins, outs, lift));
+      for (const port of p.ports.inputs) {
+        const w = circuit.wires.find((x) => x.target === p.node.id && x.targetHandle === port.id);
+        hot.push(w ? signalTone(ports?.[`${w.source}:${w.sourceHandle}`]) === 'hi' : false);
+      }
+      for (const port of p.ports.outputs) hot.push(signalTone(ports?.[`${p.node.id}:${port.id}`]) === 'hi');
+    }
+    return { pins, hot };
+  }, [placed, circuit.wires, ports]);
+
+  // L13: tell the player what the light show means.
+  const [powerText, setPowerText] = useState<string | null>(null);
+  useEffect(() => {
+    if (passShow !== 'cpu') {
+      setPowerText(null);
+      return;
+    }
+    if (stageBridge.motionReduced()) {
+      setPowerText('CPU 已上电');
+      return;
+    }
+    setPowerText('CPU 正在逐个模块上电…');
+    const id = window.setTimeout(() => setPowerText('CPU 已上电'), (SHOW_DELAY + schedule.total + 0.3) * 1000);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [passShow]);
+  const status = powerText ? (props.status ? `${powerText} · ${props.status}` : powerText) : props.status;
+
+  const pick = (p: Placed) => () => {
+    onSelect?.(p.node.id);
+    sfx('press', { gain: 0.6 });
+    const reach = Math.max(p.size[0], p.size[2]);
+    useStageCamera.getState().focusPoint([p.centre[0], p.centre[1], p.centre[2]], Math.min(9, Math.max(4.2, 3.4 + reach * 2.6)));
+  };
+
   const labelBudget = { left: MAX_LABELS };
   const labelled = (n: CircuitNode) => {
-    const always = n.type === 'INPUT' || n.type === 'OUTPUT' || n.type === 'COMPONENT' || n.type === 'ROM' || n.type === 'RAM' || n.type === 'DFF';
-    const ok = always || placed.length <= 24;
-    if (ok && labelBudget.left > 0) {
+    // plain gates carry their name etched on the package; only parts with values or big names get a tag
+    const always = n.type === 'INPUT' || n.type === 'OUTPUT' || n.type === 'ROM' || n.type === 'RAM' || n.type === 'DFF';
+    if (always && labelBudget.left > 0) {
       labelBudget.left -= 1;
       return true;
     }
@@ -199,28 +345,12 @@ export function ChipScene(props: ChipSceneProps) {
       <Label position={[-1.2, 0.05, -FIT_D / 2 - 0.9]} tone="dim" size="sm">
         输入从这里进
       </Label>
-      <Label position={[0, 0.05, FIT_D / 2 + 0.9]} tone={props.status ? 'accent' : 'dim'} size="sm">
-        {props.status ?? '输出朝向你'}
+      <Label position={[0, 0.05, FIT_D / 2 + 0.9]} tone={status ? 'accent' : 'dim'} size="sm">
+        {status ?? '输出朝向你'}
       </Label>
 
-      {wires.map((w) => {
-        const v = value(w.source, w.handle);
-        const bad = cone.has(w.id);
-        const tone = signalTone(v);
-        const colour = bad ? COLORS.coral : tone === 'hi' ? COLORS.gold : tone === 'x' ? COLORS.violet : COLORS.ink3;
-        const active = bad || tone === 'hi';
-        return (
-          <FlowPath
-            key={w.id}
-            points={w.points}
-            color={colour}
-            active={active}
-            radius={w.bits > 1 ? 0.05 : 0.03}
-            speed={1.3}
-            packets={active && quality === 'high' ? 2 : active ? 1 : 0}
-          />
-        );
-      })}
+      <TraceNet traces={traces} states={traceStates} show={show} speed={pace.speed} />
+      <PinField pins={pinData.pins} hot={pinData.hot} />
 
       {placed.map((p) => {
         const n = p.node;
@@ -230,27 +360,42 @@ export function ChipScene(props: ChipSceneProps) {
         const tone = signalTone(v);
         const isWrong = wrong.includes(n.id);
         const isSel = selection.includes(n.id);
-        const colour = isWrong ? COLORS.coral : isSel ? COLORS.cyan : chipColour(n, tone);
-        const glow = isWrong || isSel ? 1 : tone === 'hi' ? 0.7 : n.type === 'COMPONENT' ? 0.35 : 0.12;
+        // only a real X (conflict / floating bus) etches violet; "no value yet" stays neutral
+        const pkgTone: Tone = isWrong ? 'bad' : isSel ? 'sel' : tone === 'hi' ? 'hi' : n.type === 'COMPONENT' ? 'sel' : typeof v === 'string' ? 'x' : 'lo';
+        const glow = isWrong || isSel ? 1.6 : tone === 'hi' ? 0.75 : n.type === 'COMPONENT' ? 0.35 : 0.1;
         const bits = n.type === 'OUTPUT' ? p.ports.inputs[0]?.bits ?? 1 : p.ports.outputs[0]?.bits ?? 1;
-        const click = onSelect
-          ? (e: ThreeEvent<MouseEvent>) => {
-              e.stopPropagation();
-              onSelect(n.id);
-            }
-          : undefined;
-        const top: V3 = [p.centre[0], p.size[1] + 0.32, p.centre[2]];
+        const top: V3 = [p.centre[0], p.centre[1] + p.size[1] / 2 + 0.3, p.centre[2]];
         let text: string | null = null;
         if (n.type === 'OUTPUT' && !arriving) text = `${n.id} 还没接线`;
         else if (n.type === 'INPUT') text = `${n.id} = ${showValue(v, bits)}`;
         else if (n.type === 'OUTPUT') text = isWrong && props.expected?.[n.id] !== undefined ? `${n.id} = ${showValue(v, bits)}，应为 ${props.expected[n.id]}` : `${n.id} = ${showValue(v, bits)}`;
-        else if (n.type === 'COMPONENT') {
+        else if (n.type === 'COMPONENT') text = null; // name and gate count are etched on the package
+        else text = n.alias ?? GATE_LABEL[n.type] ?? n.type;
+        const grid = (n.type === 'RAM' && props.memory) || n.type === 'ROM';
+        const pad = n.type === 'INPUT' || n.type === 'OUTPUT';
+        let sub: string | undefined;
+        if (n.type === 'COMPONENT') {
           const g = gateCount(n, library);
-          text = `${n.alias ?? n.label}${g ? `（${g} 门）` : ''}`;
-        } else text = n.alias ?? GATE_LABEL[n.type] ?? n.type;
+          const kind = n.alias && n.label && n.alias !== n.label ? n.label : '';
+          sub = [kind, g ? `${g} 门` : ''].filter(Boolean).join(' · ') || undefined;
+        }
         return (
           <group key={n.id}>
-            <ChipBlock position={p.centre} size={p.size} color={colour} glow={glow} onClick={click} />
+            <ChipPackage
+              centre={p.centre}
+              size={p.size}
+              body={bodyColour(n)}
+              tone={pkgTone}
+              glow={glow}
+              etch={etchName(n)}
+              etchSub={sub}
+              showEtch={!grid && !pad}
+              powerAt={schedule.at.get(n.id) ?? 0}
+              major={isMajor(n)}
+              ring={pad || isMajor(n)}
+              show={show}
+              onPick={pick(p)}
+            />
             {n.type === 'RAM' && props.memory ? <MemoryGrid at={p.centre} size={p.size} words={props.memory} highlight={null} colour={COLORS.gold} /> : null}
             {n.type === 'ROM' ? <MemoryGrid at={p.centre} size={p.size} words={n.words ?? []} highlight={romAddr} colour={COLORS.cyan} /> : null}
             {n.type === 'DFF' && dffCount <= 8 && tick > 0 ? <PulseRing position={[p.centre[0], 0.04, p.centre[2]]} color={LOGIC} radius={Math.max(p.size[0], p.size[2])} trigger={tick} /> : null}

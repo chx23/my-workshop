@@ -1,15 +1,17 @@
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { ChipBlock, COLORS, DieFloor, FlowPath, glowColor, InstancedCells, Label, Packet, PulseRing, lerpColor, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
 import { useStageCamera } from '../../../platform/three/Stage.tsx';
 import { stageBridge } from '../../../platform/three/stageBridge.ts';
+import { sfx } from '../../../platform/audio/sfx.ts';
 import { MEM_MAP, PALETTE_16, REG, REG_NAMES, formatHex12, toI16, type RegId } from '../engine/isa.ts';
 import type { MachineState } from '../engine/machine.ts';
 import type { RiscAction, RiscState } from '../levels/riscRuntime.ts';
 import { usePassClock, useFollowFocus } from './fx.tsx';
 import { damp, springStep } from './sceneMath.ts';
+import { useFollowCamera } from '../ui/followCamera.ts';
 
 /*
  * Layout (scene units, y up, camera looks toward -z). Deeper than wide so it frames well in
@@ -436,39 +438,19 @@ function focusOf(m: MachineState | null, packet: { from: V3; to: V3 } | null, ac
 const FOLLOW_DISTANCE = 18;
 const BUS_ORDER = ['address', 'control', 'data', 'alu', 'stack', 'mmio'];
 
-/** Keeps `target` pinned to a point on screen. Mounted before the label so it updates first each frame. */
-function ScreenPin({ target, ndc }: { target: RefObject<THREE.Group | null>; ndc: V3 }) {
-  const camera = useThree((s) => s.camera);
-  useFrame(() => {
-    target.current?.position.set(ndc[0], ndc[1], ndc[2]).unproject(camera);
-  });
-  return null;
-}
-
-const TOGGLE_NDC: V3 = [0, -0.8, 0.97];
-
-/** Screen-pinned toggle for the follow camera (bottom centre of the stage). */
-function FollowToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  const g = useRef<THREE.Group>(null);
-  return (
-    <>
-      <ScreenPin target={g} ndc={TOGGLE_NDC} />
-      <group ref={g}>
-        <Label position={[0, 0, 0]} tone={on ? 'cyan' : 'dim'} size="sm" onClick={onToggle}>
-          {on ? '镜头跟随数据：开' : '镜头跟随数据：关'}
-        </Label>
-      </group>
-    </>
-  );
-}
-
 export function DatapathScene({ state, dispatch, phase, autoPlaying, grade, options }: LevelViewProps<RiscState, RiscAction> & { options?: DatapathOptions }) {
   const m = state.machine;
   const layout = STACK_LAYOUTS[options?.stack ?? 'normal'];
   const passed = phase === 'result' && Boolean(grade?.passed);
   const passT = usePassClock(passed);
-  const [follow, setFollow] = useState(true);
+  const follow = useFollowCamera((s) => s.on);
   const canFollow = Boolean(options?.follow);
+  // Switching the follow camera off (in the run panel) glides back to the level's default view.
+  const wasFollowing = useRef(follow);
+  useEffect(() => {
+    if (wasFollowing.current && !follow && canFollow && options?.home) useStageCamera.getState().focus(options.home.position, options.home.target);
+    wasFollowing.current = follow;
+  }, [follow, canFollow, options?.home]);
   const canStep = phase === 'play' && !autoPlaying && state.assembled.ok && !m?.halted;
   // Pass show: every bus lights up in turn, then they all rest.
   const [showBuses, setShowBuses] = useState(0);
@@ -499,11 +481,6 @@ export function DatapathScene({ state, dispatch, phase, autoPlaying, grade, opti
   }
 
   useFollowFocus(focusOf(m, packet, active), state.tick, canFollow && follow && phase === 'play', FOLLOW_DISTANCE);
-  const toggleFollow = () => {
-    const next = !follow;
-    setFollow(next);
-    if (!next && options?.home) useStageCamera.getState().focus(options.home.position, options.home.target);
-  };
 
   const out = m?.outNum ?? [];
   const machinePhase = m ? (m.halted ? (m.fault ? '故障停机' : '已停机') : m.phase) : '未运行';
@@ -521,7 +498,15 @@ export function DatapathScene({ state, dispatch, phase, autoPlaying, grade, opti
         size={[1.1, 0.7, 0.9]}
         color={active.has('address') ? COLORS.cyan : COLORS.oxide2}
         glow={active.has('address') ? 0.8 : 0.2}
-        onClick={canStep ? (e) => (e.stopPropagation(), dispatch({ type: 'step', unit: 'instruction' })) : undefined}
+        onClick={
+          canStep
+            ? (e) => {
+                e.stopPropagation();
+                sfx('tick', { gain: 0.5 });
+                dispatch({ type: 'step', unit: 'instruction' });
+              }
+            : undefined
+        }
       />
       <Label position={[PC_POS[0], PC_POS[1] + 0.75, PC_POS[2]]} tone="accent" size="md">
         PC {formatHex12(m?.pc ?? 0)}
@@ -564,7 +549,6 @@ export function DatapathScene({ state, dispatch, phase, autoPlaying, grade, opti
       <Label position={[PC_POS[0], 0.05, PC_POS[2] + 0.95]} tone={m?.fault ? 'coral' : 'dim'} size="sm">
         {m?.fault ? m.fault.code : `${machinePhase}，第 ${m?.cycle ?? 0} 拍${canStep ? ' · 点 PC 走一条' : ''}`}
       </Label>
-      {canFollow && phase === 'play' ? <FollowToggle on={follow} onToggle={toggleFollow} /> : null}
       {passed ? <PulseRing position={[STACK_POS[0], 0.05, STACK_POS[2]]} color={COLORS.green} radius={1.6} trigger={grade} /> : null}
     </group>
   );

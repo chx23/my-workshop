@@ -32,6 +32,11 @@ export function createRiscLevel(config: RiscLevelConfig): LevelModule<RiscState,
         return <DatapathScene {...props} options={options} />;
       }
     : DatapathScene;
+  const Panel: ComponentType<LevelViewProps<RiscState, RiscAction>> = options?.follow
+    ? function RiscPanel(props) {
+        return <AsmWorkbench {...props} follow />;
+      }
+    : AsmWorkbench;
   return {
     id: config.id,
     brief: config.brief,
@@ -42,7 +47,7 @@ export function createRiscLevel(config: RiscLevelConfig): LevelModule<RiscState,
     autoSolve: config.autoSolve,
     serializeDraft: serializeRiscDraft,
     Scene,
-    Panel: AsmWorkbench,
+    Panel,
     intro: config.intro ?? DATAPATH_INTRO,
     camera: config.camera ?? DATAPATH_CAMERA,
   };

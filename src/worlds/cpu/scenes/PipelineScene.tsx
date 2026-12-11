@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { ChipBlock, COLORS, DieFloor, GlowLine, glowColor, InstancedCells, Label, lerpColor, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
+import { sfx } from '../../../platform/audio/sfx.ts';
 import { stageBridge } from '../../../platform/three/stageBridge.ts';
 import { bubblesInEx, PIPE_STAGES, stageAt, type PipelineResult, type PipeStage } from '../engine/pipeline.ts';
 import { r07Schedule, type R07Action, type R07State } from '../levels/r07Runtime.ts';
@@ -348,7 +349,15 @@ export function PipelineScene({ state, dispatch, phase, autoPlaying, grade }: Le
         size={[0.62, 0.6, 0.7]}
         color={COLORS.gold}
         glow={canClock ? 0.55 : 0.15}
-        onClick={canClock ? (e) => (e.stopPropagation(), dispatch({ type: 'clock' })) : undefined}
+        onClick={
+          canClock
+            ? (e) => {
+                e.stopPropagation();
+                sfx('tick', { gain: 0.5 });
+                dispatch({ type: 'clock' });
+              }
+            : undefined
+        }
       />
       <Label position={[laneX(-0.98), 0.02, LINE_Z + 0.78]} tone={canClock ? 'gold' : 'dim'} size="sm">
         {now >= total ? '时钟 ↺' : '时钟 ▶'}

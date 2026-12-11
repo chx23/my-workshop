@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import type { LevelModule, LevelViewProps, TimedAction } from '../../../platform/contracts.ts';
+import { sfx } from '../../../platform/audio/sfx.ts';
 import type { V3 } from '../../../platform/three/primitives.tsx';
 import { decodeV8, describeV8, hex2, hex4, stepV8 } from '../engine/v8.ts';
 import { useFollowFocus } from '../scenes/fx.tsx';
@@ -40,6 +41,10 @@ function V02Scene({ state, dispatch, quality, phase, autoPlaying, grade }: Level
   const canPick = playing && !autoPlaying && !m.halted;
   const passed = phase === 'result' && Boolean(grade?.passed);
   useFollowFocus(pcFocus(m.pc), state.tick, playing);
+  const pick = (dest: V02State['dest']) => {
+    sfx('tick', { gain: 0.5 });
+    dispatch({ type: 'setDest', dest });
+  };
   return (
     <group>
       <V8MachineView
@@ -48,9 +53,9 @@ function V02Scene({ state, dispatch, quality, phase, autoPlaying, grade }: Level
         quality={quality}
         codeAddrs={codeAddrs}
         watchMem={watch}
-        onPickReg={canPick ? (index) => dispatch({ type: 'setDest', dest: { kind: 'reg', index } }) : undefined}
-        onPickMem={canPick ? (addr) => dispatch({ type: 'setDest', dest: { kind: 'mem', addr } }) : undefined}
-        onPickPc={canPick ? () => dispatch({ type: 'setDest', dest: { kind: 'jump' } }) : undefined}
+        onPickReg={canPick ? (index) => pick({ kind: 'reg', index }) : undefined}
+        onPickMem={canPick ? (addr) => pick({ kind: 'mem', addr }) : undefined}
+        onPickPc={canPick ? () => pick({ kind: 'jump' }) : undefined}
       />
       <ExecutionTrail pcs={pcs} machine={m} passed={passed} />
       <DestMarker dest={state.dest} machine={m} visible={playing && !m.halted} />

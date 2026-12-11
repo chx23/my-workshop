@@ -1,16 +1,22 @@
 import { useEffect } from 'react';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { CodeEditor } from '../../../platform/ui/CodeEditor.tsx';
-import { Button, ChipPanel, Segmented } from '../../../platform/ui/kit.tsx';
+import { Button, ChipPanel, Segmented, Toggle } from '../../../platform/ui/kit.tsx';
 import { formatHex12, toI16 } from '../engine/isa.ts';
 import { RISC_LEVEL_BY_ID } from '../levels/riscLevels.ts';
 import { currentLine, publicCases, type RiscAction, type RiscState } from '../levels/riscRuntime.ts';
+import { useFollowCamera } from './followCamera.ts';
 import './cpu.css';
 
 const PLAY_INTERVAL_MS = 380;
 
-/** Code editor + run controls shared by every CS-RISC-16 level. */
-export function AsmWorkbench({ state, dispatch, autoPlaying, grade }: LevelViewProps<RiscState, RiscAction>) {
+/**
+ * Code editor + run controls shared by every CS-RISC-16 level. `follow` adds the switch for the
+ * datapath's follow-the-packet camera (levels that enable it in their scene options).
+ */
+export function AsmWorkbench({ state, dispatch, autoPlaying, grade, follow = false }: LevelViewProps<RiscState, RiscAction> & { follow?: boolean }) {
+  const followOn = useFollowCamera((s) => s.on);
+  const setFollowOn = useFollowCamera((s) => s.setOn);
   const spec = RISC_LEVEL_BY_ID[state.levelId];
   const m = state.machine;
   const cases = publicCases(spec);
@@ -109,6 +115,7 @@ export function AsmWorkbench({ state, dispatch, autoPlaying, grade }: LevelViewP
           <Button size="sm" variant="quiet" onClick={() => dispatch({ type: 'resetMachine' })} disabled={!m || autoPlaying} data-testid="asm-reset">
             复位
           </Button>
+          {follow ? <Toggle checked={followOn} onChange={setFollowOn} label="镜头跟随数据" testId="asm-follow-camera" /> : null}
         </div>
         <p className="asm__status" data-testid="asm-status" data-tone={m?.fault || !state.assembled.ok ? 'error' : m?.halted ? 'done' : 'info'}>
           {status}

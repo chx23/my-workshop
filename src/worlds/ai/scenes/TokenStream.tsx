@@ -35,6 +35,8 @@ export function TokenStream({
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), v: new THREE.Vector3(), s: new THREE.Vector3(), c: new THREE.Color() }), []);
   const count = Math.min(MAX_COLUMNS, xs.length) * perColumn;
   const boostNow = useRef(0);
+  // phase is integrated, not elapsedTime × speed, so a speed change never jumps the stream
+  const phaseNow = useRef(0);
   useLayoutEffect(() => {
     const im = mesh.current;
     if (!im) return;
@@ -46,7 +48,7 @@ export function TokenStream({
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
   }, [count, colors, perColumn, tmp]);
 
-  useFrame(({ clock }, dt) => {
+  useFrame((_, dt) => {
     const im = mesh.current;
     if (!im) return;
     const reduced = stageBridge.motionReduced();
@@ -54,7 +56,8 @@ export function TokenStream({
     if (reduced) return;
     boostNow.current += (boost - boostNow.current) * (1 - Math.exp(-dt * 3));
     const b = boostNow.current;
-    const t = clock.elapsedTime * (0.16 + 0.22 * b);
+    phaseNow.current = (phaseNow.current + dt * (0.16 + 0.22 * b)) % 1000;
+    const t = phaseNow.current;
     const span = y1 - y0;
     for (let i = 0; i < count; i += 1) {
       const col = Math.floor(i / perColumn);

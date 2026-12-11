@@ -29,6 +29,10 @@ export function installSound(): void {
     if (!engine.started && engine.start()) engine.setMuted(!usePrefs.getState().sound);
     else if (engine.started) engine.start();
   };
+  if (typeof document !== 'undefined') {
+    engine.setHidden(document.hidden);
+    document.addEventListener('visibilitychange', () => engine.setHidden(document.hidden));
+  }
   window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
   window.addEventListener('keydown', unlock, { capture: true });
   // every control clicks: primary actions get a deeper confirm, everything else a light tick

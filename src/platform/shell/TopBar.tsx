@@ -155,7 +155,7 @@ export function TopBar({ route }: { route: Route }) {
           data-testid="sound-toggle-btn"
           data-sound={sound ? 'on' : 'off'}
           aria-pressed={sound}
-          aria-label={sound ? '声音：开（点击静音）' : '声音：关（点击打开）'}
+          aria-label="声音"
           title={sound ? '静音' : '打开声音'}
           onClick={() => setSound(!sound)}
         >

@@ -63,7 +63,7 @@ export function PathThread({ points, play, radius = 0.06 }: { points: readonly V
     tm.opacity = 0.95;
     curve.getPointAt(Math.min(1, u), tmp);
     h.position.copy(tmp);
-    const pulse = 1 + 0.25 * Math.sin(performance.now() / 160);
+    const pulse = stageBridge.motionReduced() ? 1 : 1 + 0.25 * Math.sin(performance.now() / 160);
     h.scale.setScalar(t.current < 1 ? 1 : pulse);
     hm.opacity = 1;
     const r = Math.floor(u * (n - 1) + 1e-6);

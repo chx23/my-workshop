@@ -178,7 +178,7 @@ function FirstFrame({ navId }: { navId: number }) {
   return null;
 }
 
-function Renderer({ high }: { high: boolean }) {
+function Renderer({ high, liveShadows }: { high: boolean; liveShadows: boolean }) {
   const { gl } = useThree();
   useEffect(() => {
     gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -186,6 +186,19 @@ function Renderer({ high }: { high: boolean }) {
     gl.shadowMap.enabled = high;
     gl.shadowMap.type = THREE.PCFSoftShadowMap;
   }, [gl, high]);
+  // frozen shadows: render the map a few more frames (scene settling), then stop updating it
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = liveShadows;
+    if (liveShadows) return;
+    let n = 0;
+    let raf = 0;
+    const tick = () => {
+      gl.shadowMap.needsUpdate = true;
+      if ((n += 1) < 30) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [gl, liveShadows]);
   return null;
 }
 
@@ -293,7 +306,7 @@ export function Stage({
         }}
         onPointerMissed={focus.onPointerMissed}
       >
-        <Renderer high={high} />
+        <Renderer high={high} liveShadows={flags.liveShadows} />
         <StudioEnvironment intensity={high ? 0.6 : 0.45} />
         {high ? (
           <PerformanceMonitor

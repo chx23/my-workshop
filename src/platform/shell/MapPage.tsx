@@ -10,7 +10,7 @@ import { fromEvent, lessonRoute, navigate, type NavigateOptions } from '../route
 import { useWorkspace } from '../store.ts';
 import { Stage, useStageCamera } from '../three/Stage.tsx';
 import { COLORS } from '../three/primitives.tsx';
-import { motionReduced } from '../transition/runtime.ts';
+import { motionReduced, useTransitionState } from '../transition/runtime.ts';
 import { Button, toast } from '../ui/kit.tsx';
 
 /** One line per world, shown while its emblem hangs over the chip. */
@@ -91,6 +91,7 @@ export function MapPage({ quality }: { quality: ResolvedQuality }) {
   const [hovered, setHovered] = useState<WorldId | null>(null);
   const [introDone, setIntroDone] = useState(false);
   const [pour, setPour] = useState<WorldId | null>(null);
+  const transitionIdle = useTransitionState((s) => s.phase === 'idle');
   const still = motionReduced();
   const moment = useHomeClock(still);
   const high = quality === 'high';
@@ -159,7 +160,7 @@ export function MapPage({ quality }: { quality: ResolvedQuality }) {
           rotation={[-0.43, 0.03, 0]}
           scale={0.62}
         />
-        <HomeCamera active={introDone && !still && !pour && !hovered} />
+        <HomeCamera active={introDone && !still && !pour && !hovered && transitionIdle} />
       </Stage>
 
       <section className="map-hero" aria-labelledby="map-title">

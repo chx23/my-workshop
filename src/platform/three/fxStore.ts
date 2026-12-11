@@ -5,11 +5,15 @@ import { create } from 'zustand';
  * struggled once does not re-climb on every page. Steps are dropped in order of cost per visible
  * gain and re-added when the frame rate has headroom again:
  *
- *   4  everything: polished reflective floor, focus blur on cinematic shots, shadows, full DPR
+ *   4  everything: polished reflective floor, focus blur on cinematic shots, live shadows, full DPR
  *   3  no focus blur
  *   2  no floor reflections
- *   1  no shadows
+ *   1  shadows frozen (the shadow map stops re-rendering every frame)
  *   0  pixel ratio held at 1.25
+ *
+ * Shadows themselves never switch on or off while a Stage is mounted: three.js keys every lit
+ * shader on the number of shadow-casting lights, so toggling them recompiles the whole scene
+ * (a visible stall). The ladder only freezes or thaws the shadow map, which is free.
  */
 export const FX_MAX = 4;
 
@@ -40,17 +44,21 @@ export const useFx = create<FxState>((set, get) => ({
 
 export interface FxFlags {
   readonly reflections: boolean;
+  /** Shadow casting/receiving (fixed per tier for the Stage's lifetime). */
   readonly shadows: boolean;
+  /** Re-render the shadow map every frame (off: frozen after the first frames). */
+  readonly liveShadows: boolean;
   readonly focusBlur: boolean;
   readonly fullDpr: boolean;
 }
 
 export function fxFlags(level: number, high: boolean, lite: boolean, heavy: boolean): FxFlags {
-  if (!high) return { reflections: false, shadows: false, focusBlur: false, fullDpr: false };
+  if (!high) return { reflections: false, shadows: false, liveShadows: false, focusBlur: false, fullDpr: false };
   return {
     focusBlur: level >= 4,
     reflections: level >= 3 && !lite && !heavy,
-    shadows: level >= 2 && !heavy,
+    shadows: true,
+    liveShadows: level >= 2 && !heavy,
     fullDpr: level >= 1,
   };
 }

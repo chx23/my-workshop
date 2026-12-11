@@ -97,7 +97,7 @@ export function ExecutionTrail({ pcs, machine, passed }: { pcs: readonly number[
   const replay = Math.max(1.6, (pts?.length ?? 2) * 0.16);
   useFrame((_, dt) => {
     const u = mat.uniforms;
-    u.uTime.value += dt;
+    if (!stageBridge.motionReduced()) u.uTime.value += dt;
     const t = clock.current;
     const reduced = stageBridge.motionReduced();
     let reveal = 1;

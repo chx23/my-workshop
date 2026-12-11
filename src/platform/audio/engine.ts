@@ -33,6 +33,8 @@ export class SoundEngine {
   private drone: { osc: OscillatorNode[]; filter: BiquadFilterNode; gain: GainNode } | null = null;
   private last = new Map<SoundName, number>();
   private muted = false;
+  private hidden = false;
+  private sleepTimer: ReturnType<typeof setTimeout> | null = null;
   private place = 'map';
 
   get started(): boolean {
@@ -42,7 +44,7 @@ export class SoundEngine {
   /** Call from a user gesture. Returns false where WebAudio is unavailable. */
   start(): boolean {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      if (this.ctx.state === 'suspended' && !this.muted && !this.hidden) void this.ctx.resume();
       return true;
     }
     const AC: typeof AudioContext | undefined =
@@ -79,10 +81,32 @@ export class SoundEngine {
 
   setMuted(m: boolean): void {
     this.muted = m;
-    if (!this.ctx) return;
+    this.sync();
+  }
+
+  /** Page visibility: a hidden tab goes silent and stops the audio thread. */
+  setHidden(h: boolean): void {
+    this.hidden = h;
+    this.sync();
+  }
+
+  /** Fade to the wanted level; when silent, suspend the context so the drone costs nothing. */
+  private sync(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const audible = !this.muted && !this.hidden;
+    if (this.sleepTimer) clearTimeout(this.sleepTimer);
+    this.sleepTimer = null;
+    if (audible && ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
     const g = this.master.gain;
-    g.cancelScheduledValues(this.ctx.currentTime);
-    g.setTargetAtTime(m ? 0 : 0.85, this.ctx.currentTime, 0.08);
+    g.cancelScheduledValues(ctx.currentTime);
+    g.setTargetAtTime(audible ? 0.85 : 0, ctx.currentTime, 0.08);
+    if (!audible) {
+      this.sleepTimer = setTimeout(() => {
+        this.sleepTimer = null;
+        if (ctx.state === 'running') void ctx.suspend().catch(() => undefined);
+      }, 600);
+    }
   }
 
   /** Retunes the ambient drone to a place ('map' or a world id). */

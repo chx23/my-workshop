@@ -391,6 +391,7 @@ export function FlowPath({
 }) {
   const curve = useMemo(() => makeCurve(points, sharp), [points, sharp]);
   const tube = useMemo(() => new THREE.TubeGeometry(curve, Math.max(16, points.length * 24), radius, 8, false), [curve, radius, points.length]);
+  useEffect(() => () => tube.dispose(), [tube]);
   const mat = useMemo(
     () =>
       new THREE.ShaderMaterial({

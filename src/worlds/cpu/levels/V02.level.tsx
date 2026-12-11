@@ -1,8 +1,15 @@
+import { useMemo } from 'react';
 import type { LevelModule, LevelViewProps, TimedAction } from '../../../platform/contracts.ts';
+import { sfx } from '../../../platform/audio/sfx.ts';
+import type { V3 } from '../../../platform/three/primitives.tsx';
 import { decodeV8, describeV8, hex2, hex4, stepV8 } from '../engine/v8.ts';
-import { V8MachineView } from '../scenes/V8Scene.tsx';
+import { useFollowFocus } from '../scenes/fx.tsx';
+import { executedPcs } from '../scenes/sceneMath.ts';
+import { DestMarker, ExecutionTrail } from '../scenes/V02Fx.tsx';
+import { v8MemPos, V8MachineView } from '../scenes/V8Scene.tsx';
 import { V02Panel } from '../ui/V02Panel.tsx';
 import {
+  bootRound,
   correctPrediction,
   createV02State,
   destLabel,
@@ -15,11 +22,45 @@ import {
   type V02State,
 } from './v02Runtime.ts';
 
-function V02Scene({ state, quality }: LevelViewProps<V02State, V02Action>) {
+const HOME_TARGET: V3 = [0, 0, -2.6];
+
+/** Camera target for the PC: a third of the way from the machine's centre toward the next instruction. */
+function pcFocus(pc: number): V3 {
+  const p = v8MemPos(pc);
+  return [HOME_TARGET[0] + (p[0] - HOME_TARGET[0]) * 0.35, 0, HOME_TARGET[2] + (p[2] - HOME_TARGET[2]) * 0.35];
+}
+
+function V02Scene({ state, dispatch, quality, phase, autoPlaying, grade }: LevelViewProps<V02State, V02Action>) {
   const prog = roundProgram(state.round);
   const codeAddrs = Object.keys(prog.bytes).map(Number);
   const watch = TRACE_ROUNDS[state.round].asked.flatMap((q) => (q.kind === 'mem' ? [q.addr] : []));
-  return <V8MachineView machine={state.machine} tick={state.tick} quality={quality} codeAddrs={codeAddrs} watchMem={watch} />;
+  const m = state.machine;
+  const boot = useMemo(() => bootRound(state.round), [state.round]);
+  const pcs = useMemo(() => executedPcs(boot, m.steps), [boot, m.steps]);
+  const playing = phase === 'play';
+  const canPick = playing && !autoPlaying && !m.halted;
+  const passed = phase === 'result' && Boolean(grade?.passed);
+  useFollowFocus(pcFocus(m.pc), state.tick, playing);
+  const pick = (dest: V02State['dest']) => {
+    sfx('tick', { gain: 0.5 });
+    dispatch({ type: 'setDest', dest });
+  };
+  return (
+    <group>
+      <V8MachineView
+        machine={m}
+        tick={state.tick}
+        quality={quality}
+        codeAddrs={codeAddrs}
+        watchMem={watch}
+        onPickReg={canPick ? (index) => pick({ kind: 'reg', index }) : undefined}
+        onPickMem={canPick ? (addr) => pick({ kind: 'mem', addr }) : undefined}
+        onPickPc={canPick ? () => pick({ kind: 'jump' }) : undefined}
+      />
+      <ExecutionTrail pcs={pcs} machine={m} passed={passed} />
+      <DestMarker dest={state.dest} machine={m} visible={playing && !m.halted} />
+    </group>
+  );
 }
 
 /** Plays the rest of the trace with correct predictions, narrating how each instruction is read. */

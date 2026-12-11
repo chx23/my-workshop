@@ -47,10 +47,10 @@ const R07: LevelModule<R07State, R07Action> = {
   serializeDraft: serializeR07,
   Scene: PipelineScene,
   Panel: R07Panel,
-  camera: { position: [0, 13, 11], target: [0, 0, -4.6] },
+  camera: { position: [0, 15.5, 14.5], target: [0, 0, -4.2] },
   intro: [
     { position: [-6, 3, 4], target: [0, 0.3, 0], durationMs: 2400, caption: '五条车道是流水线的五级：取指、译码、执行、访存、写回。' },
-    { position: [0, 13, 11], target: [0, 0, -4.6], durationMs: 2200, caption: '每一行是一个时钟周期。同一种颜色的方块，就是同一条指令一拍一拍往右走。' },
+    { position: [0, 15.5, 14.5], target: [0, 0, -4.2], durationMs: 2200, caption: '每一行是一个时钟周期。同一种颜色的方块，就是同一条指令一拍一拍往右走。' },
   ],
 };
 

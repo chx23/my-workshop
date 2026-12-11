@@ -29,7 +29,7 @@ export const CHIP_INTRO: readonly IntroShot[] = [
 ];
 
 /** 3D view over the shared circuit state: live values, or the failing counterexample. */
-export function CircuitScene({ state, dispatch, grade, quality, autoPlaying }: LevelViewProps<CircuitState, CircuitAction>) {
+export function CircuitScene({ state, dispatch, grade, phase, quality, autoPlaying }: LevelViewProps<CircuitState, CircuitAction>) {
   const focus = grade && !grade.passed ? ((grade.focus as LogicFocus | undefined) ?? null) : null;
   const snapshot = useMemo(() => (focus?.kind === 'row' ? focusSnapshot(state, focus) : null) ?? liveSnapshot(state), [state, focus]);
   const cone = useMemo(() => (focus?.kind === 'row' ? feedingCone(state.circuit, focus.mismatches) : new Set<string>()), [state.circuit, focus]);
@@ -54,6 +54,7 @@ export function CircuitScene({ state, dispatch, grade, quality, autoPlaying }: L
       quality={quality}
       tick={state.tick}
       status={status}
+      passShow={phase === 'result' && grade?.passed ? (state.levelId === 'L13' ? 'cpu' : 'flow') : null}
     />
   );
 }

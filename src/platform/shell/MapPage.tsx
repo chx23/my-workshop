@@ -45,6 +45,7 @@ export function MapPage({ quality }: { quality: ResolvedQuality }) {
         onIntroDone={() => setIntroDone(true)}
         ariaLabel="芯片宇宙地图：八个世界排布在一枚芯片上，点击区块进入"
         testId="map-stage"
+        cinematic
       >
         <WaferMap
           worlds={WORLDS}

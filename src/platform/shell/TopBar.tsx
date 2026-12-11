@@ -4,6 +4,7 @@ import { computeTrackProgress } from '../contracts.ts';
 import { fromEvent, navigate, type Route } from '../router.ts';
 import { exportWorkspaceJson, importWorkspaceJson } from '../storage.ts';
 import { useWorkspace } from '../store.ts';
+import { usePrefs } from '../audio/prefs.ts';
 import { Button, Modal, Segmented, toast } from '../ui/kit.tsx';
 
 function ChipMark() {
@@ -19,6 +20,22 @@ function ChipMark() {
           <line x1="19" y1={p} x2="22" y2={p} />
         </g>
       ))}
+    </svg>
+  );
+}
+
+function SpeakerIcon({ on }: { on: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" fillOpacity="0.15" />
+      {on ? (
+        <>
+          <path d="M15.5 9a4.2 4.2 0 0 1 0 6" />
+          <path d="M18 6.5a7.8 7.8 0 0 1 0 11" />
+        </>
+      ) : (
+        <path d="M16 9.5l5 5M21 9.5l-5 5" />
+      )}
     </svg>
   );
 }
@@ -51,6 +68,10 @@ export function TopBar({ route }: { route: Route }) {
   const replace = useWorkspace((s) => s.replace);
   const resetProgress = useWorkspace((s) => s.resetProgress);
   const [menuOpen, setMenuOpen] = useState(false);
+  const sound = usePrefs((s) => s.sound);
+  const setSound = usePrefs((s) => s.setSound);
+  const motion = usePrefs((s) => s.motion);
+  const setMotion = usePrefs((s) => s.setMotion);
   const [confirmReset, setConfirmReset] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const progress = computeTrackProgress(ALL_LESSONS, ws.completions);
@@ -128,6 +149,18 @@ export function TopBar({ route }: { route: Route }) {
             { value: 'demo', label: '全部解锁', testId: 'unlock-demo' },
           ]}
         />
+        <button
+          type="button"
+          className="topbar__sound"
+          data-testid="sound-toggle-btn"
+          data-sound={sound ? 'on' : 'off'}
+          aria-pressed={sound}
+          aria-label={sound ? '声音：开（点击静音）' : '声音：关（点击打开）'}
+          title={sound ? '静音' : '打开声音'}
+          onClick={() => setSound(!sound)}
+        >
+          <SpeakerIcon on={sound} />
+        </button>
         <div className="topbar__menu">
           <Button size="sm" variant="quiet" aria-expanded={menuOpen} aria-haspopup="menu" data-testid="settings-menu-btn" onClick={() => setMenuOpen((v) => !v)}>
             设置
@@ -144,6 +177,18 @@ export function TopBar({ route }: { route: Route }) {
                     { value: 'auto', label: '自动' },
                     { value: 'high', label: '高' },
                     { value: 'low', label: '流畅', testId: 'quality-low' },
+                  ]}
+                />
+              </div>
+              <div className="topbar__dropdown-group">
+                <span className="faint">动效</span>
+                <Segmented
+                  aria-label="动效"
+                  value={motion}
+                  onChange={setMotion}
+                  options={[
+                    { value: 'system', label: '完整', testId: 'motion-full' },
+                    { value: 'reduced', label: '减弱', testId: 'motion-reduced' },
                   ]}
                 />
               </div>

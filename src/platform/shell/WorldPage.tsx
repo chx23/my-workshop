@@ -36,6 +36,7 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
         camera={{ position: [-2.5, 9 + rows * 2.4, 9 + rows * 3.4], target: [-3.2, 0, 0.6] }}
         ariaLabel={`${mod.meta.title}的关卡星图`}
         testId="world-stage"
+        cinematic
       >
         <WorldScene
           world={mod.meta}

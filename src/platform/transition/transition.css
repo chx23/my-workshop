@@ -258,3 +258,12 @@
 .map-hero > :nth-child(n + 5) {
   --i: 4;
 }
+
+/* in-app "reduced motion" switch mirrors the OS setting */
+.app[data-motion='reduced'] *,
+.app[data-motion='reduced'] *::before,
+.app[data-motion='reduced'] *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0ms !important;
+  transition-duration: 1ms !important;
+}

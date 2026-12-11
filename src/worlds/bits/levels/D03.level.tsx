@@ -1,5 +1,5 @@
 import type { LevelModule } from '../../../platform/contracts.ts';
-import { FloatRulerScene } from '../scenes/FloatRulerScene.tsx';
+import { D03_CAMERA, FloatRulerScene } from '../scenes/FloatRulerScene.tsx';
 import { D03Panel } from '../ui/D03Panel.tsx';
 import { autoSolveD03, createD03State, gradeD03, reduceD03, serializeD03, type D03Action, type D03State } from './D03.runtime.ts';
 
@@ -27,7 +27,7 @@ const D03: LevelModule<D03State, D03Action> = {
   serializeDraft: serializeD03,
   Scene: FloatRulerScene,
   Panel: D03Panel,
-  camera: { position: [1.5, 11, 11.5], target: [1.5, -1.9, -1.8] },
+  camera: D03_CAMERA,
   intro: [
     { position: [-1, 1.4, 3.2], target: [0, 0.3, 0], durationMs: 2400, caption: '一个字节的浮点数只能存 129 个值。每个值是标尺上的一根刻度。' },
     { position: [7.5, 2.2, 3], target: [5.5, 0.3, 0], durationMs: 2400, caption: '离 0 越远，刻度越稀：4 到 7.5 之间相邻两根差 1/2。' },

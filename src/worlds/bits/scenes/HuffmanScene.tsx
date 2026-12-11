@@ -1,11 +1,12 @@
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { ChipBlock, COLORS, DieFloor, InstancedCells, Label, PulseRing, glowColor, lerpColor, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
-import { prefersReducedMotion } from '../../../platform/three/quality.ts';
 import { COURSE_RLE_IMAGE, huffmanCodes, rleEncode, type HuffTree } from '../engine/compression.ts';
 import { D05_PUZZLES, RLE_ROUND, summarizeForest, type D05Action, type D05State } from '../levels/D05.runtime.ts';
+import { motionReduced, useFollowCamera, useOnChange } from './stageKit.tsx';
+import { damp, springStep } from './stageMath.ts';
 
 /*
  * The forest stands on the floor: leaves in a row, every merged node floating above its two
@@ -59,46 +60,159 @@ function countLeaves(t: HuffTree): number {
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
+/** Spring for merges: children slide together, overshoot a touch and settle. */
+const STIFF = 70;
+const DAMP = 10.5;
+/** Pass show: per-edge travel time, stagger between leaves, period and number of runs. */
+const FLOW_EDGE_S = 0.3;
+const FLOW_STAGGER_S = 0.22;
+const FLOW_PERIOD_S = 2.1;
+const FLOW_RUNS = 3;
+const FLOW_DOTS = 3;
+const FLOW_GAP_S = 0.07;
 
-function Forest({ roots, selected, total, onPick, codes, tick }: { roots: readonly HuffTree[]; selected: number | null; total: number; onPick?: (id: number) => void; codes: Record<string, string> | null; tick: number }) {
+interface ForestProps {
+  roots: readonly HuffTree[];
+  selected: number | null;
+  total: number;
+  onPick?: (id: number) => void;
+  codes: Record<string, string> | null;
+  tick: number;
+  /** Pass show: code bits stream from every leaf up to the root. */
+  flowing: boolean;
+  /** Called when a merge has happened, with where the new parent will stand. */
+  onMerged?: (pos: V3, complete: boolean) => void;
+  /** Hide every label (the RLE round keeps a hidden copy mounted for its pass show). */
+  quiet?: boolean;
+}
+
+function Forest({ roots, selected, total, onPick, codes, tick, flowing, onMerged, quiet }: ForestProps) {
   const layout = useMemo(() => layoutForest(roots), [roots]);
-  const anim = useRef(new Map<number, THREE.Vector3>());
+  const anim = useRef(new Map<number, { p: THREE.Vector3; v: THREE.Vector3 }>());
   const nodeRefs = useRef(new Map<number, THREE.Group>());
   const edgeRefs = useRef(new Map<number, THREE.Mesh>());
-  const reduced = prefersReducedMotion();
-  const tmp = useMemo(() => ({ dir: new THREE.Vector3(), mid: new THREE.Vector3(), target: new THREE.Vector3() }), []);
+  const edgeGlow = useRef(new Map<number, number>());
+  const dots = useRef<THREE.InstancedMesh>(null);
+  const flowT = useRef(-1);
+  const tmp = useMemo(() => ({ dir: new THREE.Vector3(), mid: new THREE.Vector3(), target: new THREE.Vector3(), m: new THREE.Matrix4(), q: new THREE.Quaternion(), s: new THREE.Vector3(), c: new THREE.Color(), zero: new THREE.Color(0, 0, 0), white: new THREE.Color(1, 1, 1) }), []);
   const byId = useMemo(() => new Map(layout.map((n) => [n.id, n])), [layout]);
+  const edgeBase = useMemo(() => ({ '0': new THREE.Color(COLORS.cyan), '1': new THREE.Color(COLORS.world.bits) }), []);
+  const dotRes = useMemo(() => ({ geo: new THREE.SphereGeometry(0.15, 14, 10), mat: new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }) }), []);
+  useEffect(() => () => (dotRes.geo.dispose(), dotRes.mat.dispose()), [dotRes]);
+
+  /** Every leaf's way home: node ids leaf → … → root. */
+  const paths = useMemo(() => layout.filter((n) => n.tree.kind === 'leaf').map((n) => {
+    const ids = [n.id];
+    let cur = n;
+    while (cur.parent !== null) {
+      const up = byId.get(cur.parent);
+      if (!up) break;
+      ids.push(up.id);
+      cur = up;
+    }
+    return ids;
+  }), [layout, byId]);
+
+  // a merge: tell the scene where the new parent stands (camera), once per new root
+  const rootCount = useRef(roots.length);
+  useEffect(() => {
+    if (roots.length < rootCount.current) {
+      const newest = layout.reduce((a, n) => (n.isRoot && n.id > a.id ? n : a), layout[0]);
+      onMerged?.(newest.pos, roots.length === 1);
+    }
+    rootCount.current = roots.length;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roots]);
+
+  useEffect(() => {
+    flowT.current = flowing ? 0 : -1;
+  }, [flowing]);
+  // create the instance colour buffer up front (adding it later would recompile the shader mid-show)
+  useLayoutEffect(() => {
+    const mesh = dots.current;
+    if (!mesh) return;
+    for (let i = 0; i < 32; i += 1) mesh.setColorAt(i, tmp.zero);
+    mesh.count = 0;
+  }, [tmp]);
 
   useFrame((_, dt) => {
-    const k = reduced ? 1 : 1 - Math.exp(-dt * 7);
+    const reduced = motionReduced();
     // Children first (layout is post-order), so a new parent can start between them.
     for (const n of layout) {
       tmp.target.set(n.pos[0], n.pos[1], n.pos[2]);
-      let p = anim.current.get(n.id);
-      if (!p) {
-        p = tmp.target.clone();
+      let a = anim.current.get(n.id);
+      if (!a) {
+        a = { p: tmp.target.clone(), v: new THREE.Vector3() };
         if (n.childIds.length === 2) {
-          const a = anim.current.get(n.childIds[0]);
-          const b = anim.current.get(n.childIds[1]);
-          if (a && b) p.copy(a).add(b).multiplyScalar(0.5);
+          const l = anim.current.get(n.childIds[0]);
+          const r = anim.current.get(n.childIds[1]);
+          if (l && r) a.p.copy(l.p).add(r.p).multiplyScalar(0.5).setY(Math.max(l.p.y, r.p.y));
         }
-        anim.current.set(n.id, p);
+        anim.current.set(n.id, a);
       }
-      p.lerp(tmp.target, k);
-      nodeRefs.current.get(n.id)?.position.copy(p);
+      if (reduced) {
+        a.p.copy(tmp.target);
+        a.v.set(0, 0, 0);
+      } else {
+        for (const ax of ['x', 'y', 'z'] as const) [a.p[ax], a.v[ax]] = springStep(a.p[ax], a.v[ax], tmp.target[ax], STIFF, DAMP, dt);
+      }
+      nodeRefs.current.get(n.id)?.position.copy(a.p);
     }
+
+    // pass show: dots run up every leaf's path; the edge under a dot flares
+    let used = 0;
+    const mesh = dots.current;
+    if (flowT.current >= 0) flowT.current += dt;
+    const ft = flowT.current;
+    for (const [id, g] of edgeGlow.current) edgeGlow.current.set(id, damp(g, 0, 5, dt));
+    if (ft >= 0 && mesh) {
+      if (reduced) {
+        for (const n of layout) if (n.parent !== null) edgeGlow.current.set(n.id, 0.6);
+      } else {
+        paths.forEach((ids, j) => {
+          const edges = ids.length - 1;
+          for (let k = 0; k < FLOW_DOTS && edges > 0; k += 1) {
+            const tt = ft - j * FLOW_STAGGER_S - k * FLOW_GAP_S;
+            if (tt < 0 || tt >= FLOW_PERIOD_S * FLOW_RUNS) continue;
+            const s = (tt % FLOW_PERIOD_S) / (FLOW_EDGE_S * edges);
+            if (s >= 1) continue;
+            const e = Math.min(edges - 1, Math.floor(s * edges));
+            const f = s * edges - e;
+            const from = anim.current.get(ids[e])?.p;
+            const to = anim.current.get(ids[e + 1])?.p;
+            if (!from || !to) continue;
+            tmp.mid.copy(from).lerp(to, f);
+            tmp.s.setScalar(k === 0 ? 1 : 0.75 - k * 0.15);
+            tmp.m.compose(tmp.mid, tmp.q, tmp.s);
+            mesh.setMatrixAt(used, tmp.m);
+            const bit = byId.get(ids[e])?.bit ?? '0';
+            mesh.setColorAt(used, tmp.c.copy(edgeBase[bit]).lerp(tmp.white, k === 0 ? 0.45 : 0.1).multiplyScalar(k === 0 ? 3.2 : 1.8));
+            used += 1;
+            if (k === 0) edgeGlow.current.set(ids[e], 1);
+          }
+        });
+      }
+    }
+    if (mesh) {
+      mesh.count = used;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+
     for (const n of layout) {
       if (n.parent === null) continue;
-      const mesh = edgeRefs.current.get(n.id);
-      const a = anim.current.get(n.id);
-      const b = anim.current.get(n.parent);
-      if (!mesh || !a || !b) continue;
+      const edge = edgeRefs.current.get(n.id);
+      const a = anim.current.get(n.id)?.p;
+      const b = anim.current.get(n.parent)?.p;
+      if (!edge || !a || !b) continue;
       tmp.dir.copy(b).sub(a);
       const len = tmp.dir.length();
       tmp.mid.copy(a).add(b).multiplyScalar(0.5);
-      mesh.position.copy(tmp.mid);
-      mesh.scale.set(1, Math.max(0.001, len), 1);
-      if (len > 1e-6) mesh.quaternion.setFromUnitVectors(UP, tmp.dir.normalize());
+      edge.position.copy(tmp.mid);
+      const glow = edgeGlow.current.get(n.id) ?? 0;
+      edge.scale.set(1 + glow * 1.8, Math.max(0.001, len), 1 + glow * 1.8);
+      if (len > 1e-6) edge.quaternion.setFromUnitVectors(UP, tmp.dir.normalize());
+      (edge.material as THREE.MeshBasicMaterial).color.copy(edgeBase[n.bit ?? '0']).multiplyScalar(1.3 + glow * 3.2);
     }
   });
 
@@ -115,7 +229,7 @@ function Forest({ roots, selected, total, onPick, codes, tick }: { roots: readon
               position={[0, 0, 0]}
               size={[size, size * (leaf ? 0.8 : 0.6), size]}
               color={color}
-              glow={isSel ? 1 : n.isRoot ? 0.55 : 0.2}
+              glow={isSel ? 1 : n.isRoot ? 0.55 : flowing ? 0.45 : 0.2}
               onClick={
                 onPick
                   ? (e) => {
@@ -125,19 +239,23 @@ function Forest({ roots, selected, total, onPick, codes, tick }: { roots: readon
                   : undefined
               }
             />
-            <Label position={[0, size * 0.5 + 0.28, 0]} tone={isSel ? 'gold' : leaf ? 'default' : 'cyan'} size={leaf ? 'md' : 'sm'}>
-              {leaf ? `${leaf.symbol} ${leaf.weight}` : n.tree.weight}
-            </Label>
-            {leaf && codes ? (
-              <Label position={[0, -0.6, 0.45]} tone="gold" size="sm">
-                <span className="mono">{codes[leaf.symbol]}</span>
-              </Label>
-            ) : null}
-            {n.bit && byId.get(n.parent ?? -1) ? (
-              <Label position={[n.bit === '0' ? 0.32 : -0.32, size * 0.5 + 0.62, 0]} tone="dim" size="sm">
-                {n.bit}
-              </Label>
-            ) : null}
+            {quiet ? null : (
+              <>
+                <Label position={[0, size * 0.5 + 0.28, 0]} tone={isSel ? 'gold' : leaf ? 'default' : 'cyan'} size={leaf ? 'md' : 'sm'}>
+                  {leaf ? `${leaf.symbol} ${leaf.weight}` : n.tree.weight}
+                </Label>
+                {leaf && codes ? (
+                  <Label position={[0, -0.6, 0.45]} tone="gold" size="sm">
+                    <span className="mono">{codes[leaf.symbol]}</span>
+                  </Label>
+                ) : null}
+                {n.bit && byId.get(n.parent ?? -1) ? (
+                  <Label position={[n.bit === '0' ? 0.32 : -0.32, size * 0.5 + 0.62, 0]} tone="dim" size="sm">
+                    {n.bit}
+                  </Label>
+                ) : null}
+              </>
+            )}
           </group>
         );
       })}
@@ -149,7 +267,9 @@ function Forest({ roots, selected, total, onPick, codes, tick }: { roots: readon
           </mesh>
         ),
       )}
-      {roots.length === 1 ? <PulseRing position={[0, 0.04, 0]} color={COLORS.green} radius={3.4} trigger={tick} /> : null}
+      <instancedMesh ref={dots} args={[dotRes.geo, dotRes.mat, 32]} frustumCulled={false} />
+      {roots.length === 1 && !quiet ? <PulseRing position={[0, 0.04, 0]} color={COLORS.green} radius={3.4} trigger={tick} /> : null}
+      {flowing ? <PulseRing position={[layout[layout.length - 1]?.pos[0] ?? 0, 0.04, 0]} color={COLORS.gold} radius={2.6} trigger={flowing} /> : null}
     </group>
   );
 }
@@ -212,17 +332,47 @@ function RleView({ bits }: { bits: number | null }) {
   );
 }
 
-export function HuffmanScene({ state, dispatch, autoPlaying }: LevelViewProps<D05State, D05Action>) {
+/** Level framing (D05.level.tsx uses it too). */
+export const D05_CAMERA = { position: [1.6, 6.5, 11.5], target: [1.6, 1.4, -0.4] } as const;
+const CENTRE: V3 = [0, 1.2, 0];
+/** Where the RLE round keeps the finished ABRACADABRA tree for its pass show. */
+const TROPHY_POS: V3 = [0.9, 1.5, -5];
+
+/** RLE round: the last Huffman tree waits (hidden, already compiled) behind the tape and rises on pass. */
+function Trophy({ roots, total, passed }: { roots: readonly HuffTree[]; total: number; passed: boolean }) {
+  const ref = useRef<THREE.Group>(null);
+  const s = useRef(0);
+  useFrame((_, dt) => {
+    const target = passed ? 0.8 : 0.001;
+    s.current = motionReduced() ? target : damp(s.current, target, 5, dt);
+    ref.current?.scale.setScalar(Math.max(0.001, s.current));
+  });
+  return (
+    <group ref={ref} position={[...TROPHY_POS]} scale={0.001}>
+      <Forest roots={roots} selected={null} total={total} codes={roots.length === 1 ? huffmanCodes(roots[0]) : null} tick={0} flowing={passed && roots.length === 1} quiet={!passed} />
+    </group>
+  );
+}
+
+export function HuffmanScene({ state, dispatch, autoPlaying, phase, grade }: LevelViewProps<D05State, D05Action>) {
   const isRle = state.round === RLE_ROUND;
   const puzzle = D05_PUZZLES[Math.min(state.round, D05_PUZZLES.length - 1)];
   const roots = state.forests[Math.min(state.round, D05_PUZZLES.length - 1)];
   const total = puzzle.weights.reduce((n, w) => n + w.weight, 0);
   const sum = isRle ? null : summarizeForest(state, state.round);
+  const passed = phase === 'result' && Boolean(grade?.passed);
+  const cam = useFollowCamera(D05_CAMERA, CENTRE, phase);
+  useOnChange(state.round, () => cam.home());
+  useOnChange(passed, () => passed && cam.home());
+  const lastPuzzle = D05_PUZZLES.length - 1;
   return (
     <group>
       <DieFloor size={36} color={COLORS.world.bits} />
       {isRle ? (
-        <RleView bits={state.rleBits} />
+        <>
+          <RleView bits={state.rleBits} />
+          <Trophy roots={state.forests[lastPuzzle]} total={D05_PUZZLES[lastPuzzle].weights.reduce((n, w) => n + w.weight, 0)} passed={passed} />
+        </>
       ) : (
         <>
           <Forest
@@ -232,7 +382,9 @@ export function HuffmanScene({ state, dispatch, autoPlaying }: LevelViewProps<D0
             total={total}
             codes={roots.length === 1 ? huffmanCodes(roots[0]) : null}
             tick={state.tick}
+            flowing={passed && roots.length === 1}
             onPick={autoPlaying ? undefined : (id) => dispatch({ type: 'pick', id })}
+            onMerged={(pos, complete) => cam.follow(complete ? [pos[0], 1.4, 0] : pos, 0.5, complete ? 1 : 0.86)}
           />
           <Label position={[0, 0.05, 1.7]} tone={sum?.done ? 'green' : 'dim'} size="md">
             {sum?.done

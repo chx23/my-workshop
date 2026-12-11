@@ -173,6 +173,29 @@
   letter-spacing: -0.01em;
   text-shadow: 0 0 40px rgba(7, 8, 22, 0.9);
 }
+.map-hero__now {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: -6px 0 18px;
+  padding-left: 12px;
+  border-left: 2px solid var(--accent, var(--violet));
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  text-shadow: 0 0 16px rgba(7, 8, 22, 1);
+  animation: now-in 640ms var(--ease-out) backwards;
+}
+.map-hero__now-name {
+  color: var(--accent, var(--violet));
+  font-weight: 600;
+}
+@keyframes now-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-10px, 0, 0);
+    filter: blur(4px);
+  }
+}
 .map-hero__pitch {
   margin: 0 0 24px;
   max-width: 34em;

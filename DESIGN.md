@@ -1,4 +1,4 @@
-# DESIGN.md — CS Workshop v3「芯片宇宙」视觉与交互规范
+# DESIGN.md — CS Workshop v4「活的芯片」视觉与交互规范
 
 > 视觉 Token、3D 舞台、2D 浮层、关卡生命周期与文案规范的唯一真相源。Token 落地于 [src/platform/theme.css](./src/platform/theme.css)，组件落地于 [src/platform/ui/kit.tsx](./src/platform/ui/kit.tsx) 与 [src/platform/three/primitives.tsx](./src/platform/three/primitives.tsx)。世界作者只消费 Token 与共享组件，不私造颜色、按钮或面板。
 
@@ -42,15 +42,23 @@
 
 ## 5. 3D 舞台规范
 
-- 统一用 [Stage.tsx](./src/platform/three/Stage.tsx)：雾、星空、ACES 色调映射、开场镜头 rig、high 档才开 Bloom / Noise / Vignette。
-- **画质分档**：`auto` 根据核数 / 移动端 / reduced-motion 决定 `high` 或 `low`；URL `?quality=low` 强制低档（e2e 使用）。low 档不开后处理、减少粒子、dpr=1。无 WebGL 时显示 2D 提示。
+- 统一用 [Stage.tsx](./src/platform/three/Stage.tsx)：雾、星云 + 微尘背景、程序生成的影棚环境反射（[env.tsx](./src/platform/three/env.tsx)，不加载 HDR）、开场镜头 rig、high 档才开 Bloom / 移轴景深 / ToneMapping / Noise / Vignette。
+- **画质分档**：`auto` 根据核数 / 移动端 / reduced-motion 决定 `high` 或 `low`；URL `?quality=low` 强制低档（e2e 使用）。low 档不开后处理、倒影与阴影、减少粒子；材质与环境反射两档都有。无 WebGL 时显示 2D 提示。
+- **特效阶梯**（[fxStore.ts](./src/platform/three/fxStore.ts)，仅 high 档）：4 全开 → 3 去景深 → 2 去地面倒影 → 1 去阴影 → 0 限制像素比；按帧率逐级加减，跨页保留。三角形超过 25 万的场景自动不投影、不倒影；`workspace` 布局不开倒影。
+- **材质**：器件用 `meshPhysicalMaterial`（清漆 + 走线发光贴图）；"玻璃"= 半透明物理材质 + `depthWrite={false}`。**禁止** `iridescence`、`transmission`、运行中新增材质或灯光（首次编译会卡顿数秒，已实测）；同一像素上不得堆叠成千上万个叠加混合粒子。
 - 共享原语：`DieFloor`（晶圆网格地面，世界色仅以 ~28% 混入分区线）、`ChipBlock`、`FlowPath`（光管 + 流动数据包）、`Packet`、`PulseRing`、`InstancedCells`（实例化发光格子，≥ 50 个重复物体必须用它）、`Label`（自研 DOM 标签，不用 drei `Html`，避免 React 19 卸载报错）。
 - 镜头：主体放在画面右侧 2/3，给左侧或右侧浮层留出空间；不得让关键物体落在浮层下。
-- 动效：只在两处主动运动——开场镜头与数据流动。其余运动都应回应玩家操作。尊重 `prefers-reduced-motion`（跳过开场、停止循环脉冲）。
+- 动效：首页、背景与转场允许自主运动；关卡内只有开场镜头与数据流动主动运动，其余运动都应回应玩家操作。尊重 `prefers-reduced-motion` 与设置里的「动效：减弱」（跳过开场与转场、首页电子群定格、停止循环脉冲）。
+- 镜头跟随：场景可用 `useStageCamera.focusPoint()` 在有意义的事件上推近，不逐帧抢镜头；双击空地回到默认视角。
+
+## 5.1 转场与声音
+
+- **转场导演**（[src/platform/transition/](./src/platform/transition/)）：所有站内跳转走 `navigate(route, fromEvent(e))`。三段式：OUT（面板退场 + 镜头朝点击处俯冲 + 带目的地主题色的光幕合拢，430 ms）→ HOLD（新页面在光幕后装载，等首帧或 900 ms）→ IN（光幕打开 + 新镜头拉出 + 面板依次入场）。类型：地图↔世界↔关卡为 `dive` / `back`，关卡→下一关为 `slide`，浏览器前进后退只播短 `pop`。
+- **声音**（[src/platform/audio/](./src/platform/audio/)）：全部 WebAudio 实时合成，不下载音频；默认开、顶栏一键静音并记住（独立本地键 `cs-workshop:prefs:v1`，不进存档）。按钮由全局监听自动发声（`data-silent` 可关）；场景只在三维内的直接操作上调用 `sfx()`。浏览器要求首次点击后才出声。
 
 ## 6. 页面与关卡布局
 
-- **地图 `#/`**：左侧英雄文案 + 世界索引，右侧 3D 晶圆；悬停区块抬升并显示进度卡。
+- **地图 `#/`**：左侧英雄文案 + 世界索引，右侧「活的芯片」：12 万粒子的电子群（low 档 3 万）每 9 秒变成一个世界的象征物，芯片按每次访问的随机种子轮换四幕（上电 / 数据洪流 / 分层透视 / 夜间低功耗）；悬停世界即变形为它的象征物，点击后电子群灌入区块并接转场。时间表是纯函数（[acts.ts](./src/platform/map/acts.ts)），有单测。
 - **世界 `#/w/<id>`**：左侧世界面板（标题、简介、进度、继续按钮、关卡列表），右侧蛇形关卡星图。
 - **关卡 `#/w/<id>/<lesson>`**：全屏 3D 舞台为底；左上 HUD（描边编号 + 标题）；右侧 340px 任务面板（任务 / 提示 / 对照课本三标签）；底部操作坞（`layout: 'workspace'` 时为大面板，`'stage'` 时为窄条）。1440×900 与 1280×800 下外层零滚动。
 - **生命周期**：开场（首次进入播放镜头，可跳过）→ 挑战 → 判题（失败时 `GradeResult.focus` 让舞台聚焦反例）→ 收获（Payoff 浮层 + 下一关）。

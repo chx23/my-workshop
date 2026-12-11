@@ -2,7 +2,17 @@
 
 > 维护规则：并行作者在合入前不得擅自改写本文件；由协调者在每个里程碑同步基线 SHA 与轨状态。v2（Wave 1–F）历史看板见 [archive/BOARD_V2.md](./archive/BOARD_V2.md)。
 
-## 当前基线（v3「芯片宇宙」重整）
+## v4「活的芯片」（2026-12-11）
+
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| P0–P1 | 基线截图与帧率、fps 探针、Stage 加固 | ✅ `a6e926a`、`7ca850e` |
+| P2–P6 | 转场、材质与特效阶梯、声音、界面动效 | ✅ `7ca850e`、`0686d97`、`a10568f` |
+| P7 | 首页：活的芯片 + 电子群变形 | ✅ `430e87e` |
+| P8 | 18 主打关精修，8 条世界轨（`.worktrees/v4-<world>` / `v4/fx-<world>`，均已移除，分支保留 7 天） | ✅ logic `6367348`、ai `0aeaf00`、bits `8201455`、compiler `a537c4d`、os `86c7496`、cpu `51948bb`、algo `f96fe95`、theory `aeb2c98` |
+| P9 | 四门禁、全关卡 axe、帧率复测、对照截图、独立终审与修复、文档 | ✅ 证据见 [HANDOFF.md](./HANDOFF.md) |
+
+## 历史基线（v3「芯片宇宙」重整）
 
 - **仓库**：`/Users/chenhongxuan/Downloads/计算机科学基础/my-workshop`
 - **集成分支**：`overhaul/v3` 已合入 `main`（`5871aa1`）；收尾分支 `v3/finish`、`v3/logic-bundle` 已合回 `main`

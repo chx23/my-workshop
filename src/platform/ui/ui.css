@@ -2,7 +2,10 @@
 .chip {
   --c: var(--cut);
   position: relative;
-  background: var(--film);
+  /* soft highlight under the pointer (see installGlassLight) */
+  background:
+    radial-gradient(380px circle at var(--mx, -9999px) var(--my, -9999px), rgba(170, 180, 255, 0.045), transparent 65%),
+    var(--film);
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
   clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
@@ -30,7 +33,9 @@
   transform: translate(0, calc(-1 * var(--c))) rotate(-45deg);
 }
 .chip--strong {
-  background: var(--film-strong);
+  background:
+    radial-gradient(380px circle at var(--mx, -9999px) var(--my, -9999px), rgba(170, 180, 255, 0.045), transparent 65%),
+    var(--film-strong);
 }
 .chip--lg {
   --c: var(--cut-lg);
@@ -101,6 +106,23 @@
 .btn--primary:hover:not(:disabled) {
   --btn-bg: #ffd46b;
   --btn-line: transparent;
+}
+/* a glint runs across primary actions on hover */
+.btn--primary {
+  position: relative;
+  overflow: hidden;
+}
+.btn--primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+.btn--primary:hover:not(:disabled)::after {
+  transform: translateX(120%);
+  transition: transform 700ms var(--ease-out);
 }
 .btn--auto {
   --btn-fg: var(--violet);
@@ -264,6 +286,7 @@
 
 /* ---------- tabs ---------- */
 .tabs {
+  position: relative;
   display: flex;
   gap: 18px;
   padding: 0 16px;
@@ -286,15 +309,17 @@
 .tabs__tab[aria-selected='true'] {
   color: var(--ink);
 }
-.tabs__tab[aria-selected='true']::after {
-  content: '';
+.tabs__ink {
   position: absolute;
   left: 0;
-  right: 0;
   bottom: -1px;
   height: 2px;
   background: var(--accent);
   box-shadow: 0 0 10px var(--accent);
+  pointer-events: none;
+  transition:
+    transform var(--dur-3) var(--ease-out),
+    width var(--dur-3) var(--ease-out);
 }
 
 /* ---------- stat ---------- */

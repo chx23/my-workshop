@@ -1,0 +1,269 @@
+/* ================= page transition veil ================= */
+@property --veil-r {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --veil-h {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: -30vmax;
+}
+
+.veil {
+  --veil-accent: var(--gold);
+  position: fixed;
+  inset: 0; /* the top bar (z 30) stays above the curtain as the one constant across pages */
+  z-index: 25;
+  pointer-events: none;
+  display: none;
+  contain: strict;
+}
+.veil:not([data-phase='idle']) {
+  display: block;
+}
+/* swallow stray clicks only while leaving */
+.veil[data-phase='out'] {
+  pointer-events: auto;
+}
+
+.veil__iris {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at var(--ox) var(--oy), color-mix(in srgb, var(--veil-accent) 38%, transparent) 0, transparent 34vmax),
+    radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--veil-accent) 14%, transparent), transparent 70%),
+    var(--wafer);
+  clip-path: circle(var(--veil-r) at var(--ox) var(--oy));
+  -webkit-mask-image: radial-gradient(circle at 50% 52%, transparent var(--veil-h), #000 calc(var(--veil-h) + 22vmax));
+  mask-image: radial-gradient(circle at 50% 52%, transparent var(--veil-h), #000 calc(var(--veil-h) + 22vmax));
+}
+
+/* die-grid etched into the curtain */
+.veil__grid {
+  position: absolute;
+  inset: 0;
+  opacity: 0.5;
+  background:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--veil-accent) 10%, transparent) 0 1px, transparent 1px 48px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--veil-accent) 10%, transparent) 0 1px, transparent 1px 48px);
+  -webkit-mask-image: radial-gradient(circle at var(--ox) var(--oy), #000, transparent 60vmax);
+  mask-image: radial-gradient(circle at var(--ox) var(--oy), #000, transparent 60vmax);
+}
+
+/* warp streaks radiating from the origin */
+.veil__streaks {
+  position: absolute;
+  inset: 0;
+  transform-origin: var(--ox) var(--oy);
+  background: repeating-conic-gradient(
+    from 0deg at var(--ox) var(--oy),
+    color-mix(in srgb, var(--veil-accent) 55%, transparent) 0deg 0.35deg,
+    transparent 0.35deg 4.6deg
+  );
+  -webkit-mask-image: radial-gradient(circle at var(--ox) var(--oy), transparent 4vmax, #000 14vmax, transparent 70vmax);
+  mask-image: radial-gradient(circle at var(--ox) var(--oy), transparent 4vmax, #000 14vmax, transparent 70vmax);
+  opacity: 0;
+  mix-blend-mode: screen;
+}
+
+/* a ring of light at the origin */
+.veil__core {
+  position: absolute;
+  left: var(--ox);
+  top: var(--oy);
+  width: 18vmax;
+  height: 18vmax;
+  margin: -9vmax 0 0 -9vmax;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--veil-accent) 70%, transparent),
+    0 0 60px 10px color-mix(in srgb, var(--veil-accent) 35%, transparent),
+    inset 0 0 40px color-mix(in srgb, var(--veil-accent) 40%, transparent);
+  opacity: 0;
+  transform: scale(0.2);
+}
+
+.veil__title {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: var(--t-xl);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: pre;
+  color: transparent;
+  background: linear-gradient(100deg, var(--ink-3) 30%, var(--ink) 48%, var(--veil-accent) 52%, var(--ink-3) 70%) 0 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  opacity: 0;
+}
+
+/* ---- beats ---- */
+.veil[data-phase='out'] .veil__iris {
+  animation: veil-close 430ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
+}
+.veil[data-phase='out'] .veil__streaks {
+  animation: veil-streaks 430ms ease-in forwards;
+}
+.veil[data-phase='out'] .veil__core {
+  animation: veil-core 430ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+.veil[data-phase='hold'] .veil__iris {
+  --veil-r: 160vmax;
+}
+.veil[data-phase='hold'] .veil__title {
+  animation:
+    veil-title-in 260ms 180ms var(--ease-out) forwards,
+    veil-shimmer 1.4s linear infinite;
+}
+.veil[data-phase='in'] .veil__iris {
+  --veil-r: 160vmax;
+  animation: veil-open 720ms cubic-bezier(0.33, 0, 0.12, 1) forwards;
+}
+.veil[data-phase='in'][data-kind='pop'] .veil__iris {
+  animation: veil-open 420ms cubic-bezier(0.33, 0, 0.12, 1) forwards;
+  opacity: 0.85;
+}
+
+@keyframes veil-close {
+  from {
+    --veil-r: 0px;
+  }
+  to {
+    --veil-r: 160vmax;
+  }
+}
+@keyframes veil-open {
+  from {
+    --veil-h: -30vmax;
+  }
+  to {
+    --veil-h: 150vmax;
+  }
+}
+@keyframes veil-streaks {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0.25;
+    transform: scale(1.5);
+  }
+}
+@keyframes veil-core {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+@keyframes veil-title-in {
+  from {
+    opacity: 0;
+    letter-spacing: 0.24em;
+  }
+  to {
+    opacity: 1;
+    letter-spacing: 0.04em;
+  }
+}
+@keyframes veil-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+/* ================= panels leave with the old page ================= */
+.app[data-transition='out'] :is(.map-hero, .map-index, .map-info, .world-panel, .level-hud, .level-side, .level-dock, .payoff) {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0) scale(0.985);
+  transition:
+    opacity 260ms var(--ease-io),
+    transform 300ms var(--ease-io);
+}
+.app[data-transition='out'] .stage canvas ~ div {
+  opacity: 0;
+  transition: opacity 140ms linear;
+}
+
+/* ================= and the new page's panels arrive ================= */
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.985);
+  }
+}
+@keyframes panel-in-side {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+}
+@keyframes panel-in-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0);
+  }
+}
+.map-hero > * {
+  animation: panel-in 620ms var(--ease-out) backwards;
+  animation-delay: calc(120ms + var(--i, 0) * 70ms);
+}
+.map-index {
+  animation: panel-in 620ms 360ms var(--ease-out) backwards;
+}
+.world-panel {
+  animation: panel-in-left 640ms 140ms var(--ease-out) backwards;
+}
+.level-hud {
+  animation: panel-in 600ms 100ms var(--ease-out) backwards;
+}
+.page--level:not([data-phase='intro']) .level-side {
+  animation: panel-in-side 640ms 180ms var(--ease-out) backwards;
+}
+.page--level:not([data-phase='intro']) .level-dock {
+  animation: panel-in 640ms 260ms var(--ease-out) backwards;
+}
+.page--level.level--workspace:not([data-phase='intro']) .level-dock {
+  animation-name: panel-in-left;
+}
+/* entrances wait behind the closed veil and start when it opens */
+.app[data-transition='hold'] :is(.map-hero > *, .map-index, .world-panel, .level-hud, .level-side, .level-dock) {
+  animation-play-state: paused;
+}
+.map-hero > :nth-child(2) {
+  --i: 1;
+}
+.map-hero > :nth-child(3) {
+  --i: 2;
+}
+.map-hero > :nth-child(4) {
+  --i: 3;
+}
+.map-hero > :nth-child(n + 5) {
+  --i: 4;
+}
+
+/* in-app "reduced motion" switch mirrors the OS setting */
+.app[data-motion='reduced'] *,
+.app[data-motion='reduced'] *::before,
+.app[data-motion='reduced'] *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0ms !important;
+  transition-duration: 1ms !important;
+}

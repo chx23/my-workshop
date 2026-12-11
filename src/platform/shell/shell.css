@@ -76,6 +76,28 @@
   font-size: var(--t-sm);
   color: var(--ink-2);
 }
+.topbar__sound {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    color var(--dur-1) var(--ease-out),
+    background var(--dur-1) var(--ease-out);
+}
+.topbar__sound:hover {
+  color: var(--ink);
+  background: rgba(160, 170, 255, 0.08);
+}
+.topbar__sound[data-sound='off'] {
+  color: var(--ink-3);
+}
 .topbar__menu {
   position: relative;
 }
@@ -150,6 +172,29 @@
   font-weight: 700;
   letter-spacing: -0.01em;
   text-shadow: 0 0 40px rgba(7, 8, 22, 0.9);
+}
+.map-hero__now {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: -6px 0 18px;
+  padding-left: 12px;
+  border-left: 2px solid var(--accent, var(--violet));
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  text-shadow: 0 0 16px rgba(7, 8, 22, 1);
+  animation: now-in 640ms var(--ease-out) backwards;
+}
+.map-hero__now-name {
+  color: var(--accent, var(--violet));
+  font-weight: 600;
+}
+@keyframes now-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-10px, 0, 0);
+    filter: blur(4px);
+  }
 }
 .map-hero__pitch {
   margin: 0 0 24px;
@@ -634,30 +679,44 @@
   inset: 0;
   z-index: 20;
   display: grid;
-  place-items: center;
-  padding: 16px;
-  background: radial-gradient(ellipse at center, rgba(7, 8, 22, 0.35), rgba(7, 8, 22, 0.85));
-  animation: payoff-in var(--dur-3) var(--ease-out);
+  /* the card sits low so the level's own pass show stays visible above it */
+  place-items: end center;
+  padding: 16px 16px clamp(16px, 5vh, 48px);
+  background: linear-gradient(to bottom, rgba(7, 8, 22, 0) 35%, rgba(7, 8, 22, 0.55) 62%, rgba(7, 8, 22, 0.9));
+  animation: payoff-bg 700ms var(--ease-out) backwards;
 }
 .payoff__card {
   width: min(520px, 100%);
   text-align: center;
+  /* let the first beat of the 3D celebration land before the card rises */
+  animation: payoff-card 760ms 650ms cubic-bezier(0.2, 1.3, 0.3, 1) backwards;
+}
+/* a band of light sweeps across the card once it lands */
+.payoff__card::after {
+  width: auto;
+  height: auto;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(245, 196, 81, 0.16) 48%, rgba(255, 255, 255, 0.12) 50%, transparent 66%);
+  transform: translateX(-110%) rotate(0deg);
+  animation: payoff-sweep 1100ms 1050ms var(--ease-out) forwards;
 }
 .payoff__card > .chip__body {
-  padding: 32px 28px 28px;
+  padding: 24px 28px 22px;
 }
 .payoff__code {
   margin: 0;
-  font-size: 64px;
+  font-size: 52px;
   font-weight: 700;
   line-height: 1;
   color: transparent;
   -webkit-text-stroke: 1px var(--gold);
   text-shadow: 0 0 40px rgba(245, 196, 81, 0.45);
+  animation: payoff-code 1200ms 720ms var(--ease-out) backwards;
 }
 .payoff__title {
   margin: 10px 0 6px;
   font-size: var(--t-2xl);
+  animation: panel-in 560ms 880ms var(--ease-out) backwards;
 }
 .payoff__stars {
   margin: 0 0 10px;
@@ -665,21 +724,87 @@
   letter-spacing: 6px;
 }
 .payoff__stars span {
+  display: inline-block;
   color: var(--bit-0);
+  animation: payoff-star 520ms cubic-bezier(0.2, 1.6, 0.3, 1) backwards;
+}
+.payoff__stars span:nth-child(1) {
+  animation-delay: 1000ms;
+}
+.payoff__stars span:nth-child(2) {
+  animation-delay: 1120ms;
+}
+.payoff__stars span:nth-child(3) {
+  animation-delay: 1240ms;
 }
 .payoff__stars span[data-on='true'] {
   color: var(--gold);
   text-shadow: 0 0 14px var(--gold);
 }
 .payoff__takeaway {
-  margin: 0 auto 24px;
+  margin: 0 auto 16px;
   max-width: 30em;
   color: var(--ink-2);
+  animation: panel-in 560ms 1080ms var(--ease-out) backwards;
 }
-@keyframes payoff-in {
+.payoff__card .row {
+  animation: panel-in 560ms 1200ms var(--ease-out) backwards;
+}
+@keyframes payoff-bg {
   from {
     opacity: 0;
-    transform: scale(1.04);
+  }
+}
+@keyframes payoff-card {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 40px, 0) scale(0.92);
+  }
+}
+@keyframes payoff-sweep {
+  to {
+    transform: translateX(110%);
+  }
+}
+@keyframes payoff-code {
+  from {
+    opacity: 0;
+    letter-spacing: 0.4em;
+    text-shadow: 0 0 120px rgba(245, 196, 81, 1);
+  }
+}
+@keyframes payoff-star {
+  from {
+    opacity: 0;
+    transform: scale(0.2) rotate(-40deg);
+  }
+}
+
+/* judged checklist lines arrive one after another */
+.grade {
+  animation: panel-in 420ms var(--ease-out) backwards;
+}
+.grade__checks li {
+  animation: check-in 360ms var(--ease-out) backwards;
+  animation-delay: calc(120ms + var(--i, 0) * 55ms);
+}
+@keyframes check-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-8px, 0, 0);
+  }
+}
+.level-hint--new:last-of-type {
+  animation: panel-in 480ms var(--ease-out) backwards;
+}
+.topbar__count {
+  display: inline-block;
+  animation: count-pop 520ms cubic-bezier(0.2, 1.6, 0.3, 1);
+}
+@keyframes count-pop {
+  40% {
+    transform: scale(1.25);
+    color: var(--gold);
   }
 }
 
@@ -750,5 +875,32 @@
     inset: auto !important;
     width: auto !important;
     max-height: none;
+  }
+}
+
+/* failed submission: a brief coral pulse around the stage edge */
+.level-stage[data-flash]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  box-shadow: inset 0 0 120px rgba(255, 107, 129, 0.45);
+  opacity: 0;
+}
+.level-stage[data-flash='fail-0']::after {
+  animation: fail-flash-a 900ms var(--ease-out);
+}
+.level-stage[data-flash='fail-1']::after {
+  animation: fail-flash-b 900ms var(--ease-out);
+}
+@keyframes fail-flash-a {
+  12% {
+    opacity: 1;
+  }
+}
+@keyframes fail-flash-b {
+  12% {
+    opacity: 1;
   }
 }

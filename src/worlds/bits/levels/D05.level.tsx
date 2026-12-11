@@ -1,5 +1,5 @@
 import type { LevelModule } from '../../../platform/contracts.ts';
-import { HuffmanScene } from '../scenes/HuffmanScene.tsx';
+import { D05_CAMERA, HuffmanScene } from '../scenes/HuffmanScene.tsx';
 import { D05Panel } from '../ui/D05Panel.tsx';
 import { autoSolveD05, createD05State, gradeD05, reduceD05, serializeD05, type D05Action, type D05State } from './D05.runtime.ts';
 
@@ -27,7 +27,7 @@ const D05: LevelModule<D05State, D05Action> = {
   serializeDraft: serializeD05,
   Scene: HuffmanScene,
   Panel: D05Panel,
-  camera: { position: [1.6, 6.5, 11.5], target: [1.6, 1.4, -0.4] },
+  camera: D05_CAMERA,
   intro: [
     { position: [-3, 2.5, 6], target: [-1, 0.8, 0], durationMs: 2400, caption: '桌上是一片森林：每个方块是一个符号，大小表示它出现得多频繁。' },
     { position: [3, 5, 8], target: [0, 1.6, 0], durationMs: 2400, caption: '两两合并，最后长成一棵树。从根走到叶子的 0 和 1，就是这个符号的编码。' },

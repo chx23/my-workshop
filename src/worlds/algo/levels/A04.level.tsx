@@ -1,5 +1,5 @@
 import type { IntroShot, LevelModule } from '../../../platform/contracts.ts';
-import { StackTowerScene } from '../scenes/StackTowerScene.tsx';
+import { A04_CAMERA, StackTowerScene } from '../scenes/StackTowerScene.tsx';
 import { RecursionPanel } from '../ui/RecursionPanel.tsx';
 import { createRecState, gradeRec, recDemo, reduceRec, serializeRecDraft, type RecAction, type RecState } from './recursionRuntime.ts';
 
@@ -33,7 +33,7 @@ const module: LevelModule<RecState, RecAction> = {
   Scene: StackTowerScene,
   Panel: RecursionPanel,
   intro: INTRO,
-  camera: { position: [1.2, 3.4, 11.5], target: [1.2, 0.5, 0.6] },
+  camera: A04_CAMERA,
 };
 
 export default module;

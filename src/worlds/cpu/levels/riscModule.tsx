@@ -26,12 +26,17 @@ export interface RiscLevelConfig {
 
 /** Builds a CS-RISC-16 LevelModule: real assembler + machine, 3D datapath, code workbench. */
 export function createRiscLevel(config: RiscLevelConfig): LevelModule<RiscState, RiscAction> {
-  const options = config.scene;
+  const options = config.scene ? { ...config.scene, home: config.camera ?? DATAPATH_CAMERA } : undefined;
   const Scene: ComponentType<LevelViewProps<RiscState, RiscAction>> = options
     ? function RiscScene(props) {
         return <DatapathScene {...props} options={options} />;
       }
     : DatapathScene;
+  const Panel: ComponentType<LevelViewProps<RiscState, RiscAction>> = options?.follow
+    ? function RiscPanel(props) {
+        return <AsmWorkbench {...props} follow />;
+      }
+    : AsmWorkbench;
   return {
     id: config.id,
     brief: config.brief,
@@ -42,7 +47,7 @@ export function createRiscLevel(config: RiscLevelConfig): LevelModule<RiscState,
     autoSolve: config.autoSolve,
     serializeDraft: serializeRiscDraft,
     Scene,
-    Panel: AsmWorkbench,
+    Panel,
     intro: config.intro ?? DATAPATH_INTRO,
     camera: config.camera ?? DATAPATH_CAMERA,
   };

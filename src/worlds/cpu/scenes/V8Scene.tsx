@@ -30,7 +30,7 @@ export function v8MemPos(addr: number, y = 0.08): V3 {
   return [MEM_X0 + (addr & 0xf) * V8_MEM_CELL, y, MEM_Z0 + (addr >> 4) * V8_MEM_CELL];
 }
 
-function cellHeight(v: number): number {
+export function cellHeight(v: number): number {
   return 0.05 + (v / 255) * 0.7;
 }
 
@@ -39,7 +39,7 @@ export function v8RegPos(r: number): V3 {
   return [REG_X0 + (r % 8) * REG_DX, 0, REG_Z + Math.floor(r / 8) * REG_DZ];
 }
 
-function pillarHeight(v: number): number {
+export function pillarHeight(v: number): number {
   return 0.14 + (v / 255) * 1.25;
 }
 
@@ -87,9 +87,13 @@ export interface V8ViewProps {
   readonly watchMem?: readonly number[];
   /** Override for the status line under the PC. */
   readonly status?: string;
+  /** Optional 3D picking (V02): click a register pillar, a memory cell or the PC. */
+  readonly onPickReg?: (r: number) => void;
+  readonly onPickMem?: (addr: number) => void;
+  readonly onPickPc?: () => void;
 }
 
-function MemoryGrid({ m, code, hot, hotKind, pcCells }: { m: V8State | null; code: Set<number>; hot: Set<number>; hotKind: 'read' | 'write' | null; pcCells: Set<number> }) {
+function MemoryGrid({ m, code, hot, hotKind, pcCells, onPick }: { m: V8State | null; code: Set<number>; hot: Set<number>; hotKind: 'read' | 'write' | null; pcCells: Set<number>; onPick?: (addr: number) => void }) {
   const cells = useMemo<CellSpec[]>(() => {
     const out: CellSpec[] = [];
     for (let a = 0; a < V8_MEM_SIZE; a += 1) {
@@ -104,10 +108,10 @@ function MemoryGrid({ m, code, hot, hotKind, pcCells }: { m: V8State | null; cod
     }
     return out;
   }, [m, code, hot, hotKind, pcCells]);
-  return <InstancedCells cells={cells} size={V8_MEM_CELL * 0.84} emissive={0.6} />;
+  return <InstancedCells cells={cells} size={V8_MEM_CELL * 0.84} emissive={0.6} onPick={onPick} />;
 }
 
-export function V8MachineView({ machine: m, tick, quality, codeAddrs, watchMem, status }: V8ViewProps) {
+export function V8MachineView({ machine: m, tick, quality, codeAddrs, watchMem, status, onPickReg, onPickMem, onPickPc }: V8ViewProps) {
   const code = useMemo(() => new Set(codeAddrs ?? []), [codeAddrs]);
   const t = m?.trace;
   const hot = useMemo(() => new Set(t?.memAddrs ?? []), [t]);
@@ -138,7 +142,7 @@ export function V8MachineView({ machine: m, tick, quality, codeAddrs, watchMem, 
   return (
     <group>
       <DieFloor size={36} color={CPU} />
-      <MemoryGrid m={m} code={code} hot={hot} hotKind={t?.memKind ?? null} pcCells={pcCells} />
+      <MemoryGrid m={m} code={code} hot={hot} hotKind={t?.memKind ?? null} pcCells={pcCells} onPick={onPickMem} />
       <Label position={[MEM_X0 + 7.5 * V8_MEM_CELL, 0.05, MEM_Z0 - 0.55]} tone="dim" size="sm">
         内存 256 字节：地址 00（左上）到 FF（右下），每行 16 个
       </Label>
@@ -153,7 +157,7 @@ export function V8MachineView({ machine: m, tick, quality, codeAddrs, watchMem, 
         </Label>
       ) : null}
 
-      <ChipBlock position={V8_PC_POS} size={[1.1, 0.7, 0.9]} color={isFetch || d?.op === 'JUMP' ? COLORS.cyan : COLORS.oxide2} glow={isFetch ? 0.8 : 0.2} />
+      <ChipBlock position={V8_PC_POS} size={[1.1, 0.7, 0.9]} color={isFetch || d?.op === 'JUMP' ? COLORS.cyan : COLORS.oxide2} glow={isFetch ? 0.8 : 0.2} onClick={onPickPc ? (e) => (e.stopPropagation(), onPickPc()) : undefined} />
       <Label position={[V8_PC_POS[0], V8_PC_POS[1] + 0.75, V8_PC_POS[2]]} tone="accent" size="md">
         PC {hex2(m?.pc ?? 0)}
       </Label>
@@ -180,7 +184,13 @@ export function V8MachineView({ machine: m, tick, quality, codeAddrs, watchMem, 
         const isR = readRegs.includes(r);
         return (
           <group key={r}>
-            <ChipBlock position={[x, h / 2, z]} size={[0.44, h, 0.44]} color={isW ? COLORS.gold : isR ? COLORS.cyan : lerpColor(COLORS.bit0, CPU, 0.35)} glow={isW ? 1 : isR ? 0.6 : 0.12} />
+            <ChipBlock
+              position={[x, h / 2, z]}
+              size={[0.44, h, 0.44]}
+              color={isW ? COLORS.gold : isR ? COLORS.cyan : lerpColor(COLORS.bit0, CPU, 0.35)}
+              glow={isW ? 1 : isR ? 0.6 : 0.12}
+              onClick={onPickReg ? (e) => (e.stopPropagation(), onPickReg(r)) : undefined}
+            />
             <Label position={[x, h + 0.3, z]} tone={isW ? 'gold' : isR ? 'cyan' : v !== 0 ? 'default' : 'dim'} size="sm">
               R{r.toString(16).toUpperCase()} {hex2(v)}
             </Label>

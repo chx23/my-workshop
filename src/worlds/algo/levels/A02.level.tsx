@@ -1,5 +1,5 @@
 import type { IntroShot, LevelModule } from '../../../platform/contracts.ts';
-import { BookshelfScene } from '../scenes/BookshelfScene.tsx';
+import { A02_CAMERA, BookshelfScene } from '../scenes/BookshelfScene.tsx';
 import { SearchPanel } from '../ui/SearchPanel.tsx';
 import { createSearchState, gradeSearch, reduceSearch, searchDemo, serializeSearchDraft, type SearchAction, type SearchState } from './searchRuntime.ts';
 
@@ -34,7 +34,7 @@ const module: LevelModule<SearchState, SearchAction> = {
   Panel: SearchPanel,
   intro: INTRO,
   // three-quarter view so the wall reads as a shelf with depth, not a flat chart
-  camera: { position: [-8, 6.05, 17.5], target: [2.1, 2.6, 0] },
+  camera: A02_CAMERA,
 };
 
 export default module;

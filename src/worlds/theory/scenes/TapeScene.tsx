@@ -1,37 +1,32 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import type { ResolvedQuality } from '../../../platform/contracts.ts';
-import { COLORS, ChipBlock, DieFloor, InstancedCells, Label, lerpColor, type CellSpec } from '../../../platform/three/primitives.tsx';
-import { prefersReducedMotion } from '../../../platform/three/quality.ts';
-import { BLANK, readAt, type TmFrame, type TmRule, type TmStop } from '../engine/turing.ts';
+import type { LevelViewProps, ResolvedQuality } from '../../../platform/contracts.ts';
+import { Burst, COLORS, DieFloor, InstancedCells, Label, lerpColor, type CellSpec } from '../../../platform/three/primitives.tsx';
+import { useStageCamera } from '../../../platform/three/Stage.tsx';
+import { stageBridge } from '../../../platform/three/stageBridge.ts';
+import { readAt, type TmFrame, type TmRule, type TmStop } from '../engine/turing.ts';
 import { describeRule, symbolText } from '../levels/tmTable.ts';
+import { GLIDE_AT, ETCH_AT } from './tapeArm.ts';
+import { BAND_H, CELL, RAIL_Y, SHOULDER, TIP, TapeArm, TapeBand, TapeCell, newTapeClock, symbolColor, useTapeKit } from './tapeParts.tsx';
 
-const CELL = 1.0;
-/** Cells drawn on each side of the view centre. */
+export { symbolColor };
+
 /** At most this many cells either side of the view centre. */
 const HALF = 6;
 /** Never fewer: the head may sit up to 3 cells off centre and must stay labelled. */
 const MIN_HALF = 4;
 const HISTORY = 6;
 const ROW_GAP = 0.62;
-
-export function symbolColor(sym: string): string {
-  switch (sym) {
-    case '1':
-      return COLORS.gold;
-    case '0':
-      return lerpColor(COLORS.bit0, COLORS.ink3, 0.35);
-    case '*':
-      return COLORS.cyan;
-    case 'X':
-      return COLORS.green;
-    case 'Y':
-      return COLORS.ink2;
-    default:
-      return lerpColor(COLORS.oxide2, COLORS.bit0, 0.4);
-  }
-}
+/** Camera distance both tape levels frame the tape from (their `camera` is [0, 2.6, 17.5] → [0, -0.4, 0]). */
+const VIEW_Z = 17.5;
+const FOLLOW_Y = -0.4;
+/** Pass show repeats calmly while the result is up. */
+const PASS_PERIOD_S = 6.5;
+/** The show waits for the platform's generic celebration (light column, sparks) to settle first. */
+const PASS_DELAY_S = 1.6;
+/** Share of the head's offset from the view centre the camera pans by (the tape already re-centres itself). */
+const FOLLOW_LEAN = 0.45;
 
 export interface TapeSceneProps {
   /** Every frame of the run; `step` picks the one on show. */
@@ -45,6 +40,12 @@ export interface TapeSceneProps {
   readonly stop: TmStop | null;
   readonly quality: ResolvedQuality;
   readonly title?: string;
+  /** Level phase: the camera follows the head only in play / result. */
+  readonly phase?: LevelViewProps<unknown, unknown>['phase'];
+  /** Plays the level's pass show (tape lights left to right, the arm salutes). */
+  readonly passed?: boolean;
+  /** Clicking the arm runs one step (the panel's own `step` action). */
+  readonly onStep?: () => void;
 }
 
 /** Centre of the written stretch, nudged so the head stays within three cells of it. */
@@ -57,7 +58,7 @@ function viewCentre(frame: TmFrame): number {
 function StateLamps({ states, current, stop }: { states: readonly string[]; current: string; stop: TmStop | null }) {
   const perRow = states.length > 5 ? Math.ceil(states.length / 2) : states.length;
   return (
-    <group position={[0, 2.9, -0.6]}>
+    <group position={[0, 4.3, -0.6]}>
       {states.map((s, i) => {
         const row = Math.floor(i / perRow);
         const col = i % perRow;
@@ -104,36 +105,95 @@ function History({ frames, step, centre, half }: { frames: readonly TmFrame[]; s
 }
 
 /**
- * How many cells fit either side of the centre at the tape plane for the current canvas
- * aspect, so a narrow (workspace) stage shows a shorter strip instead of clipping cells.
+ * How many cells fit either side of the centre at the tape plane for the current canvas aspect,
+ * measured from the levels' framing distance (not the live camera, which follows the head and
+ * flies the intro), so a narrow (workspace) stage shows a shorter strip instead of clipping cells.
  */
 function useVisibleHalf(): number {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
   if (!(camera instanceof THREE.PerspectiveCamera) || size.height === 0) return HALF;
-  const dist = Math.abs(camera.position.z);
-  const halfWidth = dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (size.width / size.height);
+  const halfWidth = VIEW_Z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (size.width / size.height);
   return Math.max(MIN_HALF, Math.min(HALF, Math.floor(halfWidth / CELL - 0.5)));
 }
 
-export function TapeScene({ frames, step, fired, states, stop, quality, title }: TapeSceneProps) {
+export function TapeScene({ frames, step, fired, states, stop, quality, title, phase, passed = false, onStep }: TapeSceneProps) {
   const frame = frames[Math.min(step, frames.length - 1)];
   const centre = viewCentre(frame);
   const half = useVisibleHalf();
   const strip = useRef<THREE.Group>(null);
   const carriage = useRef<THREE.Group>(null);
-  const instant = quality === 'low' || prefersReducedMotion();
+  const clockState = useThree((s) => s.clock);
+  const kit = useTapeKit();
+  const clock = useMemo(newTapeClock, []);
+  clock.cells = 2 * half + 1;
   const prev = step > 0 ? frames[step - 1] : null;
   const wrotePos = prev && fired ? prev.head : null;
 
-  useFrame((_, dt) => {
+  // A single forward step is choreographed: the stylus etches the old cell, then the tape glides.
+  const [spark, setSpark] = useState(0);
+  const lastStep = useRef(step);
+  useLayoutEffect(() => {
+    const forward = step === lastStep.current + 1 && prev !== null && !stageBridge.motionReduced();
+    lastStep.current = step;
+    if (!forward || !prev) {
+      clock.stepAt = -Infinity;
+      return undefined;
+    }
+    clock.stepAt = clockState.elapsedTime;
+    clock.from = prev.head;
+    clock.fromCentre = viewCentre(prev);
+    if (wrotePos === null) return undefined;
+    const id = window.setTimeout(() => setSpark((k) => k + 1), ETCH_AT * 1000);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
+  // Pass show: restart the wave every few seconds while the result is up (once and steady if motion is reduced).
+  useEffect(() => {
+    if (!passed) {
+      clock.passAt = -Infinity;
+      clock.passStatic = false;
+      return undefined;
+    }
+    const reduced = stageBridge.motionReduced();
+    clock.passStatic = reduced;
+    clock.passAt = clockState.elapsedTime + (reduced ? 0 : PASS_DELAY_S);
+    if (reduced) return undefined;
+    const id = window.setInterval(() => {
+      clock.passAt = clockState.elapsedTime;
+    }, PASS_PERIOD_S * 1000);
+    return () => window.clearInterval(id);
+  }, [passed, clock, clockState]);
+
+  // Camera follows the head along the tape (only when it moves, and never while the player drags).
+  const followed = useRef(false);
+  useEffect(() => {
+    if (!followed.current) {
+      followed.current = true;
+      return;
+    }
+    if (phase !== 'play' && phase !== 'result') return;
+    const cam = useStageCamera.getState();
+    const c = cam.controls;
+    if (!c || c.currentAction !== 0) return;
+    cam.focusPoint([(frame.head - centre) * CELL * FOLLOW_LEAN, FOLLOW_Y, 0], c.distance);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frame.head, centre]);
+
+  useFrame((st, dt) => {
+    const instant = stageBridge.motionReduced();
     const k = instant ? 1 : 1 - Math.exp(-dt * 9);
-    if (strip.current) strip.current.position.x += (-centre * CELL - strip.current.position.x) * k;
-    if (carriage.current) carriage.current.position.x += (frame.head * CELL - carriage.current.position.x) * k;
+    const holding = st.clock.elapsedTime - clock.stepAt < GLIDE_AT;
+    const stripX = -(holding ? clock.fromCentre : centre) * CELL;
+    const headX = (holding ? clock.from : frame.head) * CELL;
+    if (strip.current) strip.current.position.x += (stripX - strip.current.position.x) * k;
+    if (carriage.current) carriage.current.position.x += (headX - carriage.current.position.x) * k;
   });
 
   const halted = frame.state === 'HALT';
   const lampColor = halted ? COLORS.green : stop === 'stuck' || stop === 'limit' ? COLORS.coral : COLORS.cyan;
+  const lampTone = halted ? 'green' : stop === 'stuck' ? 'coral' : 'cyan';
   const statusText = halted
     ? `停机，共 ${step} 步`
     : stop === 'stuck'
@@ -145,47 +205,51 @@ export function TapeScene({ frames, step, fired, states, stop, quality, title }:
 
   const positions: number[] = [];
   for (let p = centre - half; p <= centre + half; p += 1) positions.push(p);
+  const bandWidth = (2 * half + 1.6) * CELL;
 
   return (
     <group>
       <DieFloor size={40} y={-5.6} color={COLORS.world.theory} />
       <StateLamps states={states} current={frame.state} stop={stop} />
+      <TapeBand width={bandWidth} />
+      {/* overhead rail the read/write carriage runs on */}
+      <mesh position={[0, RAIL_Y, SHOULDER[2]]}>
+        <boxGeometry args={[bandWidth, 0.06, 0.12]} />
+        <meshPhysicalMaterial color="#3a4080" metalness={0.9} roughness={0.2} clearcoat={1} emissive={COLORS.world.theory} emissiveIntensity={0.1} />
+      </mesh>
       <group ref={strip}>
-        {positions.map((p) => {
-          const sym = readAt(frame.tape, p);
-          const written = p === wrotePos;
-          return (
-            <group key={p}>
-              <ChipBlock
-                position={[p * CELL, 0, 0]}
-                size={[0.88, 0.88, 0.14]}
-                color={symbolColor(sym)}
-                glow={written ? 1 : sym === BLANK ? 0.05 : 0.35}
-                // the outermost cells fade out: the tape keeps going past the edge of the stage
-                opacity={Math.abs(p - centre) >= half ? 0.3 : undefined}
-              />
-              {Math.abs(p - centre) <= half - 1 ? (
-                <Label position={[p * CELL, 0, 0.12]} tone={sym === '1' ? 'gold' : sym === '*' ? 'cyan' : sym === BLANK ? 'dim' : 'default'} size="lg">
-                  <span className="mono">{symbolText(sym)}</span>
-                </Label>
-              ) : null}
-            </group>
-          );
-        })}
+        {positions.map((p) => (
+          <TapeCell
+            key={p}
+            p={p}
+            sym={readAt(frame.tape, p)}
+            before={p === wrotePos && prev ? readAt(prev.tape, p) : undefined}
+            index={p - (centre - half)}
+            // the outermost cells fade out: the tape keeps going past the edge of the stage
+            faded={Math.abs(p - centre) >= half}
+            clock={clock}
+            kit={kit}
+          />
+        ))}
         <group ref={carriage} position={[frame.head * CELL, 0, 0]}>
-          <ChipBlock position={[0, 1.02, 0]} size={[1.1, 0.42, 0.5]} color={lampColor} glow={0.85} />
-          <mesh position={[0, 0.64, 0]} rotation={[Math.PI, 0, 0]}>
-            <coneGeometry args={[0.16, 0.26, 4]} />
+          <TapeArm color={lampColor} state={frame.state} tone={lampTone} clock={clock} onStep={phase === 'play' && !stop ? onStep : undefined} />
+          {/* read window marker under the cell the head is on */}
+          <mesh position={[0, -BAND_H / 2 - 0.1, 0.02]}>
+            <boxGeometry args={[0.86, 0.045, 0.05]} />
             <meshBasicMaterial color={lampColor} toneMapped={false} />
           </mesh>
-          <mesh position={[0, -0.56, 0.02]}>
-            <boxGeometry args={[0.9, 0.05, 0.05]} />
-            <meshBasicMaterial color={lampColor} toneMapped={false} />
-          </mesh>
-          <Label position={[0, 1.02, 0.3]} tone={halted ? 'green' : stop === 'stuck' ? 'coral' : 'cyan'} size="sm">
-            <span className="mono">{frame.state}</span>
-          </Label>
         </group>
+        {/* etch sparks; mounted from the start (parked out of sight until the first write) so the first spray does not hitch */}
+        <Burst
+          position={spark > 0 && wrotePos !== null ? [wrotePos * CELL, TIP[1] - 0.08, TIP[2]] : [0, -60, 0]}
+          color={COLORS.gold}
+          trigger={spark}
+          count={quality === 'low' ? 8 : 16}
+          speed={1.8}
+          size={0.045}
+          life={0.55}
+          gravity={4}
+        />
         <History frames={frames} step={step} centre={centre} half={half} />
       </group>
       <Label position={[0, -0.92, 0.3]} tone={halted ? 'green' : stop ? 'coral' : 'default'} size="md">

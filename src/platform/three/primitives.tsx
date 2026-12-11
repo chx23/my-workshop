@@ -1,8 +1,11 @@
-import { Grid, Line, RoundedBox } from '@react-three/drei';
+import { Grid, Line, MeshReflectorMaterial, RoundedBox } from '@react-three/drei';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import * as THREE from 'three';
+import { sfx } from '../audio/sfx.ts';
+import { useFxFlags as useFlags } from './fxStore.ts';
+import { circuitTexture } from './textures.ts';
 
 export type V3 = readonly [number, number, number];
 
@@ -78,20 +81,44 @@ export function Starfield({ count = 1200, radius = 140 }: { count?: number; radi
 /* ---------------- Floor ---------------- */
 
 export function DieFloor({ size = 60, y = 0, color = COLORS.ink3 }: { size?: number; y?: number; color?: string }) {
+  const { reflections } = useFlags();
   return (
-    <Grid
-      position={[0, y, 0]}
-      args={[size, size]}
-      cellSize={1}
-      cellThickness={0.5}
-      cellColor="#151938"
-      sectionSize={4}
-      sectionThickness={0.9}
-      sectionColor={new THREE.Color(color).lerp(new THREE.Color('#141838'), 0.72)}
-      fadeDistance={size * 0.7}
-      fadeStrength={1.4}
-      infiniteGrid={false}
-    />
+    <group>
+      {/* polished wafer under the grid: blurred reflections on the high tier, a dark satin sheen otherwise */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, y - 0.02, 0]} receiveShadow renderOrder={-1}>
+        <planeGeometry args={[size * 2.4, size * 2.4]} />
+        {reflections ? (
+          <MeshReflectorMaterial
+            key="reflect"
+            blur={[320, 90]}
+            resolution={512}
+            mixBlur={0.9}
+            mixStrength={3.2}
+            mixContrast={1.1}
+            mirror={0}
+            depthScale={0}
+            roughness={0.78}
+            metalness={0.55}
+            color="#070816"
+          />
+        ) : (
+          <meshStandardMaterial key="satin" color="#070816" roughness={0.82} metalness={0.4} envMapIntensity={0.35} />
+        )}
+      </mesh>
+      <Grid
+        position={[0, y, 0]}
+        args={[size, size]}
+        cellSize={1}
+        cellThickness={0.5}
+        cellColor="#151938"
+        sectionSize={4}
+        sectionThickness={0.9}
+        sectionColor={new THREE.Color(color).lerp(new THREE.Color('#141838'), 0.72)}
+        fadeDistance={size * 0.7}
+        fadeStrength={1.4}
+        infiniteGrid={false}
+      />
+    </group>
   );
 }
 
@@ -197,30 +224,69 @@ export function ChipBlock({
 }) {
   const edges = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(size[0], size[1], size[2])), [size[0], size[1], size[2]]);
   const emissive = useMemo(() => new THREE.Color(color), [color]);
+  const traces = useMemo(() => circuitTexture('block'), []);
+  const { shadows } = useFlags();
+  const [hover, setHover] = useState(false);
+  const lift = useRef<THREE.Group>(null);
+  const interactive = Boolean(onClick);
+  useEffect(
+    () => () => {
+      if (interactive) document.body.style.cursor = '';
+    },
+    [interactive]
+  );
+  useFrame((_, dt) => {
+    const g = lift.current;
+    if (!g) return;
+    const target = interactive && hover ? Math.min(0.12, size[1] * 0.25) : 0;
+    g.position.y += (target - g.position.y) * Math.min(1, dt * 14);
+  });
   return (
     <group position={[...position]}>
-      <RoundedBox
-        args={[size[0], size[1], size[2]]}
-        radius={Math.min(0.12, size[1] / 3)}
-        smoothness={3}
-        onClick={onClick}
-        onPointerOver={onPointerOver}
-        onPointerOut={onPointerOut}
-      >
-        <meshStandardMaterial
-          color={COLORS.oxide2}
-          emissive={emissive}
-          emissiveIntensity={0.08 + glow * 0.55}
-          metalness={0.55}
-          roughness={0.38}
-          transparent={opacity < 1}
-          opacity={opacity}
-        />
-      </RoundedBox>
-      <lineSegments geometry={edges}>
-        <lineBasicMaterial color={glowColor(color, 0.6 + glow * 2)} transparent opacity={0.35 + glow * 0.65} toneMapped={false} />
-      </lineSegments>
-      {children}
+      <group ref={lift}>
+        <RoundedBox
+          args={[size[0], size[1], size[2]]}
+          radius={Math.min(0.12, size[1] / 3)}
+          smoothness={3}
+          castShadow={shadows && opacity > 0.6}
+          receiveShadow={shadows}
+          onClick={onClick}
+          onPointerOver={(e) => {
+            if (interactive) {
+              e.stopPropagation();
+              setHover(true);
+              document.body.style.cursor = 'pointer';
+              sfx('hover');
+            }
+            onPointerOver?.(e);
+          }}
+          onPointerOut={(e) => {
+            if (interactive) {
+              setHover(false);
+              document.body.style.cursor = '';
+            }
+            onPointerOut?.(e);
+          }}
+        >
+          <meshPhysicalMaterial
+            color="#1a1f48"
+            emissive={emissive}
+            emissiveMap={traces}
+            emissiveIntensity={(0.14 + glow * 0.95) * (hover && interactive ? 1.35 : 1)}
+            metalness={0.62}
+            roughness={0.3}
+            clearcoat={1}
+            clearcoatRoughness={0.14}
+            envMapIntensity={1.1}
+            transparent={opacity < 1}
+            opacity={opacity}
+          />
+        </RoundedBox>
+        <lineSegments geometry={edges}>
+          <lineBasicMaterial color={glowColor(color, 0.6 + glow * 2 + (hover && interactive ? 0.8 : 0))} transparent opacity={0.35 + glow * 0.65} toneMapped={false} />
+        </lineSegments>
+        {children}
+      </group>
     </group>
   );
 }
@@ -273,6 +339,37 @@ export function makeCurve(points: readonly V3[], sharp = false): THREE.Curve<THR
  * A light tube along a path. When `active`, glowing packets stream along it in the
  * direction of the path; otherwise it rests as a dim conduit.
  */
+const FLOW_VERT = /* glsl */ `
+varying vec2 vUv;
+#include <fog_pars_vertex>
+void main() {
+  vUv = uv;
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const FLOW_FRAG = /* glsl */ `
+uniform vec3 uColor; uniform float uTime; uniform float uActive; uniform float uLength; uniform float uOpacity;
+varying vec2 vUv;
+#include <fog_pars_fragment>
+void main() {
+  // energy bands travelling along the conduit (uv.x runs along the path)
+  float s = vUv.x * uLength;
+  float band = pow(0.5 + 0.5 * sin((s * 2.2 - uTime * 5.0)), 6.0);
+  float fine = 0.5 + 0.5 * sin(s * 14.0 - uTime * 11.0);
+  // brighter rim, darker core reads as a glass tube with light inside
+  float rim = pow(abs(sin(vUv.y * 3.14159)), 0.6);
+  float idle = 0.22 + 0.08 * fine;
+  float live = 0.55 + 1.6 * band + 0.25 * fine;
+  vec3 col = uColor * mix(idle, live, uActive) * mix(0.75, 1.0, rim);
+  gl_FragColor = vec4(col, mix(0.55, 0.95, uActive) * uOpacity);
+  #include <fog_fragment>
+}`;
+
+/**
+ * A light tube along a path. When `active`, energy bands and glowing packets stream along it in
+ * the direction of the path; otherwise it rests as a dim, faintly shimmering conduit.
+ */
 export function FlowPath({
   points,
   color = COLORS.cyan,
@@ -294,9 +391,33 @@ export function FlowPath({
 }) {
   const curve = useMemo(() => makeCurve(points, sharp), [points, sharp]);
   const tube = useMemo(() => new THREE.TubeGeometry(curve, Math.max(16, points.length * 24), radius, 8, false), [curve, radius, points.length]);
+  useEffect(() => () => tube.dispose(), [tube]);
+  const mat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: FLOW_VERT,
+        fragmentShader: FLOW_FRAG,
+        transparent: true,
+        depthWrite: false,
+        fog: true,
+        toneMapped: false,
+        uniforms: THREE.UniformsUtils.merge([
+          THREE.UniformsLib.fog,
+          { uColor: { value: new THREE.Color() }, uTime: { value: 0 }, uActive: { value: 0 }, uLength: { value: 1 }, uOpacity: { value: 1 } },
+        ]),
+      }),
+    []
+  );
+  useEffect(() => () => mat.dispose(), [mat]);
+  mat.uniforms.uColor.value.set(color).multiplyScalar(1.4);
+  mat.uniforms.uLength.value = curve.getLength();
+  const activeT = useRef(active ? 1 : 0);
   const refs = useRef<(THREE.Mesh | null)[]>([]);
   const t0 = useRef(0);
   useFrame((_, dt) => {
+    activeT.current += ((active ? 1 : 0) - activeT.current) * Math.min(1, dt * 6);
+    mat.uniforms.uActive.value = activeT.current;
+    mat.uniforms.uTime.value += dt * speed;
     t0.current = (t0.current + dt * 0.45 * speed) % 1;
     refs.current.forEach((m, i) => {
       if (!m) return;
@@ -308,9 +429,7 @@ export function FlowPath({
   const mid = useMemo(() => curve.getPointAt(0.5), [curve]);
   return (
     <group>
-      <mesh geometry={tube}>
-        <meshBasicMaterial color={active ? glowColor(color, 1.4) : new THREE.Color(color).multiplyScalar(0.28)} toneMapped={false} transparent opacity={active ? 0.95 : 0.55} />
-      </mesh>
+      <mesh geometry={tube} material={mat} />
       {Array.from({ length: packets }, (_, i) => (
         <mesh key={i} ref={(m) => (refs.current[i] = m)} visible={false}>
           <sphereGeometry args={[radius * 2.6, 12, 12]} />
@@ -326,7 +445,10 @@ export function FlowPath({
   );
 }
 
-/** A single packet that travels from `from` to `to` once whenever `trigger` changes. */
+const TRAIL = 7;
+
+/** A single packet that travels from `from` to `to` once whenever `trigger` changes, trailing a
+ * short comet tail and throwing sparks when it lands. */
 export function Packet({ from, to, trigger, color = COLORS.gold, duration = 0.7, size = 0.14, arc = 0.6 }: {
   from: V3;
   to: V3;
@@ -337,7 +459,9 @@ export function Packet({ from, to, trigger, color = COLORS.gold, duration = 0.7,
   arc?: number;
 }) {
   const ref = useRef<THREE.Mesh>(null);
+  const tail = useRef<(THREE.Mesh | null)[]>([]);
   const t = useRef(1);
+  const [landed, setLanded] = useState(0);
   const curve = useMemo(() => {
     const a = new THREE.Vector3(...from);
     const b = new THREE.Vector3(...to);
@@ -352,17 +476,106 @@ export function Packet({ from, to, trigger, color = COLORS.gold, duration = 0.7,
     if (!m) return;
     if (t.current >= 1) {
       m.visible = false;
+      tail.current.forEach((g) => g && (g.visible = false));
       return;
     }
     t.current = Math.min(1, t.current + dt / duration);
     m.visible = true;
     m.position.copy(curve.getPoint(t.current));
+    tail.current.forEach((g, i) => {
+      if (!g) return;
+      const u = t.current - (i + 1) * 0.035;
+      g.visible = u > 0;
+      if (u > 0) g.position.copy(curve.getPoint(u));
+    });
+    if (t.current >= 1) {
+      setLanded((n) => n + 1);
+      sfx('pluck');
+    }
   });
   return (
-    <mesh ref={ref} visible={false}>
-      <sphereGeometry args={[size, 14, 14]} />
-      <meshBasicMaterial color={glowColor(color, 3)} toneMapped={false} />
-    </mesh>
+    <group>
+      <mesh ref={ref} visible={false}>
+        <sphereGeometry args={[size, 14, 14]} />
+        <meshBasicMaterial color={glowColor(color, 3)} toneMapped={false} />
+      </mesh>
+      {Array.from({ length: TRAIL }, (_, i) => (
+        <mesh key={i} ref={(g) => (tail.current[i] = g)} visible={false} scale={1 - (i + 1) / (TRAIL + 2)}>
+          <sphereGeometry args={[size * 0.8, 8, 8]} />
+          <meshBasicMaterial color={glowColor(color, 2.2)} transparent opacity={0.55 * (1 - i / TRAIL)} toneMapped={false} depthWrite={false} />
+        </mesh>
+      ))}
+      {landed > 0 ? <Burst position={to} color={color} trigger={landed} count={14} speed={2.2} size={size * 0.6} /> : null}
+    </group>
+  );
+}
+
+/* ---------------- Burst: a one-shot spray of sparks ---------------- */
+
+export function Burst({
+  position,
+  color = COLORS.gold,
+  trigger,
+  count = 40,
+  speed = 4,
+  size = 0.08,
+  life = 0.9,
+  gravity = 3,
+}: {
+  position: V3;
+  color?: string;
+  trigger: unknown;
+  count?: number;
+  speed?: number;
+  size?: number;
+  life?: number;
+  gravity?: number;
+}) {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+  const t = useRef(life);
+  const vel = useMemo(() => {
+    const v: THREE.Vector3[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const th = Math.random() * Math.PI * 2;
+      const up = 0.35 + Math.random() * 0.65;
+      const r = Math.sqrt(1 - up * up);
+      v.push(new THREE.Vector3(Math.cos(th) * r, up, Math.sin(th) * r).multiplyScalar(speed * (0.4 + Math.random() * 0.6)));
+    }
+    return v;
+    // new directions for every trigger
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count, speed, trigger]);
+  useLayoutEffect(() => {
+    t.current = 0;
+  }, [trigger]);
+  const m4 = useMemo(() => new THREE.Matrix4(), []);
+  const p = useMemo(() => new THREE.Vector3(), []);
+  const q = useMemo(() => new THREE.Quaternion(), []);
+  const sc = useMemo(() => new THREE.Vector3(), []);
+  useFrame((_, dt) => {
+    const im = mesh.current;
+    if (!im) return;
+    if (t.current >= life) {
+      im.visible = false;
+      return;
+    }
+    t.current = Math.min(life, t.current + dt);
+    const k = t.current;
+    const fade = 1 - k / life;
+    im.visible = true;
+    vel.forEach((v, i) => {
+      p.set(position[0] + v.x * k, position[1] + v.y * k - 0.5 * gravity * k * k, position[2] + v.z * k);
+      sc.setScalar(size * (0.4 + fade));
+      im.setMatrixAt(i, m4.compose(p, q, sc));
+    });
+    im.instanceMatrix.needsUpdate = true;
+    (im.material as THREE.MeshBasicMaterial).opacity = fade;
+  });
+  return (
+    <instancedMesh ref={mesh} args={[undefined, undefined, count]} visible={false} frustumCulled={false}>
+      <octahedronGeometry args={[1, 0]} />
+      <meshBasicMaterial color={glowColor(color, 3)} transparent toneMapped={false} depthWrite={false} blending={THREE.AdditiveBlending} />
+    </instancedMesh>
   );
 }
 
@@ -407,6 +620,7 @@ export interface CellSpec {
 export function InstancedCells({ cells, size = 0.9, emissive = 0.6, onPick }: { cells: readonly CellSpec[]; size?: number; emissive?: number; onPick?: (index: number) => void }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const capacity = Math.max(1, cells.length);
+  const { shadows } = useFlags();
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
@@ -424,11 +638,21 @@ export function InstancedCells({ cells, size = 0.9, emissive = 0.6, onPick }: { 
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
   }, [cells, size]);
+  useEffect(
+    () => () => {
+      if (onPick) document.body.style.cursor = '';
+    },
+    [onPick]
+  );
   return (
     <instancedMesh
       ref={ref}
       args={[undefined, undefined, capacity]}
+      castShadow={shadows && cells.length <= 1500}
+      receiveShadow={shadows && cells.length <= 1500}
       onClick={onPick ? (e) => (e.stopPropagation(), e.instanceId !== undefined && onPick(e.instanceId)) : undefined}
+      onPointerOver={onPick ? () => (document.body.style.cursor = 'pointer') : undefined}
+      onPointerOut={onPick ? () => (document.body.style.cursor = '') : undefined}
     >
       <boxGeometry args={[1, 1, 1]} />
       {/* instance colours drive both albedo and glow */}
@@ -437,20 +661,25 @@ export function InstancedCells({ cells, size = 0.9, emissive = 0.6, onPick }: { 
   );
 }
 
-/** Makes instance colours emissive by patching the standard material shader. */
+/**
+ * Makes instance colours emissive by patching the standard material shader. (Until v4 the
+ * patch tested a vertex-only define and never ran; it now does, scaled down so grids keep the
+ * brightness they were tuned at.)
+ */
 function InstanceGlow({ strength }: { strength: number }) {
   return (
     <meshStandardMaterial
       key={strength}
       attach="material"
-      metalness={0.25}
-      roughness={0.45}
+      metalness={0.3}
+      roughness={0.42}
+      envMapIntensity={0.3}
       toneMapped={false}
       onBeforeCompile={(shader) => {
-        shader.uniforms.uGlow = { value: strength };
+        shader.uniforms.uGlow = { value: strength * 0.14 };
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', '#include <common>\nuniform float uGlow;')
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_INSTANCING_COLOR\ntotalEmissiveRadiance += vColor * uGlow;\n#endif');
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )\ntotalEmissiveRadiance += vColor.rgb * uGlow;\n#endif');
       }}
     />
   );

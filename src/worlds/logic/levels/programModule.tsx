@@ -20,7 +20,7 @@ import {
 const PHASES = ['取指', '译码', '执行'];
 
 /** The gate-level CPU from L13, running the player's program: every chip glows with live values. */
-function ProgramScene({ state, quality }: LevelViewProps<ProgramState, ProgramAction>) {
+function ProgramScene({ state, quality, phase, grade }: LevelViewProps<ProgramState, ProgramAction>) {
   const words = state.assembled.ok ? state.assembled.words : [];
   const circuit = machineCircuit(words);
   const snap = useMemo(() => machineSnapshot(state), [state]);
@@ -45,6 +45,7 @@ function ProgramScene({ state, quality }: LevelViewProps<ProgramState, ProgramAc
       quality={quality}
       tick={state.tick}
       status={status}
+      passShow={phase === 'result' && grade?.passed ? 'cpu' : null}
     />
   );
 }

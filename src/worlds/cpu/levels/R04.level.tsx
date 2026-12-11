@@ -50,4 +50,5 @@ export default createRiscLevel({
     takeaway: '函数调用就是三件事：参数和返回地址放到栈上，跳过去，用完再原样拆掉。',
   },
   autoSolve: demo,
+  scene: { follow: true },
 });

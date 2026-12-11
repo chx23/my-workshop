@@ -1,13 +1,16 @@
+import { useFrame } from '@react-three/fiber';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import * as THREE from 'three';
 import { useAutoSolveRunner, type AutoSolveSpeed } from '../autoSolve.ts';
 import { LESSON_BY_ID, WORLD_BY_ID, getLevelLoader, getMissingPrerequisites, getNextLesson } from '../catalog.ts';
 import type { GradeResult, LessonMeta, LevelModule, LevelPhase, ResolvedQuality } from '../contracts.ts';
 import { toAutoSolveSteps } from '../level/runLevel.ts';
 import { linksFor } from '../links.ts';
-import { lessonRoute, navigate } from '../router.ts';
+import { fromEvent, lessonRoute, navigate } from '../router.ts';
 import { useWorkspace } from '../store.ts';
 import { Stage } from '../three/Stage.tsx';
-import { COLORS, ChipBlock, DieFloor, Label, PulseRing } from '../three/primitives.tsx';
+import { sfx } from '../audio/sfx.ts';
+import { Burst, COLORS, ChipBlock, DieFloor, Label, PulseRing, glowColor } from '../three/primitives.tsx';
 import { Button, ChipPanel, Segmented, Tabs, toast } from '../ui/kit.tsx';
 
 const DRAFT_PREFIX = 'v3:';
@@ -82,6 +85,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   const [hintsShown, setHintsShown] = useState(0);
   const [panelTab, setPanelTab] = useState<'task' | 'hints' | 'course'>('task');
   const [payoff, setPayoff] = useState(false);
+  const [fails, setFails] = useState(0);
   const autoOrigin = useRef(false);
   const auto = useAutoSolveRunner([lesson.id]);
   /* every lesson has a demo; a sandbox shows the button only if its module scripts one */
@@ -144,8 +148,13 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           summary: result.summary,
         });
         setPayoff(true);
+        sfx('success');
       } else if (!result.passed) {
+        sfx('error');
+        setFails((n) => n + 1);
         toast(result.summary, 'error');
+      } else {
+        sfx('success', { gain: 0.6 });
       }
     } catch (e) {
       setPhase('play');
@@ -202,7 +211,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
       data-phase={phase}
       style={{ ['--accent' as string]: `var(${world.accentVar})` }}
     >
-      <div className="level-stage">
+      <div className="level-stage" data-flash={fails > 0 ? `fail-${fails % 2}` : undefined}>
         <Stage
           quality={quality}
           camera={camera}
@@ -211,9 +220,11 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           onIntroDone={finishIntro}
           ariaLabel={`${lesson.title}：三维演示`}
           testId="level-stage"
+          fx={module.layout === 'workspace' ? 'lite' : 'full'}
         >
           <Scene {...viewProps} />
-          {payoff ? <PulseRing position={[0, 0.05, 0]} color={COLORS.gold} radius={6} trigger={done?.completedAt} /> : null}
+          {payoff ? <Celebration trigger={done?.completedAt} color={COLORS.world[lesson.world]} /> : null}
+          {fails > 0 ? <PulseRing key={fails} position={[0, 0.06, 0]} color={COLORS.coral} radius={4.5} trigger={fails} /> : null}
         </Stage>
       </div>
 
@@ -291,7 +302,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           {panelTab === 'hints' ? (
             <div className="stack">
               {module.brief.hints.slice(0, hintsShown).map((h, i) => (
-                <p key={h} className="level-hint">
+                <p key={h} className="level-hint level-hint--new">
                   <span className="faint mono">{i + 1}</span> {h}
                 </p>
               ))}
@@ -429,7 +440,7 @@ function CrossLinks({ lessonId }: { lessonId: string }) {
             className="level-link"
             data-testid={`cross-link-${l.id}`}
             style={{ ['--link-accent' as string]: `var(${WORLD_BY_ID[target.world].meta.accentVar})` }}
-            onClick={() => navigate(lessonRoute(l.id))}
+            onClick={(e) => navigate(lessonRoute(l.id), fromEvent(e))}
           >
             <span className="level-link__title">
               <span className="mono">{target.id}</span> {target.title}
@@ -458,7 +469,7 @@ function GradeCard({ grade }: { grade: GradeResult }) {
       ) : null}
       <ul className="grade__checks">
         {grade.checks.map((c, i) => (
-          <li key={`${i}-${c.label}`} data-passed={c.passed}>
+          <li key={`${i}-${c.label}`} data-passed={c.passed} style={{ ['--i' as string]: Math.min(i, 12) }}>
             <span aria-hidden>{c.passed ? '✓' : '✕'}</span>
             <span>
               {c.label}
@@ -469,6 +480,44 @@ function GradeCard({ grade }: { grade: GradeResult }) {
       </ul>
     </div>
   );
+}
+
+/** Pass celebration on the stage: three shock rings, a spark fountain and a column of light. */
+function Celebration({ trigger, color }: { trigger: unknown; color: string }) {
+  const beam = useRef<THREE.Mesh>(null);
+  const t = useRef(0);
+  useFrame((_, dt) => {
+    t.current += dt;
+    const m = beam.current;
+    if (!m) return;
+    const k = Math.min(1, t.current / 0.35);
+    const fade = Math.max(0, 1 - Math.max(0, t.current - 0.6) / 1.6);
+    m.scale.set(0.2 + k * 1.2, k * 1.0 + 0.001, 0.2 + k * 1.2);
+    (m.material as THREE.MeshBasicMaterial).opacity = 0.55 * fade;
+    m.visible = fade > 0;
+  });
+  return (
+    <group>
+      <PulseRing position={[0, 0.05, 0]} color={COLORS.gold} radius={6} trigger={trigger} />
+      <DelayedRing delay={0.18} radius={9} color={color} trigger={trigger} />
+      <DelayedRing delay={0.36} radius={13} color={COLORS.gold} trigger={trigger} />
+      <Burst position={[0, 0.4, 0]} color={COLORS.gold} trigger={trigger} count={90} speed={7} size={0.09} life={1.6} gravity={5} />
+      <Burst position={[0, 0.4, 0]} color={color} trigger={trigger} count={60} speed={5} size={0.07} life={1.3} gravity={4} />
+      <mesh ref={beam} position={[0, 7, 0]}>
+        <cylinderGeometry args={[0.6, 1.4, 14, 32, 1, true]} />
+        <meshBasicMaterial color={glowColor(COLORS.gold, 1.6)} transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+function DelayedRing({ delay, ...ring }: { delay: number; radius: number; color: string; trigger: unknown }) {
+  const [fire, setFire] = useState<unknown>(undefined);
+  useEffect(() => {
+    const id = window.setTimeout(() => setFire(ring.trigger), delay * 1000);
+    return () => window.clearTimeout(id);
+  }, [ring.trigger, delay]);
+  return fire === undefined ? null : <PulseRing position={[0, 0.05, 0]} color={ring.color} radius={ring.radius} trigger={fire} />;
 }
 
 function Payoff({
@@ -510,11 +559,11 @@ function Payoff({
         <div className="row" style={{ justifyContent: 'center' }}>
           <Button onClick={onClose}>留在这里</Button>
           {next ? (
-            <Button variant="primary" data-testid="next-lesson-btn" onClick={() => navigate(lessonRoute(next.id))}>
+            <Button variant="primary" data-testid="next-lesson-btn" onClick={(e) => navigate(lessonRoute(next.id), fromEvent(e))}>
               下一关：{next.id} {next.title}
             </Button>
           ) : (
-            <Button variant="primary" data-testid="next-lesson-btn" onClick={() => navigate({ name: 'world', world: lesson.world })}>
+            <Button variant="primary" data-testid="next-lesson-btn" onClick={(e) => navigate({ name: 'world', world: lesson.world }, fromEvent(e))}>
               回到世界地图
             </Button>
           )}
@@ -569,7 +618,7 @@ function UnderConstruction({ lesson, quality }: { lesson: LessonMeta; quality: R
       <p className="muted">
         内容：{lesson.subtitle}（{lesson.courseRef}）。
       </p>
-      <Button onClick={() => navigate({ name: 'world', world: lesson.world })}>回到{world.title}</Button>
+      <Button onClick={(e) => navigate({ name: 'world', world: lesson.world }, fromEvent(e))}>回到{world.title}</Button>
     </PlaceholderLevel>
   );
 }
@@ -587,7 +636,7 @@ function LockedLesson({ lesson, quality, missing }: { lesson: LessonMeta; qualit
           </li>
         ))}
       </ul>
-      <Button variant="primary" data-testid="go-prerequisite-btn" onClick={() => navigate(lessonRoute(first.id))}>
+      <Button variant="primary" data-testid="go-prerequisite-btn" onClick={(e) => navigate(lessonRoute(first.id), fromEvent(e))}>
         先去 {first.id} {first.title}
       </Button>
       <Button variant="quiet" data-testid="unlock-all-btn" onClick={() => setUnlockMode('demo')}>

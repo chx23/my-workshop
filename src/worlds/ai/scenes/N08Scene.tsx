@@ -1,10 +1,14 @@
-import { useMemo } from 'react';
+import { RoundedBox } from '@react-three/drei';
+import { useEffect, useMemo } from 'react';
+import * as THREE from 'three';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
-import { COLORS, ChipBlock, DieFloor, Label, Packet, type V3 } from '../../../platform/three/primitives.tsx';
+import { COLORS, ChipBlock, DieFloor, Label, Packet, glowColor, type V3 } from '../../../platform/three/primitives.tsx';
+import { stageBridge } from '../../../platform/three/stageBridge.ts';
 import { MINI_GPT_VOCAB } from '../engine/miniTransformer.ts';
 import { getN08AttributionOracle } from '../levels/neuralLevels.ts';
 import { nextForward, promptIds, type N08Action, type N08LevelState } from '../levels/N08.runtime.ts';
 import { Beams, TokenOrbs } from './AttentionBeams.tsx';
+import { TokenStream } from './TokenStream.tsx';
 
 const SP = 1.55;
 const ROW_Y = 0.5;
@@ -12,12 +16,61 @@ const PLATE_Y = [2.1, 3.7] as const;
 const BAR_Y = 4.9;
 const BAR_H = 1.8;
 
+const PLATE_D = 2.2;
+const PLATE_H = 0.14;
+
+/** A Transformer layer as a slab of glass with a glowing rim; `lit` when the player inspects it. */
+function GlassPlate({ position, width, lit }: { position: V3; width: number; lit: boolean }) {
+  const edges = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(width, PLATE_H, PLATE_D)), [width]);
+  useEffect(() => () => edges.dispose(), [edges]);
+  return (
+    <group position={[...position]}>
+      <RoundedBox args={[width, PLATE_H, PLATE_D]} radius={0.05} smoothness={3}>
+        <meshPhysicalMaterial
+          color={COLORS.world.ai}
+          emissive={COLORS.world.ai}
+          emissiveIntensity={lit ? 0.45 : 0.12}
+          metalness={0}
+          roughness={0.1}
+          clearcoat={1}
+          clearcoatRoughness={0.06}
+          envMapIntensity={1.2}
+          transparent
+          opacity={lit ? 0.45 : 0.28}
+          depthWrite={false}
+        />
+      </RoundedBox>
+      <lineSegments geometry={edges}>
+        <lineBasicMaterial color={glowColor(COLORS.world.ai, lit ? 2.2 : 1.1)} transparent opacity={lit ? 0.95 : 0.55} toneMapped={false} />
+      </lineSegments>
+    </group>
+  );
+}
+
+/** The whole sentence (prompt + generated words) surfacing word by word; generated words in gold. */
+function EmergingSentence({ words, nPrompt }: { words: readonly string[]; nPrompt: number }) {
+  const still = stageBridge.motionReduced();
+  let k = 0;
+  return (
+    <span className={`ai-emerge${still ? ' ai-emerge--still' : ''}`}>
+      {words.map((w, i) =>
+        /^<.*>$/.test(w) ? null : (
+          <span key={i} className={`ai-emerge__w${i >= nPrompt ? ' ai-emerge__w--new' : ''}`} style={{ ['--i' as string]: k++ }}>
+            {w}
+          </span>
+        )
+      )}
+    </span>
+  );
+}
+
 /**
  * The prompt rides up through two Transformer plates; above the top plate the next-token
  * distribution stands as a row of bars. In round 2 the chosen head's attention is drawn as
  * beams inside its plate.
  */
-export function N08Scene({ state, quality }: LevelViewProps<N08LevelState, N08Action>) {
+export function N08Scene({ state, quality, phase, grade }: LevelViewProps<N08LevelState, N08Action>) {
+  const passed = phase === 'result' && grade?.passed === true;
   const ids = state.generatedIds;
   const n = ids.length;
   const nPrompt = promptIds(state).length;
@@ -29,6 +82,8 @@ export function N08Scene({ state, quality }: LevelViewProps<N08LevelState, N08Ac
   const cands = fwd.topCandidates.slice(0, 8);
   const bx0 = -3.2 - (7 * 1.15) / 2;
   const lastX = x0 + (n - 1) * SP;
+  const columnXs = useMemo(() => ids.map((_, i) => x0 + i * SP), [n, x0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const columnColors = useMemo(() => ids.map((_, i) => (i >= nPrompt ? COLORS.world.ai : COLORS.cyan)), [n, nPrompt]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <group>
       <DieFloor size={48} y={-0.4} color={COLORS.world.ai} />
@@ -47,12 +102,10 @@ export function N08Scene({ state, quality }: LevelViewProps<N08LevelState, N08Ac
           <meshBasicMaterial color={i >= nPrompt ? COLORS.world.ai : COLORS.cyan} transparent opacity={0.35} toneMapped={false} />
         </mesh>
       ))}
+      <TokenStream xs={columnXs} colors={columnColors} y0={ROW_Y + 0.45} y1={PLATE_Y[1] + 0.75} plates={PLATE_Y} perColumn={quality === 'low' ? 1 : 2} boost={passed ? 1 : 0} />
       {PLATE_Y.map((y, l) => (
         <group key={l}>
-          <mesh position={[cx, y, 0]}>
-            <boxGeometry args={[width, 0.12, 2.2]} />
-            <meshStandardMaterial color={COLORS.world.ai} emissive={COLORS.world.ai} emissiveIntensity={state.round === 1 && state.inspectLayer === l ? 0.5 : 0.15} transparent opacity={state.round === 1 && state.inspectLayer === l ? 0.35 : 0.18} depthWrite={false} />
-          </mesh>
+          <GlassPlate position={[cx, y, 0]} width={width} lit={state.round === 1 && state.inspectLayer === l} />
           <Label position={[cx - width / 2 - 0.9, y, 0]} size="sm" tone={state.round === 1 && state.inspectLayer === l ? 'accent' : 'dim'}>
             第 {l + 1} 层
           </Label>
@@ -82,8 +135,8 @@ export function N08Scene({ state, quality }: LevelViewProps<N08LevelState, N08Ac
           </group>
         );
       })}
-      <Label position={[bx0 + 3.5 * 1.15, BAR_Y + BAR_H + 0.95, 0]} size="lg" tone="accent">
-        下一个词：温度 {state.temperature.toFixed(2)}，Top-K {state.topK}，Top-P {state.topP}
+      <Label position={[bx0 + 3.5 * 1.15, BAR_Y + BAR_H + 0.95, 0]} size="lg" tone={passed ? 'gold' : 'accent'}>
+        {passed ? <EmergingSentence words={ids.map((id) => MINI_GPT_VOCAB[id])} nPrompt={nPrompt} /> : `下一个词：温度 ${state.temperature.toFixed(2)}，Top-K ${state.topK}，Top-P ${state.topP}`}
       </Label>
     </group>
   );

@@ -1,9 +1,15 @@
-import { useMemo } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import * as THREE from 'three';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
-import { ChipBlock, COLORS, DieFloor, FlowPath, InstancedCells, Label, Packet, PulseRing, lerpColor, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
+import { ChipBlock, COLORS, DieFloor, FlowPath, glowColor, InstancedCells, Label, Packet, PulseRing, lerpColor, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
+import { useStageCamera } from '../../../platform/three/Stage.tsx';
+import { stageBridge } from '../../../platform/three/stageBridge.ts';
 import { MEM_MAP, PALETTE_16, REG, REG_NAMES, formatHex12, toI16, type RegId } from '../engine/isa.ts';
 import type { MachineState } from '../engine/machine.ts';
 import type { RiscAction, RiscState } from '../levels/riscRuntime.ts';
+import { usePassClock, useFollowFocus } from './fx.tsx';
+import { damp, springStep } from './sceneMath.ts';
 
 /*
  * Layout (scene units, y up, camera looks toward -z). Deeper than wide so it frames well in
@@ -29,6 +35,10 @@ const STACK_POS: V3 = [3.6, 0, 1.3];
 /** Per-level emphasis. `deep` packs many thin stack slots so a recursion several frames deep fits. */
 export interface DatapathOptions {
   readonly stack?: 'normal' | 'deep';
+  /** Offer the "follow the packet" camera (on by default when set). */
+  readonly follow?: boolean;
+  /** The level's default camera, restored when the follow camera is switched off. */
+  readonly home?: { readonly position: V3; readonly target: V3 };
 }
 
 interface StackLayout {
@@ -113,23 +123,85 @@ function MemoryCarpet({ machine }: { machine: MachineState | null }) {
   return <InstancedCells cells={cells} size={MEM_CELL * 0.86} emissive={0.55} />;
 }
 
-function LedWall({ machine }: { machine: MachineState | null }) {
-  const cells = useMemo<CellSpec[]>(() => {
+/** Soft radial falloff used for the wall's halo and the light it spills on the floor. */
+function glowTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.35)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+const WALL_W = 16 * LED_CELL;
+const WALL_C: V3 = [LED_ORIGIN[0] + 7.5 * LED_CELL, LED_ORIGIN[1] + 7.5 * LED_CELL, LED_ORIGIN[2]];
+
+/**
+ * The framebuffer as a real emissive panel: bezel, pixels, a glass cover, a halo behind it and the
+ * light it throws on the floor, both tinted by the average lit colour and scaled by how much is lit.
+ */
+function LedWall({ machine, passT }: { machine: MachineState | null; passT: RefObject<number> }) {
+  const { cells, lit, tint } = useMemo(() => {
     const out: CellSpec[] = [];
+    let n = 0;
+    const sum = new THREE.Color(0, 0, 0);
+    const c = new THREE.Color();
     for (let i = 0; i < MEM_MAP.FB_PIXELS; i += 1) {
       const v = machine ? machine.framebuffer[i] : 0;
+      if (v !== 0) {
+        n += 1;
+        c.set(PALETTE_16[v]);
+        sum.r += c.r;
+        sum.g += c.g;
+        sum.b += c.b;
+      }
       out.push({
         position: [LED_ORIGIN[0] + (i % 16) * LED_CELL, LED_ORIGIN[1] + (15 - Math.floor(i / 16)) * LED_CELL, LED_ORIGIN[2]],
         scale: [1, 1, 0.25],
         color: v === 0 ? '#1b1f48' : PALETTE_16[v],
       });
     }
-    return out;
+    const avg = n > 0 ? `#${sum.multiplyScalar(1 / n).getHexString()}` : COLORS.violet;
+    return { cells: out, lit: n / MEM_MAP.FB_PIXELS, tint: avg };
   }, [machine]);
+  const tex = useMemo(glowTexture, []);
+  useEffect(() => () => tex.dispose(), [tex]);
+  const halo = useRef<THREE.MeshBasicMaterial>(null);
+  const spill = useRef<THREE.MeshBasicMaterial>(null);
+  const tintC = useMemo(() => new THREE.Color(), []);
+  useFrame((_, dt) => {
+    tintC.set(tint);
+    const t = passT.current;
+    const flare = t >= 0 && t < 2.4 && !stageBridge.motionReduced() ? Math.sin((t / 2.4) * Math.PI) * 0.45 : 0;
+    const goal = 0.1 + Math.sqrt(lit) * 0.55 + flare;
+    for (const m of [halo.current, spill.current]) {
+      if (!m) continue;
+      m.color.lerp(tintC, 1 - Math.exp(-4 * dt));
+      m.opacity = damp(m.opacity, m === spill.current ? goal * 0.6 : goal, 4, dt);
+    }
+  });
   return (
     <group>
-      <ChipBlock position={[LED_ORIGIN[0] + 7.5 * LED_CELL, LED_ORIGIN[1] + 7.5 * LED_CELL, LED_ORIGIN[2] - 0.12]} size={[16 * LED_CELL + 0.3, 16 * LED_CELL + 0.3, 0.1]} color={COLORS.oxide} />
-      <InstancedCells cells={cells} size={LED_CELL * 0.86} emissive={1.1} />
+      <mesh position={[WALL_C[0], WALL_C[1], LED_ORIGIN[2] - 0.3]}>
+        <planeGeometry args={[WALL_W * 1.45, WALL_W * 1.45]} />
+        <meshBasicMaterial ref={halo} map={tex} color={COLORS.violet} transparent opacity={0.1} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+      </mesh>
+      <mesh position={[WALL_C[0], 0.02, LED_ORIGIN[2] + 1.2]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[WALL_W * 1.2, 2.6]} />
+        <meshBasicMaterial ref={spill} map={tex} color={COLORS.violet} transparent opacity={0.06} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+      </mesh>
+      <ChipBlock position={[WALL_C[0], WALL_C[1], LED_ORIGIN[2] - 0.12]} size={[WALL_W + 0.3, WALL_W + 0.3, 0.1]} color={COLORS.oxide} />
+      <InstancedCells cells={cells} size={LED_CELL * 0.86} emissive={1.6} />
+      <mesh position={[WALL_C[0], WALL_C[1], LED_ORIGIN[2] + 0.06]}>
+        <planeGeometry args={[WALL_W + 0.1, WALL_W + 0.1]} />
+        <meshPhysicalMaterial color="#9fb0ff" transparent opacity={0.28} roughness={0.1} metalness={0} clearcoat={1} clearcoatRoughness={0.05} depthWrite={false} />
+      </mesh>
       <Label position={[LED_ORIGIN[0] + 8 * LED_CELL, LED_ORIGIN[1] - 0.25, LED_ORIGIN[2] + 0.3]} tone="dim" size="sm">
         显存 16×16
       </Label>
@@ -164,6 +236,91 @@ function RegisterFile({ machine, written, read }: { machine: MachineState | null
   );
 }
 
+const DROP = 1.5;
+
+/** A stack plate with weight: it drops in from above and settles with one soft bounce. */
+function WeightedSlot({ pos, children }: { pos: V3; children: ReactNode }) {
+  const g = useRef<THREE.Group>(null);
+  const y = useRef(pos[1] + DROP);
+  const v = useRef(0);
+  useFrame((_, dt) => {
+    const grp = g.current;
+    if (!grp) return;
+    if (stageBridge.motionReduced()) {
+      y.current = pos[1];
+      v.current = 0;
+    } else [y.current, v.current] = springStep(y.current, v.current, pos[1], 150, 13, dt);
+    grp.position.y = y.current;
+  });
+  return (
+    <group ref={g} position={[pos[0], pos[1] + DROP, pos[2]]}>
+      {children}
+    </group>
+  );
+}
+
+const GHOSTS = 4;
+const GHOST_LIFE = 0.6;
+
+/**
+ * Plates that leave the top when SP moves up lift out and fade. A fixed pool, mounted up front so
+ * nothing compiles mid-level. A reset (machine gone) clears the tower without a show.
+ */
+function PopGhosts({ machine, layout: L }: { machine: MachineState | null; layout: StackLayout }) {
+  const size: V3 = [1.1, L.slotH, 1.1];
+  const meshes = useRef<(THREE.Mesh | null)[]>([]);
+  const mats = useRef<(THREE.MeshPhysicalMaterial | null)[]>([]);
+  const live = useRef<{ pos: V3; t: number }[]>([]);
+  const prev = useRef(machine);
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = machine;
+    if (!machine || !before || machine.sp <= before.sp || stageBridge.motionReduced()) return;
+    const fresh: { pos: V3; t: number }[] = [];
+    for (let addr = before.sp; addr < machine.sp && fresh.length < GHOSTS; addr += 1) fresh.push({ pos: stackSlotPosition(addr, before.sp, L), t: 0 });
+    live.current = [...fresh, ...live.current.filter((g) => g.t < GHOST_LIFE)].slice(0, GHOSTS);
+  }, [machine, L]);
+  useFrame((_, dt) => {
+    for (let i = 0; i < GHOSTS; i += 1) {
+      const m = meshes.current[i];
+      const mat = mats.current[i];
+      if (!m || !mat) continue;
+      const g = live.current[i];
+      if (!g || g.t >= GHOST_LIFE) {
+        mat.opacity = 0;
+        m.position.y = -5;
+        continue;
+      }
+      g.t += dt;
+      const u = Math.min(1, g.t / GHOST_LIFE);
+      const ease = 1 - (1 - u) * (1 - u);
+      m.position.set(g.pos[0], g.pos[1] + ease * 1.1, g.pos[2]);
+      m.scale.setScalar(1 - 0.25 * ease);
+      mat.opacity = 0.75 * (1 - u);
+    }
+  });
+  return (
+    <group>
+      {Array.from({ length: GHOSTS }, (_, i) => (
+        <mesh key={i} ref={(m) => (meshes.current[i] = m)} position={[0, -5, 0]}>
+          <boxGeometry args={[size[0], size[1], size[2]]} />
+          <meshPhysicalMaterial
+            ref={(m) => (mats.current[i] = m)}
+            color="#1a1f48"
+            emissive={glowColor(CPU, 1)}
+            emissiveIntensity={0.9}
+            roughness={0.1}
+            clearcoat={1}
+            transparent
+            opacity={0}
+            depthWrite={false}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 function StackTower({ machine, layout: L }: { machine: MachineState | null; layout: StackLayout }) {
   const sp = machine?.sp ?? MEM_MAP.STACK_INIT_SP;
   const fp = machine?.fp ?? MEM_MAP.STACK_INIT_FP;
@@ -176,6 +333,7 @@ function StackTower({ machine, layout: L }: { machine: MachineState | null; layo
   const frameOf = (addr: number) => calls.filter((c) => c.spAfterCall >= addr).length;
   const hot = machine?.trace.lastAccessAddr ?? -1;
   const topY = visible.length > 0 ? stackSlotPosition(visible[visible.length - 1], sp, L)[1] + L.slotH : 0.2;
+
   return (
     <group>
       <ChipBlock position={[STACK_POS[0], -0.04, STACK_POS[2]]} size={[1.5, 0.08, 1.5]} color={COLORS.oxide2} />
@@ -189,17 +347,18 @@ function StackTower({ machine, layout: L }: { machine: MachineState | null; layo
         const value = machine ? machine.memory[addr] & 0xffff : 0;
         const showLabel = !L.deep || isRa || addr === hot;
         return (
-          <group key={addr}>
-            <ChipBlock position={pos} size={[1.1, L.slotH, 1.1]} color={color} glow={addr === hot ? 1 : 0.25} />
+          <WeightedSlot key={addr} pos={pos}>
+            <ChipBlock position={[0, 0, 0]} size={[1.1, L.slotH, 1.1]} color={color} glow={addr === hot ? 1 : 0.25} />
             {showLabel ? (
-              <Label position={[pos[0], pos[1], pos[2] + 0.62]} tone={isRa ? 'violet' : 'dim'} size="sm">
+              <Label position={[0, 0, 0.62]} tone={isRa ? 'violet' : 'dim'} size="sm">
                 {L.deep && isRa ? `第 ${frame} 层 返回 ${formatHex12(value)}` : `${formatHex12(addr)} ${isRa ? `返回地址 ${formatHex12(value)}` : toI16(value)}`}
                 {isFp && !L.deep ? ' ← FP' : ''}
               </Label>
             ) : null}
-          </group>
+          </WeightedSlot>
         );
       })}
+      <PopGhosts machine={machine} layout={L} />
       <Label position={[STACK_POS[0], topY + 0.45, STACK_POS[2]]} tone="accent" size="md">
         SP {formatHex12(sp)}
         {L.deep ? `　${calls.length} 层调用` : ''}
@@ -262,12 +421,70 @@ const BUS_NAMES: Record<string, string> = {
   mmio: 'I/O',
 };
 
-export function DatapathScene({ state, options }: LevelViewProps<RiscState, RiscAction> & { options?: DatapathOptions }) {
+/** Where the follow camera looks after a step: the moving packet, else the unit that just worked. */
+function focusOf(m: MachineState | null, packet: { from: V3; to: V3 } | null, active: Set<string>): V3 | null {
+  if (!m) return null;
+  if (packet) return [packet.from[0] + (packet.to[0] - packet.from[0]) * 0.75, 0, packet.from[2] + (packet.to[2] - packet.from[2]) * 0.75];
+  const w = m.trace.lastWrittenReg;
+  if (w !== null) return regPosition(w);
+  if (active.has('alu')) return ALU_POS;
+  if (active.has('control')) return IR_POS;
+  if (active.has('address')) return PC_POS;
+  return null;
+}
+
+const FOLLOW_DISTANCE = 18;
+const BUS_ORDER = ['address', 'control', 'data', 'alu', 'stack', 'mmio'];
+
+/** Keeps `target` pinned to a point on screen. Mounted before the label so it updates first each frame. */
+function ScreenPin({ target, ndc }: { target: RefObject<THREE.Group | null>; ndc: V3 }) {
+  const camera = useThree((s) => s.camera);
+  useFrame(() => {
+    target.current?.position.set(ndc[0], ndc[1], ndc[2]).unproject(camera);
+  });
+  return null;
+}
+
+const TOGGLE_NDC: V3 = [0, -0.8, 0.97];
+
+/** Screen-pinned toggle for the follow camera (bottom centre of the stage). */
+function FollowToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  const g = useRef<THREE.Group>(null);
+  return (
+    <>
+      <ScreenPin target={g} ndc={TOGGLE_NDC} />
+      <group ref={g}>
+        <Label position={[0, 0, 0]} tone={on ? 'cyan' : 'dim'} size="sm" onClick={onToggle}>
+          {on ? '镜头跟随数据：开' : '镜头跟随数据：关'}
+        </Label>
+      </group>
+    </>
+  );
+}
+
+export function DatapathScene({ state, dispatch, phase, autoPlaying, grade, options }: LevelViewProps<RiscState, RiscAction> & { options?: DatapathOptions }) {
   const m = state.machine;
   const layout = STACK_LAYOUTS[options?.stack ?? 'normal'];
+  const passed = phase === 'result' && Boolean(grade?.passed);
+  const passT = usePassClock(passed);
+  const [follow, setFollow] = useState(true);
+  const canFollow = Boolean(options?.follow);
+  const canStep = phase === 'play' && !autoPlaying && state.assembled.ok && !m?.halted;
+  // Pass show: every bus lights up in turn, then they all rest.
+  const [showBuses, setShowBuses] = useState(0);
+  useEffect(() => {
+    if (!passed || stageBridge.motionReduced()) return;
+    const ids = BUS_ORDER.map((_, i) => window.setTimeout(() => setShowBuses(i + 1), 250 + i * 220));
+    ids.push(window.setTimeout(() => setShowBuses(0), 250 + BUS_ORDER.length * 220 + 1600));
+    return () => {
+      ids.forEach((id) => window.clearTimeout(id));
+      setShowBuses(0);
+    };
+  }, [passed]);
   const active = new Set<string>(m?.trace.activeBuses ?? []);
   const touchesMmio = m?.trace.lastAccessAddr !== null && m?.trace.lastAccessAddr !== undefined && m.trace.lastAccessAddr >= MEM_MAP.MMIO_START;
   if (touchesMmio) active.add('mmio');
+  for (let i = 0; i < showBuses; i += 1) active.add(BUS_ORDER[i]);
 
   // One-shot packet for the latest memory access: memory/stack/LED ⇄ register.
   let packet: { from: V3; to: V3; color: string } | null = null;
@@ -281,8 +498,15 @@ export function DatapathScene({ state, options }: LevelViewProps<RiscState, Risc
     packet = m.trace.lastAccessKind === 'read' ? { from: at, to: regAt, color: COLORS.cyan } : { from: regAt, to: at, color: COLORS.gold };
   }
 
+  useFollowFocus(focusOf(m, packet, active), state.tick, canFollow && follow && phase === 'play', FOLLOW_DISTANCE);
+  const toggleFollow = () => {
+    const next = !follow;
+    setFollow(next);
+    if (!next && options?.home) useStageCamera.getState().focus(options.home.position, options.home.target);
+  };
+
   const out = m?.outNum ?? [];
-  const phase = m ? (m.halted ? (m.fault ? '故障停机' : '已停机') : m.phase) : '未运行';
+  const machinePhase = m ? (m.halted ? (m.fault ? '故障停机' : '已停机') : m.phase) : '未运行';
 
   return (
     <group>
@@ -292,7 +516,13 @@ export function DatapathScene({ state, options }: LevelViewProps<RiscState, Risc
         内存 4096 字：代码、数据、栈、I/O
       </Label>
 
-      <ChipBlock position={PC_POS} size={[1.1, 0.7, 0.9]} color={active.has('address') ? COLORS.cyan : COLORS.oxide2} glow={active.has('address') ? 0.8 : 0.2} />
+      <ChipBlock
+        position={PC_POS}
+        size={[1.1, 0.7, 0.9]}
+        color={active.has('address') ? COLORS.cyan : COLORS.oxide2}
+        glow={active.has('address') ? 0.8 : 0.2}
+        onClick={canStep ? (e) => (e.stopPropagation(), dispatch({ type: 'step', unit: 'instruction' })) : undefined}
+      />
       <Label position={[PC_POS[0], PC_POS[1] + 0.75, PC_POS[2]]} tone="accent" size="md">
         PC {formatHex12(m?.pc ?? 0)}
       </Label>
@@ -312,7 +542,7 @@ export function DatapathScene({ state, options }: LevelViewProps<RiscState, Risc
       </Label>
 
       <StackTower machine={m} layout={layout} />
-      <LedWall machine={m} />
+      <LedWall machine={m} passT={passT} />
 
       {Object.entries(BUS_PATHS).map(([name, points]) => (
         <FlowPath key={name} points={points} color={BUS_COLORS[name]} active={active.has(name)} radius={0.045} speed={1.6} packets={active.has(name) ? 3 : 0} />
@@ -332,8 +562,10 @@ export function DatapathScene({ state, options }: LevelViewProps<RiscState, Risc
         OUT {out.length > 0 ? out.map((v) => toI16(v)).join('  ') : '—'}
       </Label>
       <Label position={[PC_POS[0], 0.05, PC_POS[2] + 0.95]} tone={m?.fault ? 'coral' : 'dim'} size="sm">
-        {m?.fault ? m.fault.code : `${phase}，第 ${m?.cycle ?? 0} 拍`}
+        {m?.fault ? m.fault.code : `${machinePhase}，第 ${m?.cycle ?? 0} 拍${canStep ? ' · 点 PC 走一条' : ''}`}
       </Label>
+      {canFollow && phase === 'play' ? <FollowToggle on={follow} onToggle={toggleFollow} /> : null}
+      {passed ? <PulseRing position={[STACK_POS[0], 0.05, STACK_POS[2]]} color={COLORS.green} radius={1.6} trigger={grade} /> : null}
     </group>
   );
 }

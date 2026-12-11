@@ -26,7 +26,7 @@ export interface RiscLevelConfig {
 
 /** Builds a CS-RISC-16 LevelModule: real assembler + machine, 3D datapath, code workbench. */
 export function createRiscLevel(config: RiscLevelConfig): LevelModule<RiscState, RiscAction> {
-  const options = config.scene;
+  const options = config.scene ? { ...config.scene, home: config.camera ?? DATAPATH_CAMERA } : undefined;
   const Scene: ComponentType<LevelViewProps<RiscState, RiscAction>> = options
     ? function RiscScene(props) {
         return <DatapathScene {...props} options={options} />;

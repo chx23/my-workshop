@@ -1,16 +1,26 @@
-import { useMemo } from 'react';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
-import { ChipBlock, COLORS, DieFloor, GlowLine, InstancedCells, Label, PulseRing, lerpColor, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
+import { sfx } from '../../../platform/audio/sfx.ts';
+import { ChipBlock, COLORS, DieFloor, GlowLine, InstancedCells, Label, glowColor, lerpColor, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
 import { binaryProbes, MS_PER_COMPARE, SHELF, SHELF_SIZE, TARGET, TARGET_INDEX, searchFinished, type SearchAction, type SearchState } from '../levels/searchRuntime.ts';
-import { DownArrow, ease, useReplayClock } from './common.tsx';
+import { ease, useReplayClock } from './common.tsx';
+import { motionReduced, useFollowCam } from './stageFx.tsx';
+import { dampK, pickForBook, rowSpans, shelfIndexAt, springStep, type HalfPick } from './stageMath.ts';
 
 /*
  * A wall of 30,000 books: 20 shelves × 1,500 thin spines in key order (reading order,
- * left to right, top shelf first). The part of the shelf binary search has ruled out sinks
- * and goes dark; the middle record of what is left glows gold. When few books remain, a
- * magnifier strip in front shows them one by one. Committing the sequential-search
- * prediction sends a scanner crawling along the shelves from the first book.
+ * left to right, top shelf first). A glass magnifier glides to the middle record of what is
+ * still in play; every halving sinks the ruled-out half and lets it go dark. The player can
+ * answer on the wall itself: click the front or back half of what is left, or the magnifier
+ * for "this is it" (the same `pick` actions as the panel). When few books remain, a strip in
+ * front shows them one by one. Committing the sequential-search prediction sends a scanner
+ * crawling along the shelves from the first book. Pass: the found book slides out of the
+ * shelf, flies towards the viewer and settles there, glowing.
  */
+
+export const A02_CAMERA = { position: [-8, 6.05, 17.5], target: [2.1, 2.6, 0] } as const;
 
 export const ROWS = 20;
 export const COLS = SHELF_SIZE / ROWS;
@@ -22,6 +32,11 @@ const MAG_MAX = 31;
 const MAG_Y = 3.0;
 const MAG_Z = 2.2;
 const MAG_W = 0.34;
+const LENS_R = 0.36;
+const LENS_Z = 0.42;
+/** Where the found book comes to rest on pass, in front of the wall. */
+const SETTLE: V3 = [-3.1, 4.5, 3.6];
+const SETTLE_SIZE: V3 = [0.2, 1.5, 1.05];
 
 export function bookPosition(index: number): V3 {
   const row = Math.floor(index / COLS);
@@ -52,7 +67,9 @@ function viewOf(state: SearchState): View {
   return { lo: p.lo, hi: p.hi, mid: p.index, found: null, past };
 }
 
-function buildCells(view: View, prev: View, t: number): CellSpec[] {
+const DARK = lerpColor(COLORS.bit0, COLORS.wafer, 0.35);
+
+function buildCells(view: View, prev: View, t: number, flown: boolean): CellSpec[] {
   const cells: CellSpec[] = new Array(SHELF_SIZE);
   const live = COLORS.world.algo;
   for (let k = 0; k < SHELF_SIZE; k += 1) {
@@ -60,18 +77,25 @@ function buildCells(view: View, prev: View, t: number): CellSpec[] {
     const h = heightOf(k);
     const inNow = k >= view.lo && k <= view.hi;
     const inPrev = k >= prev.lo && k <= prev.hi;
-    // Books that just got ruled out sink over the clock; older ones stay sunk.
+    // Books that just got ruled out sink and fade to dark over the clock; older ones stay dark.
     const sink = inNow ? 0 : inPrev ? t : 1;
     const hh = h * (1 - 0.55 * sink);
-    let color = inNow ? lerpColor(live, COLORS.ink2, ((k * 7919) % 13) / 30) : lerpColor(lerpColor(live, COLORS.ink3, 0.55), COLORS.bit0, 0.15 + 0.4 * sink);
+    const shade = lerpColor(live, COLORS.ink2, ((k * 7919) % 13) / 30);
+    let color = sink === 0 ? shade : lerpColor(shade, DARK, 0.25 + 0.75 * sink);
     if (k === view.mid) color = COLORS.gold;
     if (k === view.found) color = COLORS.green;
+    if (flown && k === view.found) {
+      // the gap the book left behind
+      cells[k] = { position: [x, y + 0.01, -0.06], scale: [BOOK_W * 0.82, 0.02, 0.04], color: COLORS.wafer };
+      continue;
+    }
     cells[k] = { position: [x, y + hh / 2, 0], scale: [BOOK_W * 0.82, hh, 0.16], color };
   }
   return cells;
 }
 
-function Magnifier({ view, quality }: { view: View; quality: 'high' | 'low' }) {
+/** When few books remain, a strip in front shows them one by one, three times as tall. */
+function ZoomStrip({ view, quality }: { view: View; quality: 'high' | 'low' }) {
   const len = view.hi - view.lo + 1;
   if (len > MAG_MAX) return null;
   const xs = (k: number) => (k - view.lo - (len - 1) / 2) * MAG_W;
@@ -114,7 +138,7 @@ function SweepOverlay({ upTo }: { upTo: number }) {
         return (
           <mesh key={s.row} position={[X0 + w / 2, TOP_Y - s.row * ROW_H + 0.14, 0.12]}>
             <planeGeometry args={[w, 0.3]} />
-            <meshBasicMaterial color={COLORS.coral} transparent opacity={0.22} depthWrite={false} toneMapped={false} />
+            <meshBasicMaterial color={COLORS.coral} transparent opacity={0.15} depthWrite={false} toneMapped={false} />
           </mesh>
         );
       })}
@@ -122,13 +146,295 @@ function SweepOverlay({ upTo }: { upTo: number }) {
   );
 }
 
-export function BookshelfScene({ state, quality }: LevelViewProps<SearchState, SearchAction>) {
+/** x of the hover caption on a row span: near its outer end (start for the front half, end for the back half). */
+function hoverLabelX([, from, to]: [number, number, number], front: boolean): number {
+  const a = X0 + from * BOOK_W;
+  const b = X0 + (to + 1) * BOOK_W;
+  const inset = Math.min(1.3, (b - a) / 2);
+  return front ? a + inset : b - inset;
+}
+
+/** Where the lens hovers for book `k`: just in front of the top of its spine. */
+const lensAt = (k: number): V3 => {
+  const p = bookPosition(k);
+  return [p[0], p[1] + heightOf(k) * 0.6, LENS_Z];
+};
+
+/**
+ * The glass magnifier that follows the probe: brass rim, glass disc, handle and a glow ring
+ * that pings when it arrives. Clicking it answers "this is it". It shakes on a wrong answer.
+ */
+function Lens({ view, mistakes, canPick, onHit }: { view: View; mistakes: number; canPick: boolean; onHit: (e: ThreeEvent<MouseEvent>) => void }) {
+  const k = view.found ?? view.mid ?? view.lo;
+  const to = lensAt(k);
+  const found = view.found !== null;
+  const group = useRef<THREE.Group>(null);
+  const target = useRef(new THREE.Vector3(...to));
+  target.current.set(to[0], to[1], to[2]);
+  const first = useRef(true);
+  const ping = useRef(0);
+  const shake = useRef(0);
+  const prevK = useRef(k);
+  const prevMistakes = useRef(mistakes);
+  if (prevK.current !== k) {
+    prevK.current = k;
+    ping.current = 1;
+  }
+  if (prevMistakes.current !== mistakes) {
+    if (mistakes > prevMistakes.current) shake.current = 1;
+    prevMistakes.current = mistakes;
+  }
+  const mats = useMemo(
+    () => ({
+      rim: new THREE.MeshStandardMaterial({ color: '#b89549', metalness: 0.9, roughness: 0.22, emissive: new THREE.Color(COLORS.gold), emissiveIntensity: 0.35 }),
+      glass: new THREE.MeshPhysicalMaterial({ color: '#cfe6ff', transparent: true, opacity: 0.28, roughness: 0.1, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, depthWrite: false, envMapIntensity: 1.4 }),
+      glow: new THREE.MeshBasicMaterial({ color: glowColor(COLORS.gold, 2), transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false }),
+      handle: new THREE.MeshStandardMaterial({ color: '#1b1f45', metalness: 0.6, roughness: 0.35 }),
+    }),
+    []
+  );
+  const geo = useMemo(
+    () => ({
+      rim: new THREE.TorusGeometry(LENS_R, 0.038, 14, 56),
+      glass: new THREE.CircleGeometry(LENS_R, 48),
+      glow: new THREE.TorusGeometry(LENS_R + 0.06, 0.012, 8, 64),
+      handle: new THREE.CylinderGeometry(0.04, 0.05, 0.62, 12),
+    }),
+    []
+  );
+  useEffect(
+    () => () => {
+      Object.values(mats).forEach((m) => m.dispose());
+      Object.values(geo).forEach((g) => g.dispose());
+    },
+    [mats, geo]
+  );
+  const tone = useRef(new THREE.Color(COLORS.gold));
+  const coral = useMemo(() => new THREE.Color(COLORS.coral), []);
+  const want = useMemo(() => new THREE.Color(), []);
+  useFrame((state, dt) => {
+    const g = group.current;
+    if (!g) return;
+    const reduced = motionReduced();
+    if (first.current || reduced) {
+      first.current = false;
+      g.position.copy(target.current);
+      ping.current = 0;
+      shake.current = 0;
+    } else {
+      g.position.lerp(target.current, dampK(6, dt));
+      ping.current = Math.max(0, ping.current - dt * 1.6);
+      shake.current = Math.max(0, shake.current - dt * 2.2);
+      g.position.x += Math.sin(state.clock.elapsedTime * 48) * 0.06 * shake.current;
+    }
+    want.set(found ? COLORS.green : COLORS.gold);
+    if (shake.current > 0) want.lerp(coral, Math.min(1, shake.current * 1.5));
+    tone.current.lerp(want, dampK(10, dt));
+    mats.rim.emissive.copy(tone.current);
+    mats.glow.color.copy(tone.current).multiplyScalar(2);
+    const p = ping.current;
+    // the glow ring blooms out once when the lens arrives at a new probe
+    const arrive = p > 0 && p < 0.6 ? Math.sin((p / 0.6) * Math.PI) : 0;
+    mats.glow.opacity = 0.55 + arrive * 0.45;
+    mats.rim.emissiveIntensity = 0.35 + arrive * 0.8 + shake.current * 0.8;
+  });
+  const hover = (on: boolean) => (e: ThreeEvent<PointerEvent>) => {
+    if (!canPick) return;
+    e.stopPropagation();
+    document.body.style.cursor = on ? 'pointer' : '';
+  };
+  return (
+    <group ref={group}>
+      <mesh geometry={geo.glass} material={mats.glass} onClick={onHit} onPointerOver={hover(true)} onPointerOut={hover(false)} />
+      <mesh geometry={geo.rim} material={mats.rim} />
+      <mesh geometry={geo.glow} material={mats.glow} />
+      <mesh geometry={geo.handle} material={mats.handle} position={[LENS_R * 0.95 + 0.2, -LENS_R * 0.95 - 0.2, 0]} rotation={[0, 0, Math.PI / 4]} />
+      {view.mid !== null ? (
+        <Label position={[0, LENS_R + 0.5, 0]} tone="gold" size="md">
+          中间：第 {view.mid + 1} 本 <span className="mono">{SHELF[view.mid]}</span>
+        </Label>
+      ) : view.found !== null ? (
+        <Label position={[0, LENS_R + 0.5, 0]} tone="green" size="md">
+          找到：第 {view.found + 1} 本，比较了 {view.past.length} 次
+        </Label>
+      ) : null}
+    </group>
+  );
+}
+
+/** Highlight strips over the half the pointer would pick (pool mounted up front). */
+function HalfHighlight({ view, half }: { view: View; half: HalfPick | null }) {
+  const refs = useRef<(THREE.Mesh | null)[]>([]);
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ color: glowColor(COLORS.cyan, 1.2), transparent: true, opacity: 0, depthWrite: false, toneMapped: false }), []);
+  const geo = useMemo(() => new THREE.PlaneGeometry(1, 0.3), []);
+  useEffect(
+    () => () => {
+      mat.dispose();
+      geo.dispose();
+    },
+    [mat, geo]
+  );
+  useEffect(() => {
+    const mid = view.mid ?? -1;
+    const spans = half === 'left' ? rowSpans(view.lo, mid - 1, COLS) : half === 'right' ? rowSpans(mid + 1, view.hi, COLS) : [];
+    refs.current.forEach((m, i) => {
+      if (!m) return;
+      const s = spans[i];
+      if (!s) {
+        m.scale.set(1e-4, 1e-4, 1);
+        return;
+      }
+      const [row, from, to] = s;
+      const w = (to - from + 1) * BOOK_W;
+      m.position.set(X0 + from * BOOK_W + w / 2, TOP_Y - row * ROW_H + 0.14, 0.11);
+      m.scale.set(w, 1, 1);
+    });
+  }, [view, half]);
+  useFrame((_, dt) => {
+    mat.opacity += ((half ? 0.2 : 0) - mat.opacity) * dampK(12, dt);
+  });
+  return (
+    <group>
+      {Array.from({ length: ROWS }, (_, i) => (
+        <mesh
+          key={i}
+          ref={(m) => {
+            refs.current[i] = m;
+          }}
+          geometry={geo}
+          material={mat}
+          scale={[1e-4, 1e-4, 1]}
+          position={[0, TOP_Y, 0.11]}
+        />
+      ))}
+    </group>
+  );
+}
+
+/**
+ * Pass show: the found book slides out of the shelf, flies towards the viewer growing to a
+ * readable size, turns its cover to the camera and settles on a spring, glowing.
+ */
+function FlyingBook({ index, run, picks }: { index: number; run: boolean; picks: number }) {
+  const group = useRef<THREE.Group>(null);
+  const body = useRef<THREE.Mesh>(null);
+  const band = useRef<THREE.Mesh>(null);
+  const halo = useRef<THREE.Mesh>(null);
+  const t = useRef(-1);
+  const spring = useRef<[number, number]>([0, 0]);
+  const landed = useRef(false);
+  const [settled, setSettled] = useState(false);
+  const mats = useMemo(
+    () => ({
+      body: new THREE.MeshPhysicalMaterial({ color: '#1d6b4a', emissive: new THREE.Color(COLORS.green), emissiveIntensity: 0.3, metalness: 0.3, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1 }),
+      band: new THREE.MeshBasicMaterial({ color: glowColor(COLORS.gold, 1.8), toneMapped: false }),
+      halo: new THREE.MeshBasicMaterial({ color: glowColor(COLORS.green, 1.6), transparent: true, opacity: 0, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }),
+    }),
+    []
+  );
+  const geo = useMemo(() => ({ box: new THREE.BoxGeometry(1, 1, 1), halo: new THREE.RingGeometry(0.95, 1.02, 64) }), []);
+  useEffect(
+    () => () => {
+      Object.values(mats).forEach((m) => m.dispose());
+      Object.values(geo).forEach((g) => g.dispose());
+    },
+    [mats, geo]
+  );
+  const v = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), s: new THREE.Vector3(), s0: new THREE.Vector3(), s1: new THREE.Vector3(...SETTLE_SIZE) }), []);
+  const h = heightOf(index);
+  const start = bookPosition(index);
+  v.a.set(start[0], start[1] + h / 2, 0);
+  v.s0.set(BOOK_W * 0.82, h, 0.16);
+
+  useEffect(() => {
+    if (run) {
+      t.current = motionReduced() ? 99 : 0;
+      spring.current = [0, 0];
+      landed.current = motionReduced();
+    } else {
+      t.current = -1;
+      setSettled(false);
+    }
+  }, [run]);
+
+  useFrame((state, dt) => {
+    const g = group.current;
+    if (!g || !body.current || !band.current || !halo.current) return;
+    if (t.current < 0) {
+      g.scale.setScalar(1e-4);
+      return;
+    }
+    g.scale.setScalar(1);
+    t.current += Math.min(dt, 0.1);
+    const tt = t.current;
+    const SLIDE = 0.55;
+    const FLY = 1.25;
+    let rot = 0;
+    let glow = 0.4;
+    if (tt < SLIDE) {
+      // slide straight out of the shelf
+      const u = ease(tt / SLIDE);
+      g.position.set(v.a.x, v.a.y, u * 0.5);
+      v.s.copy(v.s0);
+      glow = 0.3 + u * 0.4;
+    } else if (tt < SLIDE + FLY) {
+      // fly on an arc towards the viewer, growing and turning its cover to the camera
+      const u = ease((tt - SLIDE) / FLY);
+      v.b.set(v.a.x, v.a.y, 0.5).lerp(v.s.set(...SETTLE), u);
+      g.position.copy(v.b);
+      g.position.y += Math.sin(u * Math.PI) * 1.1;
+      v.s.copy(v.s0).lerp(v.s1, u);
+      rot = u * 1.09;
+      glow = 0.7 + u * 0.3;
+    } else {
+      // settle on a spring, then float
+      if (!landed.current) {
+        landed.current = true;
+        // arrives with some downward speed: dips below its rest, springs back, settles
+        spring.current = [0, -2.4];
+      }
+      const x = (spring.current = springStep(spring.current[0], spring.current[1], dt, 120, 9))[0];
+      const bob = Math.sin(state.clock.elapsedTime * 1.6) * 0.05;
+      g.position.set(SETTLE[0], SETTLE[1] + x + (motionReduced() ? 0 : bob), SETTLE[2]);
+      v.s.copy(v.s1);
+      rot = 1.09;
+      const since = tt - (SLIDE + FLY);
+      glow = 0.5 + Math.max(0, 1 - since / 1.2) * 0.5;
+      if (!settled && since > 0.3) setSettled(true);
+    }
+    g.rotation.y = rot;
+    body.current.scale.copy(v.s);
+    // a gold title band across the cover, near the top
+    band.current.scale.set(v.s.x * 1.02, v.s.y * 0.08, v.s.z * 0.8);
+    band.current.position.set(0, v.s.y * 0.3, 0);
+    mats.body.emissiveIntensity = glow;
+    const hk = tt < SLIDE + FLY ? 0 : Math.min(1, (tt - SLIDE - FLY) / 0.6);
+    mats.halo.opacity = 0.7 * hk;
+    halo.current.scale.setScalar(0.9 + hk * 0.15);
+  });
+  return (
+    <group ref={group} scale={1e-4}>
+      <mesh ref={body} geometry={geo.box} material={mats.body} />
+      <mesh ref={band} geometry={geo.box} material={mats.band} />
+      <mesh ref={halo} geometry={geo.halo} material={mats.halo} rotation={[0, -Math.PI / 2, 0]} position={[-0.25, 0, 0]} />
+      {settled ? (
+        <Label position={[0, 1.08, 0]} tone="green" size="md">
+          学号 <span className="mono">{TARGET}</span>：第 {index + 1} 本，只比较了 {picks} 次
+        </Label>
+      ) : null}
+    </group>
+  );
+}
+
+export function BookshelfScene({ state, dispatch, quality, phase, grade, autoPlaying }: LevelViewProps<SearchState, SearchAction>) {
   const view = useMemo(() => viewOf(state), [state.picks]);
   const prev = useMemo(() => viewOf({ ...state, picks: state.picks.slice(0, Math.max(0, state.picks.length - 1)) }), [state.picks]);
   const sinkT = useReplayClock(state.picks.length, 1);
+  const passed = phase === 'result' && Boolean(grade?.passed);
+  const flown = passed && view.found !== null;
   // Quantise the sink animation so the 30,000 instances are re-uploaded a handful of times.
-  const phase = quality === 'low' ? 1 : Math.round(ease(sinkT) * 5) / 5;
-  const cells = useMemo(() => buildCells(view, state.picks.length === 0 ? view : prev, phase), [view, prev, phase, state.picks.length]);
+  const sinkPhase = quality === 'low' ? 1 : Math.round(ease(sinkT) * 5) / 5;
+  const cells = useMemo(() => buildCells(view, state.picks.length === 0 ? view : prev, sinkPhase, flown), [view, prev, sinkPhase, state.picks.length, flown]);
 
   const raceEnd = 5;
   const raceT = useReplayClock(state.raceTick, raceEnd);
@@ -144,6 +450,71 @@ export function BookshelfScene({ state, quality }: LevelViewProps<SearchState, S
   const boards = Array.from({ length: ROWS }, (_, r) => r);
   const wallW = COLS * BOOK_W;
 
+  /* ---- answering on the wall ---- */
+  const done = view.found !== null;
+  const canPick = !autoPlaying && !done && (phase === 'play' || phase === 'result');
+  const [half, setHalf] = useState<HalfPick | null>(null);
+  const bookAt = (e: ThreeEvent<PointerEvent | MouseEvent>) => shelfIndexAt(e.point.x, e.point.y, ROWS, COLS, X0, TOP_Y, ROW_H, BOOK_W);
+  const halfAt = (e: ThreeEvent<PointerEvent | MouseEvent>): HalfPick | null => {
+    if (!canPick || view.mid === null) return null;
+    const p = pickForBook(bookAt(e), view.lo, view.hi, view.mid);
+    return p === 'hit' ? null : p;
+  };
+  const answer = (pick: HalfPick) => {
+    sfx('press', { pitch: pick === 'left' ? 0.92 : pick === 'right' ? 1.08 : 1.2, gain: 0.6 });
+    dispatch({ type: 'pick', pick });
+  };
+  const onWallClick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    if (e.delta > 5) return;
+    const p = halfAt(e);
+    if (p) answer(p);
+  };
+  const onWallMove = (e: ThreeEvent<PointerEvent>) => {
+    const p = halfAt(e);
+    if (p !== half) setHalf(p);
+    document.body.style.cursor = p ? 'pointer' : '';
+  };
+  const onWallOut = () => {
+    setHalf(null);
+    document.body.style.cursor = '';
+  };
+  const onLensClick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    if (e.delta > 5 || !canPick) return;
+    answer('hit');
+  };
+  useEffect(() => {
+    if (!canPick) setHalf(null);
+  }, [canPick]);
+  useEffect(() => () => void (document.body.style.cursor = ''), []);
+  const hoverSpans = half && view.mid !== null ? (half === 'left' ? rowSpans(view.lo, view.mid - 1, COLS) : rowSpans(view.mid + 1, view.hi, COLS)) : [];
+  // caption at the far end of the half, away from the magnifier
+  const hoverAnchor = hoverSpans.length ? hoverSpans[half === 'left' ? 0 : hoverSpans.length - 1] : null;
+
+  /* ---- camera follows the probe, then the flying book ---- */
+  const cam = useFollowCam(A02_CAMERA, phase);
+  const camKey = useRef({ picks: state.picks.length, passed });
+  useEffect(() => {
+    const k = camKey.current;
+    camKey.current = { picks: state.picks.length, passed };
+    if (passed && !k.passed && view.found !== null) {
+      cam.follow(SETTLE, 1, 0.5);
+      return;
+    }
+    if (k.picks === state.picks.length) return;
+    if (state.picks.length === 0) {
+      cam.home();
+      return;
+    }
+    const k0 = view.found ?? view.mid!;
+    const p = bookPosition(k0);
+    const n = Math.min(1, state.picks.length / 14);
+    const point: V3 = remaining <= MAG_MAX ? [p[0] / 2, (p[1] + MAG_Y) / 2 + 0.3, 1.1] : [p[0], p[1] + 0.2, 0];
+    cam.follow(point, 0.25 + 0.4 * n, 1 - 0.32 * n);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.picks.length, passed]);
+
   return (
     <group>
       <DieFloor size={40} color={COLORS.world.algo} />
@@ -158,6 +529,17 @@ export function BookshelfScene({ state, quality }: LevelViewProps<SearchState, S
         <meshStandardMaterial color={COLORS.wafer} metalness={0.2} roughness={0.9} />
       </mesh>
       <InstancedCells cells={cells} size={1} emissive={quality === 'low' ? 0.45 : 0.6} />
+      {/* invisible pick surface over the spines: one plane, so hover stays cheap */}
+      <mesh position={[0, TOP_Y + ROW_H - 0.04 - (ROWS * ROW_H) / 2, 0.1]} onClick={onWallClick} onPointerMove={onWallMove} onPointerOut={onWallOut}>
+        <planeGeometry args={[wallW, ROWS * ROW_H]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
+      </mesh>
+      <HalfHighlight view={view} half={half} />
+      {hoverAnchor ? (
+        <Label position={[hoverLabelX(hoverAnchor, half === 'left'), TOP_Y - hoverAnchor[0] * ROW_H + 0.16, 0.2]} tone="cyan" size="sm">
+          点这里：目标{half === 'left' ? '在前半段' : '在后半段'}
+        </Label>
+      ) : null}
 
       {/* the part still in play, bracketed */}
       {view.found === null ? (
@@ -166,31 +548,15 @@ export function BookshelfScene({ state, quality }: LevelViewProps<SearchState, S
           <GlowLine points={[[hiPos[0] + BOOK_W, hiPos[1] - 0.02, 0.14], [hiPos[0] + BOOK_W, hiPos[1] + 0.3, 0.14]]} color={COLORS.cyan} width={2.5} intensity={0.9} />
         </group>
       ) : null}
-      {midPos ? (
-        <group>
-          <DownArrow at={[midPos[0], midPos[1] + 0.3, 0.1]} color={COLORS.gold} height={0.7} />
-          <Label position={[midPos[0], midPos[1] + 1.25, 0.1]} tone="gold" size="md">
-            中间：第 {view.mid! + 1} 本 <span className="mono">{SHELF[view.mid!]}</span>
-          </Label>
-          <PulseRing position={[midPos[0], midPos[1] + 0.12, 0.15]} color={COLORS.gold} radius={0.35} trigger={state.picks.length} />
-        </group>
-      ) : null}
-      {foundPos ? (
-        <group>
-          <DownArrow at={[foundPos[0], foundPos[1] + 0.3, 0.1]} color={COLORS.green} height={0.7} />
-          <Label position={[foundPos[0], foundPos[1] + 1.25, 0.1]} tone="green" size="md">
-            找到：第 {view.found! + 1} 本，比较了 {state.picks.length} 次
-          </Label>
-          <PulseRing position={[foundPos[0], foundPos[1] + 0.12, 0.15]} color={COLORS.green} radius={0.8} trigger={state.picks.length} />
-        </group>
-      ) : null}
+
+      <Lens view={view} mistakes={state.mistakes} canPick={canPick} onHit={onLensClick} />
 
       {/* where earlier probes landed */}
       {view.past.map((k, n) => {
         const p = bookPosition(k);
         // Keep the gold / green caption readable: skip numbers that would sit underneath it.
         const anchor = midPos ?? foundPos;
-        if (anchor && Math.abs(p[0] - anchor[0]) < 2.2 && p[1] > anchor[1] + 0.4 && p[1] < anchor[1] + 1.7) return null;
+        if (anchor && Math.abs(p[0] - anchor[0]) < 2.2 && p[1] > anchor[1] - 0.2 && p[1] < anchor[1] + 1.3) return null;
         return (
           <Label key={n} position={[p[0], p[1] - 0.06, 0.2]} size="sm" tone="cyan">
             {n + 1}
@@ -198,11 +564,17 @@ export function BookshelfScene({ state, quality }: LevelViewProps<SearchState, S
         );
       })}
 
-      <Magnifier view={view} quality={quality} />
+      <ZoomStrip view={view} quality={quality} />
+      <FlyingBook index={view.found ?? TARGET_INDEX} run={flown} picks={state.picks.length} />
 
       <Label position={[0, TOP_Y + 0.62, 0]} size="lg" tone="default">
         要找的学号 <span className="mono">{TARGET}</span>　剩下 {remaining.toLocaleString('en-US')} 本
       </Label>
+      {canPick ? (
+        <Label position={[0, TOP_Y + 0.2, 0]} size="sm" tone="dim">
+          可以直接点书墙：点前半段或后半段，点放大镜表示就是它
+        </Label>
+      ) : null}
 
       {racing ? (
         <group>

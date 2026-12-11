@@ -283,6 +283,11 @@ export function Stage({
   const dpr = high ? (flags.fullDpr ? maxDpr : Math.min(maxDpr, 1.25)) : Math.min(maxDpr, 1.25);
   const focus = useDoubleClickFocus(camera);
   const blur = high && flags.focusBlur && (cinematic || introActive);
+  // A page left before its renderer exists (an early click or Enter) must not build one under the
+  // veil: context creation and shader compiles would stall the leave and delay the next page.
+  const created = useRef(false);
+  const [abandoned, setAbandoned] = useState(false);
+  useEffect(() => stageBridge.onLeave(() => !created.current && setAbandoned(true)), []);
   return (
     <div
       className={['stage', className ?? ''].filter(Boolean).join(' ')}
@@ -293,6 +298,7 @@ export function Stage({
       role="img"
       aria-label={ariaLabel}
     >
+      {abandoned ? null : (
       <Canvas
         key={quality}
         dpr={dpr}
@@ -301,6 +307,7 @@ export function Stage({
         gl={{ antialias: !high, powerPreference: 'high-performance', preserveDrawingBuffer: !high }}
         camera={{ position: [...camera.position], fov: 42, near: 0.1, far: 400 }}
         onCreated={({ scene }) => {
+          created.current = true;
           scene.background = new THREE.Color('#070816');
           scene.fog = new THREE.Fog('#070816', fog[0], fog[1]);
         }}
@@ -358,6 +365,7 @@ export function Stage({
           </EffectComposer>
         ) : null}
       </Canvas>
+      )}
     </div>
   );
 }

@@ -27,8 +27,9 @@ const SEAT_R = 3.9;
 const ROD_R = 1.55;
 const PLATE_R = 1.75;
 const ROD_LEN = 1.15;
-/** The level's default camera (mirrors `camera` in O07.level.tsx), restored when the round changes. */
-const HOME_CAM = { position: [2.4, 17.5, 10.5] as V3, target: [2.4, -4.4, -2.9] as V3 };
+/** The level's default camera (O07.level.tsx uses it), restored when the round changes. */
+export const O07_CAMERA = { position: [2.4, 17.5, 10.5] as V3, target: [2.4, -4.4, -2.9] as V3 };
+const HOME_CAM = O07_CAMERA;
 /** Seconds each diner eats during the pass show. */
 const TURN_S = 1.7;
 

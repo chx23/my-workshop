@@ -1,5 +1,5 @@
 import type { LevelModule } from '../../../platform/contracts.ts';
-import { DiningScene } from '../scenes/DiningScene.tsx';
+import { DiningScene, O07_CAMERA } from '../scenes/DiningScene.tsx';
 import { O07Panel } from '../ui/O07Panel.tsx';
 import { autoSolveO07, createO07State, gradeO07, reduceO07, serializeO07, type O07Action, type O07State } from './O07.runtime.ts';
 
@@ -27,7 +27,7 @@ const O07: LevelModule<O07State, O07Action> = {
   serializeDraft: serializeO07,
   Scene: DiningScene,
   Panel: O07Panel,
-  camera: { position: [2.4, 17.5, 10.5], target: [2.4, -4.4, -2.9] },
+  camera: O07_CAMERA,
   intro: [
     { position: [0, 7, 5], target: [0, 0.2, -1.2], durationMs: 2600, caption: '圆桌边坐着五位哲学家，每两人之间放一把叉子。' },
     { position: [3, 3.5, 2.5], target: [0, 0.4, -1.6], durationMs: 2400, caption: '要拿到左右两把才能吃。点一位哲学家，他就做下一步。' },

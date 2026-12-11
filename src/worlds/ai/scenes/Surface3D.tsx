@@ -1,5 +1,7 @@
-import { useMemo } from 'react';
+import type { ThreeEvent } from '@react-three/fiber';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { contourSegments } from './contours.ts';
 
 /**
  * A height-field surface y = height(x, z) over a rectangle, with per-vertex colours. The
@@ -14,6 +16,11 @@ export function Surface3D({
   opacity = 0.85,
   wire = false,
   deps,
+  finish = 'plain',
+  contours,
+  onClick,
+  onPointerOver,
+  onPointerOut,
 }: {
   height: (x: number, z: number) => number;
   /** RGB in 0..1 for a vertex. */
@@ -24,6 +31,13 @@ export function Surface3D({
   opacity?: number;
   wire?: boolean;
   deps: unknown;
+  /** `satin`: opaque, soft-sheen physical material (for a surface the player reads closely). */
+  finish?: 'plain' | 'satin';
+  /** Iso-height lines drawn on the surface at these heights (y values). */
+  contours?: { readonly levels: readonly number[]; readonly color: THREE.ColorRepresentation; readonly opacity?: number };
+  onClick?: (e: ThreeEvent<MouseEvent>) => void;
+  onPointerOver?: (e: ThreeEvent<PointerEvent>) => void;
+  onPointerOut?: (e: ThreeEvent<PointerEvent>) => void;
 }) {
   const geom = useMemo(() => {
     const g = new THREE.PlaneGeometry(x[1] - x[0], z[1] - z[0], res, res);
@@ -46,11 +60,31 @@ export function Surface3D({
     return g;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deps, res]);
+  const levelKey = contours ? contours.levels.join(',') : '';
+  const lines = useMemo(() => {
+    if (!contours) return null;
+    const pos = geom.attributes.position as THREE.BufferAttribute;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(contourSegments(pos.array, res + 1, res + 1, contours.levels, 0.025), 3));
+    return g;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geom, levelKey]);
+  useEffect(() => () => geom.dispose(), [geom]);
+  useEffect(() => () => lines?.dispose(), [lines]);
   return (
     <group>
-      <mesh geometry={geom}>
-        <meshStandardMaterial vertexColors transparent opacity={opacity} side={THREE.DoubleSide} roughness={0.55} metalness={0.05} emissive="#ffffff" emissiveIntensity={0.08} depthWrite={opacity >= 1} />
+      <mesh geometry={geom} onClick={onClick} onPointerOver={onPointerOver} onPointerOut={onPointerOut}>
+        {finish === 'satin' ? (
+          <meshPhysicalMaterial vertexColors side={THREE.DoubleSide} roughness={0.5} metalness={0.04} sheen={0.35} sheenRoughness={0.5} sheenColor="#d9dcff" clearcoat={0.1} clearcoatRoughness={0.4} envMapIntensity={0.45} />
+        ) : (
+          <meshStandardMaterial vertexColors transparent opacity={opacity} side={THREE.DoubleSide} roughness={0.55} metalness={0.05} emissive="#ffffff" emissiveIntensity={0.08} depthWrite={opacity >= 1} />
+        )}
       </mesh>
+      {lines && contours ? (
+        <lineSegments geometry={lines}>
+          <lineBasicMaterial color={contours.color} transparent opacity={contours.opacity ?? 0.6} toneMapped={false} />
+        </lineSegments>
+      ) : null}
       {wire ? (
         <mesh geometry={geom}>
           <meshBasicMaterial wireframe vertexColors transparent opacity={0.22} toneMapped={false} />

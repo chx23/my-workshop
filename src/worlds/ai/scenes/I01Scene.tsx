@@ -58,6 +58,7 @@ function ManualTree({ state, dispatch, autoPlaying, quality, mode }: LevelViewPr
         layout={MANUAL_LAYOUT}
         nodeScale={1.25}
         orderLabels
+        inspect
         flagged={dev >= 0 ? picks[dev] : null}
         onPick={autoPlaying || full ? undefined : (id) => dispatch({ type: 'expand', mode, id })}
         pickable={(id) => tree.isOpen(id)}
@@ -72,7 +73,7 @@ function ManualTree({ state, dispatch, autoPlaying, quality, mode }: LevelViewPr
   );
 }
 
-function RunTree({ state, quality }: LevelViewProps<I01State, I01Action>) {
+function RunTree({ state, quality, phase, grade }: LevelViewProps<I01State, I01Action>) {
   const ran = state.ran;
   const run = useMemo(() => (ran ? runOf(ran, 400) : null), [ran]);
   const total = run ? run.order.length : 0;
@@ -100,6 +101,8 @@ function RunTree({ state, quality }: LevelViewProps<I01State, I01Action>) {
         nodeScale={Math.min(0.9, ringGap * 0.55)}
         path={done ? run.path : []}
         goalId={done ? run.goalId : null}
+        inspect
+        thread={done && phase === 'result' && grade?.passed === true}
       />
       <Label position={[TREE_ORIGIN[0], TREE_ORIGIN[1] + 1.6, 0]} tone={!done ? 'accent' : found && !overBudget ? 'green' : 'coral'} size="lg">
         {!done

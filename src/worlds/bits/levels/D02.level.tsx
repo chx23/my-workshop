@@ -1,5 +1,5 @@
 import type { LevelModule } from '../../../platform/contracts.ts';
-import { RingScene } from '../scenes/RingScene.tsx';
+import { D02_CAMERA, RingScene } from '../scenes/RingScene.tsx';
 import { D02Panel } from '../ui/D02Panel.tsx';
 import { autoSolveD02, createD02State, gradeD02, reduceD02, serializeD02, type D02Action, type D02State } from './D02.runtime.ts';
 
@@ -31,7 +31,7 @@ const D02: LevelModule<D02State, D02Action> = {
   serializeDraft: serializeD02,
   Scene: RingScene,
   Panel: D02Panel,
-  camera: { position: [3, 16.5, 16], target: [3, -2.8, 0.6] },
+  camera: D02_CAMERA,
   intro: [
     { position: [0, 2.4, 9], target: [0, 1.2, 3], durationMs: 2400, caption: '4 位只有 16 种位模式。把它们按顺序围成一圈。' },
     { position: [6.5, 5, 4], target: [0, 1, 0], durationMs: 2600, caption: '柱子越高，代表的数越大。补码的坡在 7 和 −8 之间断开，那道红线就是接缝。' },

@@ -20,7 +20,7 @@ import { dampK, pickForBook, rowSpans, shelfIndexAt, springStep, type HalfPick }
  * shelf, flies towards the viewer and settles there, glowing.
  */
 
-export const A02_CAMERA = { position: [-8, 6.05, 17.5], target: [2.1, 2.6, 0] } as const;
+export const A02_CAMERA = { position: [-8, 6.05, 19.3], target: [2.1, 2.1, 0] } as const;
 
 export const ROWS = 20;
 export const COLS = SHELF_SIZE / ROWS;
@@ -69,29 +69,85 @@ function viewOf(state: SearchState): View {
 
 const DARK = lerpColor(COLORS.bit0, COLORS.wafer, 0.35);
 
-function buildCells(view: View, prev: View, t: number, flown: boolean): CellSpec[] {
-  const cells: CellSpec[] = new Array(SHELF_SIZE);
-  const live = COLORS.world.algo;
-  for (let k = 0; k < SHELF_SIZE; k += 1) {
-    const [x, y] = bookPosition(k);
-    const h = heightOf(k);
-    const inNow = k >= view.lo && k <= view.hi;
-    const inPrev = k >= prev.lo && k <= prev.hi;
-    // Books that just got ruled out sink and fade to dark over the clock; older ones stay dark.
-    const sink = inNow ? 0 : inPrev ? t : 1;
-    const hh = h * (1 - 0.55 * sink);
-    const shade = lerpColor(live, COLORS.ink2, ((k * 7919) % 13) / 30);
-    let color = sink === 0 ? shade : lerpColor(shade, DARK, 0.25 + 0.75 * sink);
-    if (k === view.mid) color = COLORS.gold;
-    if (k === view.found) color = COLORS.green;
-    if (flown && k === view.found) {
-      // the gap the book left behind
-      cells[k] = { position: [x, y + 0.01, -0.06], scale: [BOOK_W * 0.82, 0.02, 0.04], color: COLORS.wafer };
-      continue;
+/** Fixed book spines. Halving a range only changes uniforms, even on a 30,000-record wall. */
+function Spines({ view, prev, sink, flown, high }: { view: View; prev: View; sink: number; flown: boolean; high: boolean }) {
+  const range = useMemo(() => new THREE.Vector4(), []);
+  const probe = useMemo(() => new THREE.Vector4(), []);
+  range.set(view.lo, view.hi, prev.lo, prev.hi);
+  probe.set(view.mid ?? -1, view.found ?? -1, sink, flown ? 1 : 0);
+  const field = useMemo(() => {
+    const book = new THREE.BoxGeometry(BOOK_W * 0.82, 1, 0.16);
+    const g = new THREE.InstancedBufferGeometry();
+    g.setIndex(book.index);
+    for (const [name, attr] of Object.entries(book.attributes)) g.setAttribute(name, attr);
+    const data = new Float32Array(SHELF_SIZE * 4);
+    for (let i = 0; i < SHELF_SIZE; i++) {
+      const [x, y] = bookPosition(i);
+      data.set([x, y, heightOf(i), i], i * 4);
     }
-    cells[k] = { position: [x, y + hh / 2, 0], scale: [BOOK_W * 0.82, hh, 0.16], color };
-  }
-  return cells;
+    g.setAttribute('spine', new THREE.InstancedBufferAttribute(data, 4));
+    g.instanceCount = SHELF_SIZE;
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.35, toneMapped: false });
+    m.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, {
+        bounds: { value: range }, probe: { value: probe },
+        spineColors: { value: [COLORS.world.algo, COLORS.ink2, DARK, COLORS.gold, COLORS.green].map((c) => new THREE.Color(c)) },
+      });
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+        attribute vec4 spine;
+        uniform vec4 bounds, probe;
+        uniform vec3 spineColors[5];
+        varying vec3 tint;`)
+        .replace('#include <begin_vertex>', `
+        float index = spine.w;
+        bool live = index >= bounds.x && index <= bounds.y;
+        bool wasLive = index >= bounds.z && index <= bounds.w;
+        float drop = live ? 0.0 : (wasLive ? probe.z : 1.0);
+        vec3 transformed = vec3(position.x + spine.x, (position.y + 0.5) * spine.z * (1.0 - 0.55 * drop) + spine.y, position.z - 0.06 * drop);
+        tint = mix(spineColors[0], spineColors[1], mod(index,13.0)/30.0);
+        tint = mix(tint,spineColors[2], drop);
+        if(index == probe.x) tint = spineColors[3];
+        if(index == probe.y) {
+          tint = spineColors[4];
+          if(probe.w > 0.5) transformed = vec3(0.0);
+        }`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 tint;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= tint;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += tint * 0.085;');
+    };
+    return { g, m };
+  }, [range, probe]);
+  useEffect(() => () => { field.g.dispose(); field.m.dispose(); }, [field]);
+  return <mesh geometry={field.g} material={field.m} frustumCulled={false} receiveShadow={high} />;
+}
+
+/** Steel guides, depth stops and one pair of brass indicators for every shelf in range. */
+function IndexRail({ view, high }: { view: View; high: boolean }) {
+  const cells = useMemo(() => {
+    const parts: CellSpec[] = [];
+    const width = COLS * BOOK_W;
+    for (let row = 0; row < ROWS; row++) {
+      const y = TOP_Y - row * ROW_H;
+      parts.push({ position: [0, y - 0.02, 0], scale: [width + 0.22, 0.04, 0.36], color: COLORS.ink3 });
+      const active = row >= Math.floor(view.lo / COLS) && row <= Math.floor(view.hi / COLS);
+      for (const side of [-1, 1]) {
+        parts.push({ position: [side * (width / 2 + 0.19), y + 0.12, 0.21], scale: [0.15, 0.13, 0.06], color: active ? COLORS.gold : COLORS.bit0 });
+        if (high) parts.push({ position: [side * (width / 2 + 0.33), y, 0.1], scale: [0.09, 0.045, 0.1], color: COLORS.ink2 });
+      }
+    }
+    return parts;
+  }, [view, high]);
+  return <>
+    <InstancedCells cells={cells} size={1} emissive={0.35} />
+    {[-1, 1].map((side) => (
+      <mesh key={side} position={[side * (COLS * BOOK_W / 2 + 0.21), TOP_Y / 2 + 0.14, -0.06]}>
+        <boxGeometry args={[0.32, TOP_Y + 0.33, 0.5]} />
+        <meshStandardMaterial color={COLORS.ink3} metalness={0.82} roughness={0.26} />
+      </mesh>
+    ))}
+  </>;
 }
 
 /** When few books remain, a strip in front shows them one by one, three times as tall. */
@@ -432,10 +488,6 @@ export function BookshelfScene({ state, dispatch, quality, phase, grade, autoPla
   const sinkT = useReplayClock(state.picks.length, 1);
   const passed = phase === 'result' && Boolean(grade?.passed);
   const flown = passed && view.found !== null;
-  // Quantise the sink animation so the 30,000 instances are re-uploaded a handful of times.
-  const sinkPhase = quality === 'low' ? 1 : Math.round(ease(sinkT) * 5) / 5;
-  const cells = useMemo(() => buildCells(view, state.picks.length === 0 ? view : prev, sinkPhase, flown), [view, prev, sinkPhase, state.picks.length, flown]);
-
   const raceEnd = 5;
   const raceT = useReplayClock(state.raceTick, raceEnd);
   const racing = state.raceTick > 0;
@@ -447,7 +499,6 @@ export function BookshelfScene({ state, dispatch, quality, phase, grade, autoPla
   const loPos = bookPosition(view.lo);
   const hiPos = bookPosition(view.hi);
   const remaining = view.hi - view.lo + 1;
-  const boards = Array.from({ length: ROWS }, (_, r) => r);
   const wallW = COLS * BOOK_W;
 
   /* ---- answering on the wall ---- */
@@ -518,17 +569,12 @@ export function BookshelfScene({ state, dispatch, quality, phase, grade, autoPla
   return (
     <group>
       <DieFloor size={40} color={COLORS.world.algo} />
-      {boards.map((r) => (
-        <mesh key={r} position={[0, TOP_Y - r * ROW_H - 0.012, 0]}>
-          <boxGeometry args={[wallW + 0.2, 0.024, 0.24]} />
-          <meshStandardMaterial color={COLORS.oxide2} metalness={0.4} roughness={0.5} />
-        </mesh>
-      ))}
+      <IndexRail view={view} high={quality === 'high'} />
       <mesh position={[0, TOP_Y - ((ROWS - 1) * ROW_H) / 2 + 0.1, -0.14]}>
         <planeGeometry args={[wallW + 0.4, ROWS * ROW_H + 0.3]} />
         <meshStandardMaterial color={COLORS.wafer} metalness={0.2} roughness={0.9} />
       </mesh>
-      <InstancedCells cells={cells} size={1} emissive={quality === 'low' ? 0.45 : 0.6} />
+      <Spines view={view} prev={prev} sink={quality === 'low' || !state.picks.length ? 1 : ease(sinkT)} flown={flown} high={quality === 'high'} />
       {/* invisible pick surface over the spines: one plane, so hover stays cheap */}
       <mesh position={[0, TOP_Y + ROW_H - 0.04 - (ROWS * ROW_H) / 2, 0.1]} onClick={onWallClick} onPointerMove={onWallMove} onPointerOut={onWallOut}>
         <planeGeometry args={[wallW, ROWS * ROW_H]} />

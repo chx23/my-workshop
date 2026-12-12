@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { sfx } from '../../../platform/audio/sfx.ts';
-import { ChipBlock, COLORS, DieFloor, GlowLine, Label, Packet, glowColor, type V3 } from '../../../platform/three/primitives.tsx';
+import { ChipBlock, COLORS, DieFloor, GlowLine, InstancedCells, Label, Packet, glowColor, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
 import { stackAt } from '../engine/recursion.ts';
 import { REC_PROGRAMS, beats, programOf, replayUnlocked, traceOf, type RecAction, type RecProgramId, type RecState } from '../levels/recursionRuntime.ts';
 import { motionReduced, useFollowCam } from './stageFx.tsx';
@@ -111,6 +111,17 @@ export function StackTowerScene({ state, dispatch, quality, phase, grade, autoPl
   );
   const groups = useRef<(THREE.Group | null)[]>([]);
   const tokens = useRef<(THREE.Group | null)[]>([]);
+  const head = useRef<THREE.Group>(null);
+  const stops = useMemo(() => {
+    const cells: CellSpec[] = [];
+    for (let d = 0; d < MAX_SLOTS; d++) {
+      for (const sign of [-1, 1]) {
+        cells.push({ position: [sign * 1.64, slabY(d), -0.85], scale: [0.35, 0.14, 0.43], color: COLORS.ink3 });
+        cells.push({ position: [sign * 1.64, slabY(d), -0.62], scale: [0.18, 0.04, 0.05], color: COLORS.ink });
+      }
+    }
+    return cells;
+  }, []);
   const light = useRef<THREE.PointLight>(null);
   const ring = useRef<THREE.Mesh>(null);
   const ringT = useRef(-1);
@@ -141,6 +152,7 @@ export function StackTowerScene({ state, dispatch, quality, phase, grade, autoPl
     if (passed && !wasPassed.current && !motionReduced()) {
       showT.current = 0;
       snap(0);
+      push(0);
       setShowing(true);
     }
     wasPassed.current = passed;
@@ -178,6 +190,11 @@ export function StackTowerScene({ state, dispatch, quality, phase, grade, autoPl
   const boost = quality === 'low' ? 1.8 : 1; // no bloom on low: let the plates' data colour carry
   useFrame((_, dt) => {
     const reduced = motionReduced();
+    if (showT.current >= 0 && (reduced || !passed)) {
+      showT.current = -1;
+      snap(live.current.frames);
+      setShowing(false);
+    }
     if (showT.current >= 0) {
       const t0 = showT.current;
       const t1 = (showT.current += Math.min(dt, 0.1));
@@ -213,7 +230,7 @@ export function StackTowerScene({ state, dispatch, quality, phase, grade, autoPl
       } else s.fade = 0;
       s.flash = Math.max(0, s.flash - dt * 2.4);
       const y = slabY(d) + s.off + lift;
-      if (d === live.current.top && !inShow) topY = y;
+      if (inShow ? s.on : d === live.current.top) topY = y;
       if (g) {
         g.position.y = y;
         g.scale.setScalar(s.fade > 0.002 ? 1 : 1e-4);
@@ -252,6 +269,10 @@ export function StackTowerScene({ state, dispatch, quality, phase, grade, autoPl
       tk.scale.setScalar(Math.max(1e-4, shrink));
       if (shrink === 0) s.tok = -1;
     });
+    if (head.current) {
+      const y = head.current.position.y;
+      head.current.position.y = reduced ? topY : y + (topY - y) * dampK(14, dt);
+    }
     if (light.current) {
       light.current.position.y += (topY + 0.6 - light.current.position.y) * dampK(8, dt);
       const want = live.current.frames > 0 || inShow ? 6 : 0;
@@ -284,6 +305,28 @@ export function StackTowerScene({ state, dispatch, quality, phase, grade, autoPl
   return (
     <group>
       <DieFloor size={30} color={COLORS.world.algo} />
+      {/* Twin rails with a physical stack pointer at the active frame. */}
+      <group position={[TOWER_X, 0, 0]}>
+        <InstancedCells cells={stops} size={1} emissive={0.25} />
+        {[-1, 1].map((sign) => (
+          <mesh key={sign} position={[sign * 1.64, slabY(MAX_SLOTS) / 2, -0.84]}>
+            <cylinderGeometry args={[0.085, 0.085, slabY(MAX_SLOTS), quality === 'high' ? 24 : 10]} />
+            <meshStandardMaterial color={COLORS.ink} roughness={0.26} metalness={0.84} />
+          </mesh>
+        ))}
+        <group ref={head} position={[0, slabY(0), 0]} visible={frames.length > 0 || showing}>
+          <mesh position={[0, 0, -1.15]}>
+            <boxGeometry args={[3.68, 0.26, 0.19]} />
+            <meshStandardMaterial color={COLORS.ink2} metalness={0.8} roughness={0.32} />
+          </mesh>
+          {[-1, 1].map((sign) => (
+            <mesh key={sign} position={[1.7 * sign, 0, -0.38]}>
+              <boxGeometry args={[0.32, 0.21, 1.65]} />
+              <meshStandardMaterial color={COLORS.gold} emissive={COLORS.gold} emissiveIntensity={0.33} metalness={0.68} roughness={0.23} />
+            </mesh>
+          ))}
+        </group>
+      </group>
       {/* base plate of the stack: click it (or any plate) to step the replay */}
       <ChipBlock position={[TOWER_X, 0.04, 0]} size={[PLATE[0] + 0.5, 0.08, PLATE[2] + 0.4]} color={COLORS.world.algo} glow={0.15} onClick={canStep ? step : undefined} />
       <mesh ref={ring} geometry={geo.ring} material={ringMat} position={[TOWER_X, 0.1, 0]} rotation={[-Math.PI / 2, 0, 0]} />

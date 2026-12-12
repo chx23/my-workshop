@@ -194,6 +194,41 @@ function useTicks(): THREE.BufferGeometry {
   return geom;
 }
 
+/** A pair of brass gears inside the dial. The two pitch radii share the same tooth spacing. */
+function Gear({ radius, teeth, color }: { radius: number; teeth: number; color: string }) {
+  const shape = useMemo(() => {
+    const outline = new THREE.Shape();
+    for (let tooth = 0; tooth < teeth; tooth++) {
+      for (const [step, r] of [[0, radius - 0.038], [0.2, radius - 0.038], [0.32, radius + 0.034], [0.67, radius + 0.034], [0.8, radius - 0.038]]) {
+        const a = (tooth + step) * TAU / teeth;
+        const x = r * Math.cos(a), y = r * Math.sin(a);
+        if (tooth + step === 0) outline.moveTo(x, y);
+        else outline.lineTo(x, y);
+      }
+    }
+    outline.closePath();
+    for (let index = 0; index < 6; index++) {
+      const a = index * TAU / 6;
+      const hole = new THREE.Path();
+      hole.absarc(radius * 0.55 * Math.cos(a), radius * 0.55 * Math.sin(a), radius * 0.16, 0, TAU, true);
+      outline.holes.push(hole);
+    }
+    return outline;
+  }, [radius, teeth]);
+  return (
+    <>
+      <mesh>
+        <extrudeGeometry args={[shape, { depth: 0.014, bevelSize: 0.004, bevelThickness: 0.005, bevelSegments: 1, curveSegments: 6 }]} />
+        <meshStandardMaterial color={color} metalness={0.75} roughness={0.34} emissive={color} emissiveIntensity={0.12} />
+      </mesh>
+      <mesh rotation-x={Math.PI / 2} position-z={0.012}>
+        <cylinderGeometry args={[0.076, 0.082, 0.028, 12]} />
+        <meshStandardMaterial color={COLORS.ink} metalness={0.9} roughness={0.18} />
+      </mesh>
+    </>
+  );
+}
+
 /**
  * The dial with its hands. One frame loop drives the hand through simulated time, lights the
  * sectors it has swept, colours the hand's tip after the running process, lifts that process's
@@ -219,6 +254,9 @@ function Clockwork({
   const ticks = useTicks();
   const hand = useRef<THREE.Group>(null);
   const hourHand = useRef<THREE.Group>(null);
+  const drive = useRef<THREE.Group>(null);
+  const follower = useRef<THREE.Group>(null);
+  const { shadows: detailed } = useFxFlags();
   const tipMat = useRef<THREE.MeshBasicMaterial>(null);
   const tipColor = useMemo(() => new THREE.Color(), []);
   const clock = useRef<{ t: number; cur: number; lastText: string; textAt: number; laps: number; dial: DialData | null }>({ t: 0, cur: -1, lastText: '', textAt: 0, laps: 0, dial: null });
@@ -262,7 +300,11 @@ function Clockwork({
         c.cur = next;
       }
     }
-    if (hand.current) hand.current.rotation.z = reduced ? -0.6 : -a;
+    const angle = reduced ? -0.6 : -a;
+    if (hand.current) hand.current.rotation.z = angle;
+    if (drive.current) drive.current.rotation.z = angle;
+    // 18:12 mesh, two laps per complete phase. At rest a tooth faces a valley.
+    if (follower.current) follower.current.rotation.z = Math.PI / 12 - 1.5 * (angle - TAU * (c.laps % 2));
     if (hourHand.current) hourHand.current.rotation.z = reduced ? -2.4 : -((c.laps + c.t / LAP_S) / 12) * TAU;
 
     const part = c.cur >= 0 ? parts[c.cur] : null;
@@ -277,7 +319,7 @@ function Clockwork({
       const g = chips.current[i];
       if (!g) continue;
       const on = !reduced && i === running ? 1 : 0;
-      g.position.y += (on * 0.32 - g.position.y) * k;
+      g.position.y += (0.08 + on * 0.23 - g.position.y) * k;
       const glow = g.children[1] as THREE.Mesh | undefined;
       const m = glow?.material as THREE.MeshBasicMaterial | undefined;
       if (m) m.opacity += (on * 0.85 - m.opacity) * k;
@@ -317,15 +359,25 @@ function Clockwork({
       <mesh geometry={ticks} position={[0, 0, 0.012]}>
         <meshBasicMaterial color={glowColor(COLORS.ink2, 0.9)} toneMapped={false} />
       </mesh>
+      {detailed ? (
+        <>
+          <group ref={drive} position={[0, 0, 0.014]}>
+            <Gear radius={0.468} teeth={18} color={COLORS.gold} />
+          </group>
+          <group ref={follower} position={[0.78, 0, 0.014]}>
+            <Gear radius={0.312} teeth={12} color={COLORS.ink2} />
+          </group>
+        </>
+      ) : null}
       {/* hour hand: one full turn every twelve laps, like a real clock */}
-      <group ref={hourHand} position={[0, 0, 0.05]}>
+      <group ref={hourHand} position={[0, 0, 0.075]}>
         <mesh position={[0, 0.5, 0]}>
           <boxGeometry args={[0.13, 1.0, 0.05]} />
           <meshPhysicalMaterial color={COLORS.ink2} metalness={0.9} roughness={0.25} clearcoat={1} />
         </mesh>
       </group>
       {/* second hand: one lap = the dial window of simulated time */}
-      <group ref={hand} position={[0, 0, 0.1]}>
+      <group ref={hand} position={[0, 0, 0.13]}>
         <mesh position={[0, (R_OUT - 0.1) / 2 - 0.2, 0]}>
           <boxGeometry args={[0.05, R_OUT + 0.3, 0.035]} />
           <meshPhysicalMaterial color={COLORS.ink} metalness={0.85} roughness={0.2} clearcoat={1} emissive={COLORS.ink} emissiveIntensity={0.25} />
@@ -518,10 +570,25 @@ export function ClockTowerScene({ state, dispatch, phase, grade, autoPlaying }: 
   return (
     <group>
       <DieFloor size={40} color={COLORS.world.os} />
+      {/* Tie rods continue down to the process sockets. */}
+      {[-1, 1].map((side) => (
+        <group key={side} position={[DIAL[0] + side * 3.26, 0, DIAL[2] - 0.1]}>
+          <mesh position-y={4}>
+            <cylinderGeometry args={[0.13, 0.13, 8, shadows ? 24 : 10]} />
+            <meshStandardMaterial color={COLORS.ink2} roughness={0.23} metalness={0.86} />
+          </mesh>
+          {[0.16, 1.4, 7.82].map((y) => (
+            <mesh key={y} position-y={y}>
+              <cylinderGeometry args={[0.22, 0.22, 0.28, 8]} />
+              <meshStandardMaterial color={COLORS.gold} roughness={0.34} metalness={0.8} />
+            </mesh>
+          ))}
+        </group>
+      ))}
       {/* tower */}
-      <ChipBlock position={[DIAL[0], 3.4, DIAL[2] - 0.55]} size={[6.6, 6.8, 0.7]} color={COLORS.world.os} glow={0} />
-      <mesh position={[DIAL[0], 7.45, DIAL[2] - 0.55]} rotation={[0, Math.PI / 4, 0]} castShadow={shadows}>
-        <coneGeometry args={[4.7, 1.4, 4]} />
+      <ChipBlock position={[DIAL[0], 4, DIAL[2] - 0.55]} size={[6.6, 8, 0.7]} color={COLORS.world.os} glow={0} />
+      <mesh position={[DIAL[0], 8.12, DIAL[2] - 0.58]} castShadow={shadows}>
+        <boxGeometry args={[6.95, 0.26, 0.86]} />
         <meshPhysicalMaterial color={COLORS.oxide2} emissive={COLORS.world.os} emissiveIntensity={0.03} metalness={0.6} roughness={0.3} clearcoat={1} clearcoatRoughness={0.2} />
       </mesh>
       <group position={DIAL as unknown as [number, number, number]}>
@@ -569,6 +636,14 @@ export function ClockTowerScene({ state, dispatch, phase, grade, autoPlaying }: 
         const x = DIAL[0] + (i - (ids.length - 1) / 2) * 1.35;
         return (
           <group key={id} position={[x, 0, 1.1]}>
+            <mesh position-y={0.04}>
+              <cylinderGeometry args={[0.64, 0.69, 0.08, 12]} />
+              <meshStandardMaterial color={COLORS.ink3} metalness={0.85} roughness={0.25} />
+            </mesh>
+            <mesh position-y={0.17}>
+              <cylinderGeometry args={[0.18, 0.22, 0.3, 12]} />
+              <meshStandardMaterial color={COLORS.ink} metalness={0.86} roughness={0.23} />
+            </mesh>
             <group ref={(g) => {
                 chips.current[i] = g;
               }}>

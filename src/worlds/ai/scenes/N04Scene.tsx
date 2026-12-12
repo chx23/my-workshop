@@ -37,7 +37,6 @@ const TRAIL_LIFE = 1.3;
 function Ball({ target, color, trail }: { target: V3; color: string; trail: number }) {
   const ref = useRef<THREE.Mesh>(null);
   const beads = useRef<THREE.InstancedMesh>(null);
-  const reduced = stageBridge.motionReduced();
   const mem = useMemo(() => ({ pos: new Float32Array(trail * 3), born: new Float32Array(trail).fill(-1e9), head: 0, last: new THREE.Vector3(1e9, 0, 0), m: new THREE.Matrix4(), q: new THREE.Quaternion(), v: new THREE.Vector3(), s: new THREE.Vector3(), live: false }), [trail]);
   // instance matrices start as identity (unit spheres at the origin): collapse them until used
   useLayoutEffect(() => {
@@ -51,12 +50,15 @@ function Ball({ target, color, trail }: { target: V3; color: string; trail: numb
   useFrame(({ clock }, dt) => {
     const m = ref.current;
     if (!m) return;
+    const reduced = stageBridge.motionReduced();
     const k = reduced ? 1 : 1 - Math.exp(-dt * 7);
     m.position.x += (target[0] - m.position.x) * k;
     m.position.y += (target[1] - m.position.y) * k;
     m.position.z += (target[2] - m.position.z) * k;
     const b = beads.current;
-    if (!b || reduced) return;
+    if (!b) return;
+    b.visible = !reduced;
+    if (reduced) return;
     const now = clock.elapsedTime;
     if (mem.last.x > 1e8) mem.last.copy(m.position);
     if (m.position.distanceToSquared(mem.last) > 0.012) {
@@ -148,6 +150,46 @@ function NextStepGhost({ at: p, show, color }: { at: V3; show: boolean; color: s
   );
 }
 
+/** The readout on the near and right verniers tracks the same (w,b) as the rolling ball. */
+function Verniers({ point, high, alarm }: { point: WB; high: boolean; alarm: boolean }) {
+  const x0 = toX(W_SPAN[0]), x1 = toX(W_SPAN[1]);
+  const z0 = toZ(B_SPAN[1]), z1 = toZ(B_SPAN[0]);
+  const ticks = useMemo(() => {
+    const parts: CellSpec[] = [];
+    const n = high ? 10 : 2;
+    for (let i = Math.ceil(W_SPAN[0] * n); i <= W_SPAN[1] * n; i++) {
+      parts.push({ position: [toX(i / n), -0.08, z1 + 0.29], scale: [0.025, 0.035, i % n ? 0.11 : 0.29], color: i % n ? COLORS.ink3 : COLORS.ink });
+    }
+    for (let i = Math.ceil(B_SPAN[0] * n); i <= B_SPAN[1] * n; i++) {
+      parts.push({ position: [x1 + 0.29, -0.08, toZ(i / n)], scale: [i % n ? 0.11 : 0.29, 0.035, 0.025], color: i % n ? COLORS.ink3 : COLORS.ink });
+    }
+    return parts;
+  }, [high, x1, z1]);
+  return (
+    <group>
+      <mesh position={[(x0 + x1) / 2, -0.35, (z0 + z1) / 2]}>
+        <boxGeometry args={[x1 - x0 + 1, 0.5, z1 - z0 + 1]} />
+        <meshStandardMaterial color={COLORS.ink3} metalness={0.78} roughness={0.33} />
+      </mesh>
+      <InstancedCells size={1} cells={ticks} emissive={0.42} />
+      <group position={[toX(point.w), 0.03, z1 + 0.31]}>
+        <mesh>
+          <boxGeometry args={[0.15, 0.24, 0.58]} />
+          <meshStandardMaterial color={COLORS.gold} emissive={alarm ? COLORS.coral : COLORS.gold} emissiveIntensity={0.5} metalness={0.6} />
+        </mesh>
+        <Label position={[0, 0, 0.6]} tone={alarm ? 'coral' : 'gold'} size="sm">{alarm ? '越界前' : ''}斜率 w = {fmt(point.w, 2)}</Label>
+      </group>
+      <group position={[x1 + 0.31, 0.03, toZ(point.b)]}>
+        <mesh>
+          <boxGeometry args={[0.58, 0.24, 0.15]} />
+          <meshStandardMaterial color={COLORS.cyan} emissive={alarm ? COLORS.coral : COLORS.cyan} emissiveIntensity={0.5} metalness={0.6} />
+        </mesh>
+        <Label position={[0.86, 0, 0]} tone={alarm ? 'coral' : 'cyan'} size="sm">{alarm ? '越界前' : ''}截距 b = {fmt(point.b, 2)}</Label>
+      </group>
+    </group>
+  );
+}
+
 function Bowl({ state, quality, dispatch, autoPlaying }: { state: N04LevelState; quality: LevelViewProps<N04LevelState, N04Action>['quality']; dispatch: LevelViewProps<N04LevelState, N04Action>['dispatch']; autoPlaying: boolean }) {
   const full = useMemo(() => bowlTrail(state), [state.bowlLrs]); // eslint-disable-line react-hooks/exhaustive-deps
   const [hover, setHover] = useState(false);
@@ -170,6 +212,7 @@ function Bowl({ state, quality, dispatch, autoPlaying }: { state: N04LevelState;
   const ballPos: V3 = out ? (() => { const p = shown[shown.length - 1] ?? BOWL_START; const a = at(p); return [a[0], a[1] + 4.5, a[2]]; })() : at(last);
   return (
     <group>
+      <Verniers point={shown.at(-1) ?? BOWL_START} high={quality === 'high'} alarm={out} />
       <Surface3D
         deps="bowl"
         res={quality === 'low' ? 28 : 56}
@@ -222,12 +265,6 @@ function Bowl({ state, quality, dispatch, autoPlaying }: { state: N04LevelState;
       {reached ? <PulseRing position={[toX(BOWL_MIN.w), 0.05, toZ(BOWL_MIN.b)]} color={COLORS.green} radius={1.6} trigger={steps} /> : null}
       <Label position={[OX, 5.2, toZ(B_SPAN[1])]} size="lg" tone={out ? 'coral' : reached ? 'green' : 'accent'}>
         {out ? `η = ${state.bowlLrs[state.bowlLrs.length - 1]}：小球冲出了碗` : steps === 0 ? `η = ${state.lr}，小球在起点` : `第 ${steps} 步，损失 ${fmt(loss, 3)}${steps > BOWL_BUDGET ? '（超过 12 步）' : ''}`}
-      </Label>
-      <Label position={[toX(W_SPAN[1]) + 0.6, 0, toZ(BOWL_MIN.b)]} size="sm" tone="dim">
-        斜率 w
-      </Label>
-      <Label position={[toX(BOWL_MIN.w), 0, toZ(B_SPAN[1]) - 0.6]} size="sm" tone="dim">
-        截距 b
       </Label>
     </group>
   );

@@ -55,6 +55,42 @@ function viewCentre(frame: TmFrame): number {
   return Math.max(frame.head - 3, Math.min(frame.head + 3, mid));
 }
 
+/** A pinch roller turns exactly the distance travelled by the strip along its tangent. */
+function PinchRoller({ x, high, strip }: { x: number; high: boolean; strip: { current: THREE.Group | null } }) {
+  const drum = useRef<THREE.Group>(null);
+  const radius = 0.29;
+  useFrame(() => {
+    if (drum.current && strip.current) drum.current.rotation.z = -strip.current.position.x / radius;
+  });
+  const notches = useMemo(() => {
+    const dots: CellSpec[] = [];
+    for (let k = 0; k < (high ? 12 : 6); k++) {
+      const a = k * Math.PI / (high ? 6 : 3);
+      dots.push({ position: [0.21 * Math.sin(a), 0.21 * Math.cos(a), 0.185], scale: [0.043, 0.043, 0.03], color: k ? COLORS.ink2 : COLORS.gold });
+    }
+    return dots;
+  }, [high]);
+  return (
+    <group position={[x, -BAND_H / 2 - radius - 0.05, 0]}>
+      <mesh position-z={-0.29}>
+        <boxGeometry args={[0.48, 1.19, 0.18]} />
+        <meshStandardMaterial color={COLORS.ink3} metalness={0.9} roughness={0.33} />
+      </mesh>
+      <group ref={drum}>
+        <mesh rotation-x={Math.PI / 2}>
+          <cylinderGeometry args={[radius, radius, 0.35, high ? 40 : 16]} />
+          <meshStandardMaterial color={COLORS.oxide2} metalness={0.46} roughness={0.42} />
+        </mesh>
+        <mesh position-z={0.19} rotation-x={Math.PI / 2}>
+          <cylinderGeometry args={[0.14, 0.16, 0.08, 6]} />
+          <meshStandardMaterial color={COLORS.ink} metalness={0.81} roughness={0.25} />
+        </mesh>
+        <InstancedCells size={1} cells={notches} emissive={0.22} />
+      </group>
+    </group>
+  );
+}
+
 function StateLamps({ states, current, stop }: { states: readonly string[]; current: string; stop: TmStop | null }) {
   const perRow = states.length > 5 ? Math.ceil(states.length / 2) : states.length;
   return (
@@ -118,6 +154,7 @@ function useVisibleHalf(): number {
 }
 
 export function TapeScene({ frames, step, fired, states, stop, quality, title, phase, passed = false, onStep }: TapeSceneProps) {
+  const still = stageBridge.motionReduced();
   const frame = frames[Math.min(step, frames.length - 1)];
   const centre = viewCentre(frame);
   const half = useVisibleHalf();
@@ -147,7 +184,7 @@ export function TapeScene({ frames, step, fired, states, stop, quality, title, p
     const id = window.setTimeout(() => setSpark((k) => k + 1), ETCH_AT * 1000);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
+  }, [step, still]);
 
   // Pass show: restart the wave every few seconds while the result is up (once and steady if motion is reduced).
   useEffect(() => {
@@ -156,15 +193,14 @@ export function TapeScene({ frames, step, fired, states, stop, quality, title, p
       clock.passStatic = false;
       return undefined;
     }
-    const reduced = stageBridge.motionReduced();
-    clock.passStatic = reduced;
-    clock.passAt = clockState.elapsedTime + (reduced ? 0 : PASS_DELAY_S);
-    if (reduced) return undefined;
+    clock.passStatic = still;
+    clock.passAt = clockState.elapsedTime + (still ? 0 : PASS_DELAY_S);
+    if (still) return undefined;
     const id = window.setInterval(() => {
       clock.passAt = clockState.elapsedTime;
     }, PASS_PERIOD_S * 1000);
     return () => window.clearInterval(id);
-  }, [passed, clock, clockState]);
+  }, [passed, still, clock, clockState]);
 
   // Camera follows the head along the tape (only when it moves, and never while the player drags).
   const followed = useRef(false);
@@ -184,7 +220,7 @@ export function TapeScene({ frames, step, fired, states, stop, quality, title, p
   useFrame((st, dt) => {
     const instant = stageBridge.motionReduced();
     const k = instant ? 1 : 1 - Math.exp(-dt * 9);
-    const holding = st.clock.elapsedTime - clock.stepAt < GLIDE_AT;
+    const holding = !instant && st.clock.elapsedTime - clock.stepAt < GLIDE_AT;
     const stripX = -(holding ? clock.fromCentre : centre) * CELL;
     const headX = (holding ? clock.from : frame.head) * CELL;
     if (strip.current) strip.current.position.x += (stripX - strip.current.position.x) * k;
@@ -212,6 +248,15 @@ export function TapeScene({ frames, step, fired, states, stop, quality, title, p
       <DieFloor size={40} y={-5.6} color={COLORS.world.theory} />
       <StateLamps states={states} current={frame.state} stop={stop} />
       <TapeBand width={bandWidth} />
+      {[-1, 1].map((sign) => (
+        <group key={sign}>
+          <PinchRoller x={sign * (half - 0.54)} high={quality === 'high'} strip={strip} />
+          <mesh position={[sign * (bandWidth / 2 - 0.15), RAIL_Y / 2, SHOULDER[2]]}>
+            <cylinderGeometry args={[0.095, 0.13, RAIL_Y, 12]} />
+            <meshStandardMaterial color={COLORS.ink2} metalness={0.82} roughness={0.23} />
+          </mesh>
+        </group>
+      ))}
       {/* overhead rail the read/write carriage runs on */}
       <mesh position={[0, RAIL_Y, SHOULDER[2]]}>
         <boxGeometry args={[bandWidth, 0.06, 0.12]} />

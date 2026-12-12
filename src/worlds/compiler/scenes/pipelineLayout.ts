@@ -133,7 +133,7 @@ function isInstructionLine(text: string): boolean {
   return t.length > 0 && !t.startsWith(';') && !t.startsWith('.');
 }
 
-export function buildPipelineLayout(compiled: CompileResult, root: AstNode | null, opts: { readonly treeTop?: number; readonly treeX?: readonly [number, number] } = {}): PipelineLayout {
+export function buildPipelineLayout(compiled: CompileResult, root: AstNode | null, opts: { readonly treeTop?: number; readonly treeX?: readonly [number, number]; readonly storeLine?: number } = {}): PipelineLayout {
   if (!root) return { root: null, nodes: [], tokens: [], asm: [], asmHidden: 0, beams: [], maxDepth: 0 };
 
   // Breadth-first cut: keep the shallow part of big statements (loops, functions).
@@ -211,7 +211,10 @@ export function buildPipelineLayout(compiled: CompileResult, root: AstNode | nul
   const all = asmTextLines(compiled.assembly);
   const lines: number[] = [];
   if (entry) for (let l = entry.asmStartLine; l <= entry.asmEndLine; l += 1) if (isInstructionLine(all[l - 1] ?? '')) lines.push(l);
-  const shown = lines.slice(0, MAX_ASM);
+  // A pixel() call has more than 12 instructions. Keep the real store visible on selection.
+  const storeRow = opts.storeLine ? lines.indexOf(opts.storeLine) : -1;
+  const start = Math.max(0, storeRow - MAX_ASM + 1);
+  const shown = lines.slice(start, start + MAX_ASM);
   // The column stands on the CPU: the last shown instruction sits just above it (one slot
   // lower when a "more" marker is needed), earlier instructions stack upward.
   const bottom = CPU_POS[1] + 0.9 + (lines.length > shown.length ? ASM_STEP : 0);
@@ -229,7 +232,8 @@ export function buildPipelineLayout(compiled: CompileResult, root: AstNode | nul
     if (!e) continue;
     const rows = asm.filter((a) => a.line >= e.asmStartLine && a.line <= e.asmEndLine).map((a) => rowOf.get(a.line)!);
     if (rows.length === 0) continue;
-    const mid = (asm[Math.min(...rows)].position[1] + asm[Math.max(...rows)].position[1]) / 2;
+    const store = opts.storeLine && rows.includes(storeRow - start) ? asm[storeRow - start] : null;
+    const mid = store ? store.position[1] : (asm[Math.min(...rows)].position[1] + asm[Math.max(...rows)].position[1]) / 2;
     beams.push({
       nodeId: n.node.nodeId,
       from: n.position,

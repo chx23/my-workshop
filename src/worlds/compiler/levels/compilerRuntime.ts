@@ -24,6 +24,7 @@ export type CompilerTab = 'tokens' | 'ast' | 'asm';
 
 export type CompilerSelection =
   | { readonly kind: 'line'; readonly line: number }
+  | { readonly kind: 'pixel'; readonly index: number }
   | { readonly kind: 'node'; readonly nodeId: string }
   | null;
 
@@ -113,6 +114,7 @@ function advance(state: CompilerState, count: number): CompilerState {
 }
 
 export function reduceCompiler(state: CompilerState, action: CompilerAction): CompilerState {
+  if (state.selection?.kind === 'pixel' && action.type !== 'tab') state = { ...state, selection: null };
   switch (action.type) {
     case 'edit': {
       if (action.source === state.source) return state;
@@ -125,7 +127,9 @@ export function reduceCompiler(state: CompilerState, action: CompilerAction): Co
     case 'resetMachine':
       return { ...state, machine: null, playing: false };
     case 'select':
-      return { ...state, selection: action.selection };
+      return action.selection?.kind === 'pixel'
+        ? { ...state, selection: action.selection, playing: false, tab: 'asm' }
+        : { ...state, selection: action.selection };
     case 'tab':
       return { ...state, tab: action.tab };
     case 'play': {
@@ -246,7 +250,16 @@ export function primaryNodeForLine(compiled: CompileResult, source: string, line
 }
 
 export function linkedView(state: CompilerState): LinkedView {
-  const { compiled, selection } = state;
+  const { compiled } = state;
+  let selection = state.selection;
+  let writtenLine: number | undefined;
+  if (selection?.kind === 'pixel') {
+    const store = state.machine?.pixelStores[selection.index];
+    if (!store) return EMPTY_VIEW;
+    writtenLine = compiled.assembled?.addrToLine[store.pc];
+    const e = findMostSpecificSourceMapForAddr(compiled.sourceMap, store.pc);
+    selection = e ? { kind: 'node', nodeId: e.astNodeId } : null;
+  }
   if (!selection || !compiled.ast) return EMPTY_VIEW;
   const starts = lineStarts(state.source);
   let node: AstNode | null = null;
@@ -267,7 +280,7 @@ export function linkedView(state: CompilerState): LinkedView {
     const b = lineOfOffset(starts, Math.max(node.span.start, node.span.end - 1));
     for (let l = a; l <= Math.min(b, a + 40); l += 1) sourceLines.push(l);
   }
-  return { primaryNodeId: node.nodeId, nodeIds, tokenIds, sourceLines, asmLines: asmRange(compiled, node.nodeId) };
+  return { primaryNodeId: node.nodeId, nodeIds, tokenIds, sourceLines, asmLines: writtenLine ? [writtenLine] : asmRange(compiled, node.nodeId) };
 }
 
 /** Selection for a click on an assembly line: the narrowest AST node that generated it. */

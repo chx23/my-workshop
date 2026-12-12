@@ -23,6 +23,7 @@ export interface RiscState {
   readonly playing: boolean;
   /** Increments on every machine step; scenes key one-shot effects on it. */
   readonly tick: number;
+  readonly pixel?: number;
 }
 
 export type RiscAction =
@@ -30,6 +31,7 @@ export type RiscAction =
   | { readonly type: 'selectInputs'; readonly index: number }
   | { readonly type: 'step'; readonly unit: 'phase' | 'instruction' }
   | { readonly type: 'run' }
+  | { readonly type: 'pixel'; readonly index: number }
   | { readonly type: 'play'; readonly on: boolean }
   | { readonly type: 'resetMachine' }
   | { readonly type: 'toggleBreakpoint'; readonly line: number };
@@ -102,6 +104,8 @@ export function serializeRiscDraft(state: RiscState): RiscDraftV3 {
 }
 
 export function reduceRisc(state: RiscState, action: RiscAction): RiscState {
+  if (action.type === 'pixel') return { ...state, playing: false, pixel: action.index };
+  if (state.pixel !== undefined && action.type !== 'toggleBreakpoint') state = { ...state, pixel: undefined };
   switch (action.type) {
     case 'edit': {
       if (action.source === state.source) return state;

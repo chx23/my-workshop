@@ -3,7 +3,7 @@ import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { CodeEditor } from '../../../platform/ui/CodeEditor.tsx';
 import { Button, ChipPanel, Segmented, Slider, Stat } from '../../../platform/ui/kit.tsx';
 import { mapAddress } from '../engine/cache.ts';
-import { configLabel, pct, R08_CONFIGS, R08_SOURCES, R08_TARGET, r08Cache, r08Run, type R08Action, type R08State, type WalkOrder } from '../levels/r08Runtime.ts';
+import { configLabel, pct, R08_BASE, R08_CONFIGS, R08_SOURCES, R08_TARGET, r08Cache, r08Run, type R08Action, type R08State, type WalkOrder } from '../levels/r08Runtime.ts';
 import './cpu.css';
 
 const bits = (n: number, w: number) => (w === 0 ? '' : n.toString(2).padStart(w, '0'));
@@ -12,6 +12,7 @@ export function R08Panel({ state, dispatch, autoPlaying }: LevelViewProps<R08Sta
   const run = r08Run(state.order);
   const cfg = R08_CONFIGS[state.config];
   const full = useMemo(() => r08Cache(state.order, state.config), [state.order, state.config]);
+  const other = useMemo(() => r08Cache(state.order === 'row' ? 'col' : 'row', state.config), [state.order, state.config]);
   const events = full.events.slice(0, state.cursor);
   const last = events[events.length - 1] ?? null;
   const hitsSoFar = events.filter((e) => e.hit).length;
@@ -55,11 +56,30 @@ export function R08Panel({ state, dispatch, autoPlaying }: LevelViewProps<R08Sta
         </div>
         <div className="r07__stats">
           <Stat label={`命中率（目标 ${pct(R08_TARGET)}）`} value={pct(full.hitRate)} accent={full.hitRate >= R08_TARGET ? 'var(--green)' : 'var(--coral)'} testId="r08-rate" />
+          <Stat label={state.order === 'row' ? '按列对照' : '按行对照'} value={pct(other.hitRate)} testId="r08-other-rate" />
           <Stat label="已回放" value={`${hitsSoFar} / ${events.length} 命中`} />
           <Stat label="输出" value={run.output.join(' ')} />
         </div>
       </ChipPanel>
       <ChipPanel className="r08__trace" title="64 次读内存" bodyClassName="r08__trace-body">
+        <div className="row">
+          <label className="field" style={{ flexDirection: 'row', alignItems: 'center' }}>
+            数组位置
+            <select value={addr === null ? '' : addr - R08_BASE} data-testid="r08-word" disabled={autoPlaying}
+              onChange={e => dispatch({ type: 'locate', word: Number(e.target.value) })}>
+              <option value="" disabled>选择元素</option>
+              {Array.from({ length: total }, (_, k) => <option value={k} key={k}>{`a[${k >> 3}][${k % 8}]`}</option>)}
+            </select>
+          </label>
+          <label className="field" style={{ flexDirection: 'row', alignItems: 'center' }}>
+            跳至下次访问
+            <select value="" data-testid="r08-line" disabled={autoPlaying}
+              onChange={e => dispatch({ type: 'line', index: Number(e.target.value) })}>
+              <option value="" disabled>选择缓存行</option>
+              {Array.from({ length: cfg.lines }, (_, k) => <option value={k} key={k}>第 {k} 行</option>)}
+            </select>
+          </label>
+        </div>
         <div className="r08__strip" data-testid="r08-strip">
           {full.events.map((e, i) => (
             <span key={i} className={i >= state.cursor ? 'is-future' : e.hit ? 'is-hit' : 'is-miss'} title={`${e.access.addr.toString(16).toUpperCase()} ${e.hit ? '命中' : '未命中'}`} />

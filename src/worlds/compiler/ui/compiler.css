@@ -219,6 +219,17 @@
 }
 
 /* C06 target preview */
+.mc-targets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.mc-targets > .field { flex: 1 1 168px; }
+.mc-target__grid[data-pick="true"] { cursor: crosshair; }
+.mc-target__grid > span[data-selected="true"] { outline: 1px solid var(--gold); }
+.mc-target__grid[data-pick="true"] > span:hover { outline: 1px solid var(--ink); }
+.mc:has(.mc-targets) { overflow-y: auto; }
 .mc-target {
   display: flex;
   gap: 14px;

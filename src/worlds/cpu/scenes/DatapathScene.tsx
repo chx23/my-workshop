@@ -149,7 +149,7 @@ const WALL_C: V3 = [LED_ORIGIN[0] + 7.5 * LED_CELL, LED_ORIGIN[1] + 7.5 * LED_CE
  * The framebuffer as a real emissive panel: bezel, pixels, a glass cover, a halo behind it and the
  * light it throws on the floor, both tinted by the average lit colour and scaled by how much is lit.
  */
-function LedWall({ machine, passT }: { machine: MachineState | null; passT: RefObject<number> }) {
+function LedWall({ machine, passT, pixel, onPick }: { machine: MachineState | null; passT: RefObject<number>; pixel?: number; onPick?: (index: number) => void }) {
   const { cells, lit, tint } = useMemo(() => {
     const out: CellSpec[] = [];
     let n = 0;
@@ -200,13 +200,19 @@ function LedWall({ machine, passT }: { machine: MachineState | null; passT: RefO
         <meshBasicMaterial ref={spill} map={tex} color={COLORS.violet} transparent opacity={0.06} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </mesh>
       <ChipBlock position={[WALL_C[0], WALL_C[1], LED_ORIGIN[2] - 0.12]} size={[WALL_W + 0.3, WALL_W + 0.3, 0.1]} color={COLORS.oxide} />
-      <InstancedCells cells={cells} size={LED_CELL * 0.86} emissive={1.6} />
+      <InstancedCells cells={cells} size={LED_CELL * 0.86} emissive={1.6} onPick={onPick} />
+      {pixel !== undefined && (
+        <mesh position={[cells[pixel].position[0], cells[pixel].position[1], LED_ORIGIN[2] + 0.08]} rotation={[0, 0, Math.PI / 4]}>
+          <ringGeometry args={[LED_CELL * 0.56, LED_CELL * 0.74, 4]} />
+          <meshBasicMaterial color={COLORS.gold} toneMapped={false} />
+        </mesh>
+      )}
       <mesh position={[WALL_C[0], WALL_C[1], LED_ORIGIN[2] + 0.06]}>
         <planeGeometry args={[WALL_W + 0.1, WALL_W + 0.1]} />
         <meshPhysicalMaterial color="#9fb0ff" transparent opacity={0.28} roughness={0.1} metalness={0} clearcoat={1} clearcoatRoughness={0.05} depthWrite={false} />
       </mesh>
       <Label position={[LED_ORIGIN[0] + 8 * LED_CELL, LED_ORIGIN[1] - 0.25, LED_ORIGIN[2] + 0.3]} tone="dim" size="sm">
-        显存 16×16
+        {pixel !== undefined ? formatHex12(MEM_MAP.FB_START + pixel) : onPick ? '点选像素，反查写入指令' : '显存 16×16'}
       </Label>
     </group>
   );
@@ -529,7 +535,8 @@ export function DatapathScene({ state, dispatch, phase, autoPlaying, grade, opti
       </Label>
 
       <StackTower machine={m} layout={layout} />
-      <LedWall machine={m} passT={passT} />
+      <LedWall machine={m} passT={passT} pixel={state.pixel}
+        onPick={state.levelId === 'R06' && !autoPlaying ? index => dispatch({ type: 'pixel', index }) : undefined} />
 
       {Object.entries(BUS_PATHS).map(([name, points]) => (
         <FlowPath key={name} points={points} color={BUS_COLORS[name]} active={active.has(name)} radius={0.045} speed={1.6} packets={active.has(name) ? 3 : 0} />

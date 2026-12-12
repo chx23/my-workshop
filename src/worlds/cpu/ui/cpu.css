@@ -542,6 +542,7 @@
 
 /* ---------- R08 cache ---------- */
 .r08 {
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -553,6 +554,7 @@
   flex-direction: column;
   gap: 10px;
 }
+.r08__trace-body > .row { flex-wrap: wrap; }
 .r08__trace-body {
   display: flex;
   flex-direction: column;
@@ -594,5 +596,5 @@
 }
 .r08__code {
   flex: 1;
-  min-height: 0;
+  min-height: 108px;
 }

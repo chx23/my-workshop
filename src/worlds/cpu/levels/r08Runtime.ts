@@ -115,6 +115,8 @@ export type R08Action =
   | { readonly type: 'order'; readonly order: WalkOrder }
   | { readonly type: 'config'; readonly index: number }
   | { readonly type: 'cursor'; readonly n: number }
+  | { readonly type: 'locate'; readonly word: number }
+  | { readonly type: 'line'; readonly index: number }
   | { readonly type: 'step' }
   | { readonly type: 'play'; readonly on: boolean };
 
@@ -142,6 +144,17 @@ export function reduceR08(s: R08State, a: R08Action): R08State {
       return a.index >= 0 && a.index < R08_CONFIGS.length ? { ...s, config: a.index, cursor: 0, playing: false } : s;
     case 'cursor':
       return { ...s, cursor: Math.max(0, Math.min(total, Math.floor(a.n))) };
+    case 'locate': {
+      const i = r08Run(s.order).accesses.findIndex(access => access.addr === R08_BASE + a.word);
+      return i < 0 ? s : { ...s, cursor: i + 1, playing: false };
+    }
+    case 'line': {
+      // Visit the next access to the selected cache line, cycling back to its first access.
+      const { events } = r08Cache(s.order, s.config);
+      const next = events.findIndex((event, i) => i >= s.cursor && event.index === a.index);
+      const i = next < 0 ? events.findIndex(event => event.index === a.index) : next;
+      return i < 0 ? s : { ...s, cursor: i + 1, playing: false };
+    }
     case 'step': {
       const cursor = s.cursor >= total ? 0 : s.cursor + 1;
       return { ...s, cursor, playing: s.playing && cursor < total };

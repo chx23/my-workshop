@@ -77,7 +77,12 @@ function focusLineOf(source: string, pattern: string | readonly string[]): numbe
   return 1;
 }
 
-function Screen({ fb }: { fb: Uint8Array | null }) {
+function Screen({ fb, pixel, onPick, storeAt }: {
+  fb: Uint8Array | null;
+  pixel?: number;
+  onPick?: (index: number) => void;
+  storeAt?: V3;
+}) {
   const cell = 0.15;
   const origin: V3 = [-2.3, 4.7, -3.4];
   const cells = useMemo<CellSpec[]>(() => {
@@ -88,12 +93,24 @@ function Screen({ fb }: { fb: Uint8Array | null }) {
     }
     return out;
   }, [fb]);
+  const link = useMemo<V3[] | null>(() => {
+    if (pixel === undefined || !storeAt) return null;
+    const [x, y, z] = cells[pixel].position;
+    return [[x, y, z + 0.02], [1.15, y, z], [1.4, storeAt[1], storeAt[2]], [storeAt[0] - 0.84, storeAt[1], storeAt[2]]];
+  }, [cells, pixel, storeAt]);
   return (
     <group>
       <ChipBlock position={[origin[0] + 7.5 * cell, origin[1] + 7.5 * cell, origin[2] - 0.1]} size={[16 * cell + 0.24, 16 * cell + 0.24, 0.08]} color={COLORS.oxide} />
-      <InstancedCells cells={cells} size={cell * 0.86} emissive={1.1} />
+      {link && <FlowPath points={link} active color={COLORS.cyan} radius={0.018} packets={2} />}
+      <InstancedCells cells={cells} size={cell * 0.86} emissive={1.1} onPick={onPick} />
+      {pixel !== undefined && (
+        <mesh position={[cells[pixel].position[0], cells[pixel].position[1], origin[2] + 0.04]} rotation={[0, 0, Math.PI / 4]}>
+          <ringGeometry args={[cell * 0.56, cell * 0.74, 4]} />
+          <meshBasicMaterial color={COLORS.gold} toneMapped={false} />
+        </mesh>
+      )}
       <Label position={[origin[0] + 7.5 * cell, origin[1] + 16 * cell + 0.25, origin[2]]} tone="dim" size="sm">
-        显存 16×16
+        {pixel !== undefined ? formatHex12(MEM_MAP.FB_START + pixel) : onPick ? '点选像素，反查源码' : '显存 16×16'}
       </Label>
     </group>
   );
@@ -162,14 +179,19 @@ function InstructionRack({ top, scan, executing }: { top: number; scan: number |
   );
 }
 
-export function PipelineScene({ state, dispatch, quality, phase, grade, options }: LevelViewProps<CompilerState, CompilerAction> & { options: PipelineSceneOptions }) {
+export function PipelineScene({ state, dispatch, quality, phase, grade, options, autoPlaying }: LevelViewProps<CompilerState, CompilerAction> & { options: PipelineSceneOptions }) {
   const view = useMemo(() => linkedView(state), [state.compiled, state.selection, state.source]);
   const fallbackLine = focusLineOf(state.source, options.focusPattern);
   const execId = execNodeId(state);
   // With nothing selected, the stage follows the statement the CPU is running.
   const focusId = view.primaryNodeId ?? (state.machine && !state.machine.halted ? execId : null);
   const root = useMemo(() => focusRootFor(state.compiled, state.source, focusId, fallbackLine), [state.compiled, state.source, focusId, fallbackLine]);
-  const layout = useMemo(() => buildPipelineLayout(state.compiled, root, { treeTop: options.screen ? 3.9 : undefined, treeX: options.frames ? [-2.1, 1.35] : undefined }), [state.compiled, root, options.screen, options.frames]);
+  const storeLine = state.selection?.kind === 'pixel' ? view.asmLines[0] : undefined;
+  const layout = useMemo(() => buildPipelineLayout(state.compiled, root, {
+    treeTop: options.screen ? 3.9 : undefined,
+    treeX: options.frames ? [-2.1, 1.35] : undefined,
+    storeLine,
+  }), [state.compiled, root, options.screen, options.frames, storeLine]);
   const t = useReplayClock(state.compileTick, BUILD_END);
   const m = state.machine;
 
@@ -393,7 +415,7 @@ export function PipelineScene({ state, dispatch, quality, phase, grade, options 
       })}
       {layout.asmHidden > 0 && t >= asmAppear(layout.asm.length) ? (
         <Label position={[ASM_X, lastAsmY - ASM_STEP, ASM_Z + 0.2]} tone="dim" size="sm" className="mc-asm-label">
-          还有 {layout.asmHidden} 条
+          略去 {layout.asmHidden} 条
         </Label>
       ) : null}
       {layout.asm.length > 0 ? (
@@ -421,7 +443,10 @@ export function PipelineScene({ state, dispatch, quality, phase, grade, options 
       {m?.halted && !m.fault ? <PulseRing position={[CPU_POS[0], 0.05, CPU_POS[2]]} color={COLORS.green} radius={1.6} trigger={state.tick} /> : null}
 
       {options.frames ? <FrameTower state={state} /> : null}
-      {options.screen ? <Screen fb={m?.framebuffer ?? null} /> : null}
+      {options.screen ? <Screen fb={m?.framebuffer ?? null}
+        storeAt={layout.asm.find(a => a.line === storeLine)?.position}
+        pixel={state.selection?.kind === 'pixel' ? state.selection.index : undefined}
+        onPick={state.levelId === 'C06' && !autoPlaying ? index => dispatch({ type: 'select', selection: { kind: 'pixel', index } }) : undefined} /> : null}
     </group>
   );
 }

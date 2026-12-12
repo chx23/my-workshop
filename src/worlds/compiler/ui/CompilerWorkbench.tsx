@@ -1,8 +1,9 @@
 import { useEffect, useMemo } from 'react';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
+import { PixelCoordinates } from '../../../platform/ui/PixelCoordinates.tsx';
 import { CodeEditor } from '../../../platform/ui/CodeEditor.tsx';
 import { Button, ChipPanel, Segmented, Tabs } from '../../../platform/ui/kit.tsx';
-import { PALETTE_16, toI16 } from '../../cpu/engine/isa.ts';
+import { PALETTE_16, formatHex12, toI16 } from '../../cpu/engine/isa.ts';
 import { COMPILER_LEVEL_BY_ID } from '../levels/compilerLevels.ts';
 import {
   diagnosticLines,
@@ -24,7 +25,7 @@ const PLAY_INTERVAL_MS = 260;
 
 const STAGE_NAMES: Record<string, string> = { lexer: '词法', parser: '语法', semantic: '语义', assembler: '汇编' };
 
-function TargetPreview({ target, actual }: { target: readonly number[]; actual: Uint8Array | null }) {
+function TargetPreview({ target, actual, pixel, onPick }: { target: readonly number[]; actual: Uint8Array | null; pixel?: number; onPick?: (index: number) => void }) {
   return (
     <div className="mc-target" aria-label="目标图案与当前显存">
       {[
@@ -32,9 +33,12 @@ function TargetPreview({ target, actual }: { target: readonly number[]; actual: 
         { title: '当前', px: actual ? Array.from(actual) : null },
       ].map(({ title, px }) => (
         <figure key={title} className="mc-target__fig">
-          <div className="mc-target__grid">
+          <div className="mc-target__grid" data-pick={Boolean(onPick)} onClick={e => {
+            const i = (e.target as HTMLElement).dataset.index;
+            if (i !== undefined) onPick?.(Number(i));
+          }}>
             {Array.from({ length: 256 }, (_, i) => (
-              <span key={i} style={{ background: px && px[i] ? PALETTE_16[px[i]] : undefined }} />
+              <span key={i} data-index={i} data-selected={i === pixel} style={{ background: px && px[i] ? PALETTE_16[px[i]] : undefined }} />
             ))}
           </div>
           <figcaption>{title}</figcaption>
@@ -50,12 +54,16 @@ export function CompilerWorkbench({ state, dispatch, autoPlaying, grade }: Level
   const { compiled } = state;
   const m = state.machine;
   const view = useMemo(() => linkedView(state), [state.compiled, state.selection, state.source]);
-  const execLine = execAsmLine(state);
+  const pixel = state.selection?.kind === 'pixel' ? state.selection.index : undefined;
+  const store = pixel !== undefined ? m?.pixelStores[pixel] : undefined;
+  const line = store && view.sourceLines[0];
+  const execLine = pixel === undefined ? execAsmLine(state) : null;
   const execSrc = execSourceLine(state);
   const execNode = execNodeId(state);
   const cases = publicCases(spec);
   const failFocus = grade && !grade.passed ? (grade.focus as { kind?: string; publicIndex?: number } | undefined) : undefined;
   const select = (selection: CompilerSelection) => dispatch({ type: 'select', selection });
+  const pick = (index: number) => select({ kind: 'pixel', index });
   const canRun = compiled.ok && !autoPlaying;
 
   useEffect(() => {
@@ -64,6 +72,7 @@ export function CompilerWorkbench({ state, dispatch, autoPlaying, grade }: Level
     return () => window.clearInterval(id);
   }, [state.playing, dispatch]);
 
+  const marks = { exec: execSrc, reveal: line, linked: view.sourceLines, errors: diagnosticLines(compiled) };
   const status = !compiled.ok
     ? `编译失败：${compiled.diagnostics.length} 处错误`
     : !m
@@ -100,7 +109,7 @@ export function CompilerWorkbench({ state, dispatch, autoPlaying, grade }: Level
           }}
           language="minic"
           readOnly={autoPlaying}
-          marks={{ exec: execSrc, linked: view.sourceLines, errors: diagnosticLines(compiled) }}
+          marks={marks}
           ariaLabel="Mini-C 代码编辑器"
           testId="compiler-editor"
         />
@@ -172,7 +181,18 @@ export function CompilerWorkbench({ state, dispatch, autoPlaying, grade }: Level
         <p className="mc__status" data-testid="compiler-status" data-tone={m?.fault || !compiled.ok ? 'error' : m?.halted ? 'done' : 'info'}>
           {status}
         </p>
-        {spec.targetFramebuffer ? <TargetPreview target={spec.targetFramebuffer} actual={m?.framebuffer ?? null} /> : null}
+        {spec.targetFramebuffer && (
+          <div className="mc-targets">
+            <TargetPreview target={spec.targetFramebuffer} actual={m?.framebuffer ?? null} pixel={pixel} onPick={autoPlaying ? undefined : pick} />
+            <PixelCoordinates index={pixel ?? null} disabled={autoPlaying} onPick={pick}>
+              <span data-testid="compiler-pixel-write" aria-live="polite">
+                {pixel === undefined ? '点击像素，反查写入指令及源码' : store
+                  ? <>PC {formatHex12(store.pc)} · 源码第 {line} 行<br />色号 {store.before} → {store.after}</>
+                  : '本次运行尚未写入这个像素'}
+              </span>
+            </PixelCoordinates>
+          </div>
+        )}
       </ChipPanel>
     </div>
   );

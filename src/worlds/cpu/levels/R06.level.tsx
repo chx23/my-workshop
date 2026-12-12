@@ -43,7 +43,7 @@ export default createRiscLevel({
       '主对角线：ADD R0, R6, R2 / STR R1, [R0 + 0]；副对角线：SUB R0, R5, R2 / ADD R0, R6, R0 / STR R1, [R0 + 0]。',
     ],
     contrast: {
-      course: '课本第 2 章习题讲到内存映射 I/O：设备的端口占用一段内存地址，CPU 用普通的读写指令就能控制它。',
+      course: '第 2 章课件第 65 页讲到内存映射 I/O：设备的端口占用一段内存地址，CPU 用普通的读写指令就能控制它。',
       here: '这一关的屏幕就是这样一段地址 0xF00–0xFFF，没有任何“画图指令”，只有 STR。',
     },
     takeaway: '显存就是一段内存：往地址里写数，屏幕上的点就亮了。',

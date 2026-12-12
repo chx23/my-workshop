@@ -144,8 +144,6 @@ function turn(state: MachineState, prev?: MazeFrame, action?: Direction | 'paint
     if (!d || state.fault) break;
     const decode = store ? snapshot(state) : null;
     const a = state.regs[d.rs1], b = state.regs[d.rs2];
-    const index = store ? ((a + d.signedImm12) & MEM_MAP.ADDR_MASK) - MEM_MAP.FB_START : -1;
-    const before = state.framebuffer[index];
     stepPhase(state);
     if (d.opcode === OPCODES.ADD) add = { a, b, pc, result: state.regs[d.rd] };
     const { lastAccessAddr: address, lastAccessKind } = state.trace;
@@ -160,13 +158,15 @@ function turn(state: MachineState, prev?: MazeFrame, action?: Direction | 'paint
       };
     }
     if (address < MEM_MAP.FB_START) continue;
-    if (!fetch || !decode || !add || add.result !== address || index !== address - MEM_MAP.FB_START) {
+    const index = address - MEM_MAP.FB_START;
+    const committed = state.pixelStores[index];
+    if (!fetch || !decode || !add || add.result !== address || committed?.cycle !== state.cycle) {
       throw Error('迷宫地址计算与显存写入不一致');
     }
     if (!locations.has(pc)) locations.set(pc, location(pc));
     const event = {
-      cycle: state.cycle, x: index % 16, y: index >> 4, address, before, after: state.framebuffer[index],
-      pc, asm: formatInstruction(d), ...locations.get(pc)!, add, phases: [fetch, decode, snapshot(state)],
+      ...committed, x: index % 16, y: index >> 4, address,
+      asm: formatInstruction(d), ...locations.get(pc)!, add, phases: [fetch, decode, snapshot(state)],
     };
     writes.push(event);
     last[index] = event;

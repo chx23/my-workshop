@@ -19,7 +19,7 @@ const lineGap = (lines: number) => (lines > 8 ? 0.36 : 0.62);
 const lineZ = (line: number, lines: number) => CACHE_Z + (line - (lines - 1) / 2) * lineGap(lines);
 const slotPos = (line: number, word: number, lines: number, words: number, y = 0.3): V3 => [(word - (words - 1) / 2) * SLOT_W, y, lineZ(line, lines)];
 
-export function CacheScene({ state }: LevelViewProps<R08State, R08Action>) {
+export function CacheScene({ state, dispatch, autoPlaying }: LevelViewProps<R08State, R08Action>) {
   const cfg = R08_CONFIGS[state.config];
   const run = r08Run(state.order);
   const cache = useMemo(() => r08Cache(state.order, state.config, state.cursor), [state.order, state.config, state.cursor]);
@@ -72,10 +72,25 @@ export function CacheScene({ state }: LevelViewProps<R08State, R08Action>) {
     <group>
       <DieFloor size={34} color={COLORS.world.cpu} />
       <ChipBlock position={[0, 0.01, MEM_Z0 + 3.5 * MEM_CELL]} size={[8 * MEM_CELL + 0.5, 0.03, 8 * MEM_CELL + 0.5]} color={COLORS.oxide2} glow={0.05} />
-      <InstancedCells cells={memCells} size={MEM_CELL} emissive={0.6} />
+      <InstancedCells cells={memCells} size={MEM_CELL} emissive={0.6}
+        onPick={autoPlaying ? undefined : word => dispatch({ type: 'locate', word })} />
       <Label position={[0, 0.3, MEM_Z0 - 0.75]} tone="dim" size="sm">
-        内存里的数组 a[8][8]：一行 8 个字，地址 600–63F
+        点选数组元素，定位读取它的那一步
       </Label>
+      {(['row', 'col'] as const).map((order, i) => (
+        <group key={order} position={[(i === 0 ? -1 : 1) * 1.14, 0.17, MEM_Z0 + 8.93 * MEM_CELL]}>
+          <ChipBlock position={[0, 0, 0]} size={[1.98, 0.16, 0.73]}
+            color={state.order === order ? COLORS.world.cpu : COLORS.oxide2}
+            glow={state.order === order ? 0.65 : 0.12}
+            onClick={autoPlaying ? undefined : e => {
+              e.stopPropagation();
+              dispatch({ type: 'order', order });
+            }} />
+          <Label position={[0, 0.18, 0]} tone={state.order === order ? 'gold' : 'default'} size="sm">
+            {i === 0 ? '按行 +1' : '按列 +8'}
+          </Label>
+        </group>
+      ))}
       {[0, 7].map((i) => (
         <Label key={i} position={[-4.5 * MEM_CELL - 0.35, 0.2, MEM_Z0 + i * MEM_CELL]} tone="dim" size="sm">
           {`第 ${i} 行`}
@@ -83,7 +98,8 @@ export function CacheScene({ state }: LevelViewProps<R08State, R08Action>) {
       ))}
 
       <ChipBlock position={[0, 0.02, CACHE_Z]} size={[cfg.blockWords * SLOT_W + 0.4, 0.04, cfg.lines * lineGap(cfg.lines) + 0.3]} color={COLORS.oxide2} glow={0.08} />
-      <InstancedCells cells={slotCells} size={1} emissive={0.6} />
+      <InstancedCells cells={slotCells} size={1} emissive={0.6}
+        onPick={autoPlaying ? undefined : k => dispatch({ type: 'line', index: Math.floor(k / cfg.blockWords) })} />
       {showTags
         ? Array.from({ length: cfg.lines }, (_, line) => {
             const tag = cache.finalTags[line];
@@ -95,7 +111,7 @@ export function CacheScene({ state }: LevelViewProps<R08State, R08Action>) {
           })
         : null}
       <Label position={[0, 0.3, lineZ(cfg.lines - 1, cfg.lines) + 0.75]} tone="accent" size="sm">
-        {`Cache ${cfg.lines} 行 × ${cfg.blockWords} 字　已读 ${cache.events.length} 次，命中 ${cache.hits}`}
+        {`Cache ${cfg.lines} 行 × ${cfg.blockWords} 字　点选缓存行查看下次访问`}
       </Label>
 
       {last && target ? (

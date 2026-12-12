@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
+import { PixelCoordinates } from '../../../platform/ui/PixelCoordinates.tsx';
 import { CodeEditor } from '../../../platform/ui/CodeEditor.tsx';
 import { Button, ChipPanel, Segmented, Toggle } from '../../../platform/ui/kit.tsx';
 import { formatHex12, toI16 } from '../engine/isa.ts';
@@ -20,6 +21,8 @@ export function AsmWorkbench({ state, dispatch, autoPlaying, grade, follow = fal
   const spec = RISC_LEVEL_BY_ID[state.levelId];
   const m = state.machine;
   const cases = publicCases(spec);
+  const store = state.pixel !== undefined ? m?.pixelStores[state.pixel] : undefined;
+  const line = store && state.assembled.addrToLine[store.pc];
   const errorLines = state.assembled.diagnostics.filter((d) => d.severity === 'error').map((d) => d.line);
   const failFocus = grade && !grade.passed ? (grade.focus as { kind?: string; publicIndex?: number } | undefined) : undefined;
 
@@ -29,6 +32,7 @@ export function AsmWorkbench({ state, dispatch, autoPlaying, grade, follow = fal
     return () => window.clearInterval(id);
   }, [state.playing, dispatch]);
 
+  const marks = { exec: currentLine(state), errors: errorLines, linked: line ? [line] : [], reveal: line };
   const status = !state.assembled.ok
     ? `汇编失败：${state.assembled.diagnostics.length} 处错误`
     : !m
@@ -54,7 +58,7 @@ export function AsmWorkbench({ state, dispatch, autoPlaying, grade, follow = fal
           onChange={(source) => dispatch({ type: 'edit', source })}
           language="asm"
           readOnly={autoPlaying}
-          marks={{ exec: currentLine(state), errors: errorLines }}
+          marks={marks}
           breakpoints={state.breakpoints}
           onToggleBreakpoint={(line) => dispatch({ type: 'toggleBreakpoint', line })}
           ariaLabel="汇编代码编辑器"
@@ -120,6 +124,15 @@ export function AsmWorkbench({ state, dispatch, autoPlaying, grade, follow = fal
         <p className="asm__status" data-testid="asm-status" data-tone={m?.fault || !state.assembled.ok ? 'error' : m?.halted ? 'done' : 'info'}>
           {status}
         </p>
+        {state.levelId === 'R06' && (
+          <PixelCoordinates index={state.pixel ?? null} disabled={autoPlaying} onPick={index => dispatch({ type: 'pixel', index })}>
+            <span data-testid="asm-pixel-write" aria-live="polite">
+              {state.pixel === undefined ? '点选灯墙或输入坐标，反查写入指令' : store
+                ? `第 ${store.cycle} 拍，PC ${formatHex12(store.pc)}，汇编第 ${line} 行。色号 ${store.before} → ${store.after}`
+                : '本次运行尚未写入这个像素'}
+            </span>
+          </PixelCoordinates>
+        )}
         <dl className="asm__regs mono">
           <div>
             <dt>PC</dt>

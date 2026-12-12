@@ -698,7 +698,7 @@ fact_ret:
     ],
     contrast: {
       title: '统一地址空间的内存映射 I/O（MMIO）',
-      courseRef: 'Ch2 习题 20 / 现代外设映射',
+      courseRef: 'Ch2 p65 · 内存映射 I/O',
       leftTitle: 'CS-RISC-16 MMIO 外设',
       leftBody:
         '无需专用绘图/打印指令！普通 LD/ST/STR 访问 0xE00..0xFFF 即直接驱动数字端口、字符终端、输入队列与 16×16 像素显存。',

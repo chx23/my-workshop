@@ -170,6 +170,8 @@ export interface MachineState {
   inputCursor: number;
   /** 16x16 MMIO framebuffer mirror (256 pixels, each 0..15). */
   framebuffer: Uint8Array;
+  /** Latest committed store per pixel. Initial memory is not an executed write. */
+  pixelStores: ({ pc: number; cycle: number; before: number; after: number } | undefined)[];
   /** Latest micro-phase datapath trace for UI visualization. */
   trace: MachineTrace;
   /** Symbol table for call-frame naming and disassembly. */
@@ -296,7 +298,9 @@ function cpuWriteMem(state: MachineState, addr: number, value: number): void {
   if (a >= MEM_MAP.FB_START && a <= MEM_MAP.FB_END) {
     const color = v & 0xf;
     state.memory[a] = color;
-    state.framebuffer[a - MEM_MAP.FB_START] = color;
+    const i = a - MEM_MAP.FB_START;
+    state.pixelStores[i] = { pc: state.fetchedPc!, cycle: state.cycle, before: state.framebuffer[i], after: color };
+    state.framebuffer[i] = color;
     state.stats.mmioWrites += 1;
     return;
   }
@@ -514,7 +518,7 @@ export function createMachine(
     lastOutChar: 0,
     inputQueue: options.inputs ? options.inputs.map((v) => toU16(v)) : [],
     inputCursor: 0,
-    framebuffer,
+    framebuffer, pixelStores: [],
     trace: {
       phase: 'IDLE',
       activeBuses: [],
@@ -557,7 +561,7 @@ export function cloneMachineState(state: MachineState): MachineState {
     flags: { ...state.flags },
     outNum: [...state.outNum],
     inputQueue: [...state.inputQueue],
-    framebuffer: new Uint8Array(state.framebuffer),
+    framebuffer: new Uint8Array(state.framebuffer), pixelStores: state.pixelStores.slice(),
     trace: {
       ...state.trace,
       activeBuses: [...state.trace.activeBuses],

@@ -64,3 +64,10 @@
   font-family: var(--font-code);
   font-weight: 500;
 }
+
+.stage-parking {
+  position:absolute;
+  inset:var(--topbar-h) 0 0;
+  pointer-events:none;
+}
+.stage-mount, .stage-slot { position:absolute; inset:0; }

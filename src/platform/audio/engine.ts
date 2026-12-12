@@ -4,7 +4,7 @@
  * degrades to silence where WebAudio is missing.
  */
 
-export type SoundName = 'tick' | 'press' | 'hover' | 'toggle' | 'pluck' | 'whoosh' | 'arrive' | 'error' | 'success' | 'swell';
+export type SoundName = 'tick' | 'relay' | 'power' | 'press' | 'hover' | 'toggle' | 'pluck' | 'whoosh' | 'arrive' | 'error' | 'success' | 'swell';
 
 type Ctx = AudioContext;
 
@@ -138,7 +138,17 @@ export class SoundEngine {
         this.blip(520, 660, 0.12, 0.06 * k, 'triangle');
         this.blip(1040, 1320, 0.09, 0.025 * k, 'sine');
         break;
+      case 'relay':
+        this.noiseHit(2900, 0.04, 0.068 * k);
+        this.blip(470, 110, 0.045, 0.08*k, 'triangle');
+        this.bell(1240, 0.018*k, 0.13, 0.08, 0.055);
+        break;
+      case 'power':
+        this.sweep(130, 1900, 0.33, 0.105*k);
+        this.blip(72, 140, 0.38, 0.055*k, 'sine');
+        break;
       case 'toggle':
+        this.noiseHit(3700, 0.022, 0.046*k);
         this.blip(opts.pitch ?? 880, (opts.pitch ?? 880) * 1.02, 0.05, 0.04 * k, 'square', 2200);
         break;
       case 'pluck': {
@@ -148,7 +158,7 @@ export class SoundEngine {
         break;
       }
       case 'whoosh':
-        this.sweep(280, 2600, 0.46, 0.2 * k);
+        this.sweep(230, 1900, 0.29, 0.14 * k);
         this.blip(90, 42, 0.5, 0.09 * k, 'sine');
         break;
       case 'arrive':

@@ -25,9 +25,9 @@ export interface NavOptions {
   readonly at?: readonly [number, number, number];
 }
 
-export const OUT_MS = 430;
-export const IN_MS = 720;
-export const POP_IN_MS = 420;
+export const OUT_MS = 260;
+export const IN_MS = 410;
+export const POP_IN_MS = 230;
 export const HOLD_MAX_MS = 900;
 
 export interface DirectorState {
@@ -128,6 +128,7 @@ export function createDirector(env: DirectorEnv) {
     go(to: Route, opts: NavOptions = {}) {
       const s = store.getState();
       if (current && same(current, to)) return;
+      env.preload?.(to);
       if (s.phase === 'out' || s.phase === 'hold') {
         // a second click while leaving: retarget, keep the beat
         pending = to;
@@ -135,7 +136,6 @@ export function createDirector(env: DirectorEnv) {
         if (s.phase === 'hold') env.writeRoute(to);
         return;
       }
-      env.preload?.(to);
       if (env.reducedMotion() || current === null) {
         pending = to;
         env.writeRoute(to);

@@ -1,4 +1,7 @@
-import { Grid, Line, MeshReflectorMaterial, RoundedBox } from '@react-three/drei';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { registerCaption, type Caption } from './labels.ts';
+import { stageBridge } from './stageBridge.ts';
+import { Grid, Line, RoundedBox } from '@react-three/drei';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -13,11 +16,11 @@ export type V3 = readonly [number, number, number];
 
 export const COLORS = {
   wafer: '#070816',
-  oxide: '#0e1129',
-  oxide2: '#161a3a',
-  ink: '#eaedff',
-  ink2: '#a8aedb',
-  ink3: '#6d73a3',
+  oxide: '#101528',
+  oxide2: '#1c2539',
+  ink: '#edf1f7',
+  ink2: '#b9c5d5',
+  ink3: '#919fb8',
   gold: '#f5c451',
   cyan: '#57e3f0',
   violet: '#a285ff',
@@ -53,7 +56,7 @@ export function Starfield({ count = 1200, radius = 140 }: { count?: number; radi
       seed = (seed * 16807) % 2147483647;
       return seed / 2147483647;
     };
-    const palette = [new THREE.Color('#a8aedb'), new THREE.Color('#57e3f0'), new THREE.Color('#a285ff'), new THREE.Color('#f5c451')];
+    const palette = [new THREE.Color('#b9c5d5'), new THREE.Color('#57e3f0'), new THREE.Color('#a285ff'), new THREE.Color('#f5c451')];
     for (let i = 0; i < count; i += 1) {
       const u = rnd() * 2 - 1;
       const th = rnd() * Math.PI * 2;
@@ -80,30 +83,25 @@ export function Starfield({ count = 1200, radius = 140 }: { count?: number; radi
 
 /* ---------------- Floor ---------------- */
 
+// Own the reflection target explicitly. Repeated route changes must release
+// the off-screen textures and geometry even when the renderer stays alive.
+function Reflection({ size, y }: { size: number; y: number }) {
+  const plane = useMemo(() => new Reflector(new THREE.PlaneGeometry(size, size), {
+    color: 0x384052, textureWidth: 512, textureHeight: 512, multisample: 0, clipBias: 0.002,
+  }), [size]);
+  useEffect(() => () => { plane.dispose(); plane.geometry.dispose(); }, [plane]);
+  return <primitive object={plane} position={[0, y, 0]} rotation={[-Math.PI / 2, 0, 0]} />;
+}
+
 export function DieFloor({ size = 60, y = 0, color = COLORS.ink3 }: { size?: number; y?: number; color?: string }) {
   const { reflections } = useFlags();
   return (
     <group>
-      {/* polished wafer under the grid: blurred reflections on the high tier, a dark satin sheen otherwise */}
+      {reflections && <Reflection size={size * 2.4} y={y - 0.04} />}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, y - 0.02, 0]} receiveShadow renderOrder={-1}>
         <planeGeometry args={[size * 2.4, size * 2.4]} />
-        {reflections ? (
-          <MeshReflectorMaterial
-            key="reflect"
-            blur={[320, 90]}
-            resolution={512}
-            mixBlur={0.9}
-            mixStrength={3.2}
-            mixContrast={1.1}
-            mirror={0}
-            depthScale={0}
-            roughness={0.78}
-            metalness={0.55}
-            color="#070816"
-          />
-        ) : (
-          <meshStandardMaterial key="satin" color="#070816" roughness={0.82} metalness={0.4} envMapIntensity={0.35} />
-        )}
+        <meshStandardMaterial color={COLORS.wafer} roughness={0.69} metalness={0.48} envMapIntensity={0.24}
+          transparent={reflections} opacity={reflections ? 0.64 : 1} />
       </mesh>
       <Grid
         position={[0, y, 0]}
@@ -141,14 +139,15 @@ export function Label({
 }) {
   const { gl, camera, size: viewport } = useThree();
   const anchor = useRef<THREE.Group>(null);
-  const elRef = useRef<HTMLDivElement | null>(null);
+  const caption = useRef<Caption | null>(null);
   const root = useRef<Root | null>(null);
   const v = useMemo(() => new THREE.Vector3(), []);
   const render = useRef<() => void>(() => undefined);
 
   render.current = () => {
-    const el = elRef.current;
+    const el = caption.current?.el;
     if (!el || !root.current) return;
+    caption.current!.rank = onClick ? 3 : size === 'lg' || tone === 'coral' ? 2 : tone === 'dim' ? 0 : 1;
     el.style.pointerEvents = onClick ? 'auto' : 'none';
     root.current.render(
       <div className={['s-label', `s-label--${tone}`, `s-label--${size}`, className ?? ''].filter(Boolean).join(' ')} onClick={onClick} role={onClick ? 'button' : undefined}>
@@ -159,14 +158,16 @@ export function Label({
 
   useLayoutEffect(() => {
     const el = document.createElement('div');
-    el.style.cssText = 'position:absolute;top:0;left:0;will-change:transform;display:none;';
+    el.style.cssText = 'position:absolute;top:0;left:0;width:max-content;visibility:hidden;';
     (gl.domElement.parentNode as HTMLElement | null)?.appendChild(el);
     const r = createRoot(el);
-    elRef.current = el;
+    const handle = registerCaption(el);
+    caption.current = handle.item;
     root.current = r;
     render.current();
     return () => {
-      elRef.current = null;
+      handle.release();
+      caption.current = null;
       root.current = null;
       // Unmount outside React's commit phase (avoids the React 19 sync-unmount warning).
       window.setTimeout(() => {
@@ -182,17 +183,14 @@ export function Label({
 
   useFrame(() => {
     const g = anchor.current;
-    const el = elRef.current;
+    const el = caption.current?.el;
     if (!g || !el) return;
     g.getWorldPosition(v);
     v.project(camera);
-    const hidden = v.z > 1 || v.z < -1;
-    el.style.display = hidden ? 'none' : '';
-    if (hidden) return;
-    const x = (v.x * 0.5 + 0.5) * viewport.width;
-    const y = (-v.y * 0.5 + 0.5) * viewport.height;
-    el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
-    el.style.zIndex = String(Math.round((1 - v.z) * 1000));
+    const label = caption.current!;
+    label.x = (v.x * 0.5 + 0.5) * viewport.width;
+    label.y = (-v.y * 0.5 + 0.5) * viewport.height;
+    label.z = v.z;
   });
 
   return <group ref={anchor} position={[...position]} />;
@@ -223,6 +221,7 @@ export function ChipBlock({
   children?: ReactNode;
 }) {
   const edges = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(size[0], size[1], size[2])), [size[0], size[1], size[2]]);
+  useEffect(() => () => edges.dispose(), [edges]);
   const emissive = useMemo(() => new THREE.Color(color), [color]);
   const traces = useMemo(() => circuitTexture('block'), []);
   const { shadows } = useFlags();
@@ -269,12 +268,12 @@ export function ChipBlock({
           }}
         >
           <meshPhysicalMaterial
-            color="#1a1f48"
+            color="#283445"
             emissive={emissive}
             emissiveMap={traces}
-            emissiveIntensity={(0.14 + glow * 0.95) * (hover && interactive ? 1.35 : 1)}
-            metalness={0.62}
-            roughness={0.3}
+            emissiveIntensity={(0.1 + glow * 0.7) * (hover && interactive ? 1.35 : 1)}
+            metalness={0.78}
+            roughness={0.33}
             clearcoat={1}
             clearcoatRoughness={0.14}
             envMapIntensity={1.1}
@@ -283,7 +282,7 @@ export function ChipBlock({
           />
         </RoundedBox>
         <lineSegments geometry={edges}>
-          <lineBasicMaterial color={glowColor(color, 0.6 + glow * 2 + (hover && interactive ? 0.8 : 0))} transparent opacity={0.35 + glow * 0.65} toneMapped={false} />
+          <lineBasicMaterial color={glowColor(color, 0.6 + glow * 2 + (hover && interactive ? 0.8 : 0))} transparent opacity={0.26 + glow * 0.63} toneMapped={false} />
         </lineSegments>
         {children}
       </group>
@@ -415,6 +414,7 @@ export function FlowPath({
   const refs = useRef<(THREE.Mesh | null)[]>([]);
   const t0 = useRef(0);
   useFrame((_, dt) => {
+    if (stageBridge.motionReduced()) dt = 0;
     activeT.current += ((active ? 1 : 0) - activeT.current) * Math.min(1, dt * 6);
     mat.uniforms.uActive.value = activeT.current;
     mat.uniforms.uTime.value += dt * speed;
@@ -591,6 +591,7 @@ export function PulseRing({ position, color = COLORS.gold, radius = 1, trigger, 
     const m = ref.current;
     if (!m) return;
     t.current = Math.min(1, t.current + dt * 1.4);
+    if (stageBridge.motionReduced()) t.current = loop ? 0.5 : 1;
     if (loop && t.current >= 1) t.current -= 1;
     const s = 0.4 + t.current * 1.4;
     m.scale.set(s * radius, s * radius, 1);

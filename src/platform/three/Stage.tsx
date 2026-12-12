@@ -6,6 +6,7 @@ import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode 
 import * as THREE from 'three';
 import { create } from 'zustand';
 import type { IntroShot, ResolvedQuality } from '../contracts.ts';
+import { placeCaptions } from './labels.ts';
 import { Dust, Nebula } from './backdrop.tsx';
 import { StudioEnvironment } from './env.tsx';
 import { useFx, useFxFlags } from './fxStore.ts';
@@ -96,7 +97,7 @@ function CameraRig({
         if (!c || stageBridge.motionReduced()) return;
         useStageCamera.setState({ introEpoch: useStageCamera.getState().introEpoch + 1 });
         c.enabled = false;
-        c.smoothTime = 0.3;
+        c.smoothTime = 0.17;
         if (kind === 'dive') {
           if (at) void c.moveTo(at[0], at[1], at[2], true);
           void c.dollyTo(Math.max(1.5, c.distance * (at ? 0.25 : 0.4)), true);
@@ -117,6 +118,7 @@ function CameraRig({
     const epoch = useStageCamera.getState().introEpoch;
     const aborted = () => cancelled || useStageCamera.getState().introEpoch !== epoch;
     const reduced = stageBridge.motionReduced();
+    const firstMount = firstRun.current;
     const arrival = firstRun.current ? stageBridge.consumeArrival(navId) : null;
     firstRun.current = false;
     const run = async () => {
@@ -129,20 +131,20 @@ function CameraRig({
           await c.setLookAt(...shot.position, ...shot.target, true);
           await new Promise((r) => setTimeout(r, Math.max(0, shot.durationMs * 0.35)));
         }
-        if (cancelled) return;
+        if (aborted()) return;
         c.smoothTime = 0.6;
         await c.setLookAt(...camera.position, ...camera.target, true);
         if (!cancelled) done.current?.();
       } else if (arrival && !reduced) {
         const from = arrivalStart(arrival, camera);
         await c.setLookAt(from.x, from.y, from.z, ...camera.target, false);
-        c.smoothTime = arrival === 'pop' ? 0.45 : 0.7;
+        c.smoothTime = arrival === 'pop' ? 0.11 : 0.19;
         await c.setLookAt(...camera.position, ...camera.target, true);
         c.smoothTime = 0.35;
         if (introActive && !cancelled) done.current?.();
       } else {
         c.smoothTime = 0.25;
-        await c.setLookAt(...camera.position, ...camera.target, !introActive && !reduced);
+        await c.setLookAt(...camera.position, ...camera.target, !firstMount && !introActive && !reduced);
         if (introActive && !cancelled) done.current?.();
       }
     };
@@ -171,9 +173,10 @@ function CameraRig({
 /** Reports the first rendered frames to the transition director (the veil opens on it). */
 function FirstFrame({ navId }: { navId: number }) {
   const frames = useRef(0);
-  useFrame(() => {
+  useFrame(({ size }) => {
+    placeCaptions(size.width, size.height);
     frames.current += 1;
-    if (frames.current === 3) stageBridge.ready(navId);
+    if (frames.current === 2) stageBridge.ready(navId);
   });
   return null;
 }
@@ -209,12 +212,16 @@ function Renderer({ high, liveShadows }: { high: boolean; liveShadows: boolean }
 function SceneWeight() {
   const { gl } = useThree();
   const frames = useRef(0);
+  const inspect = new URLSearchParams(window.location.search).has('measure');
   const setHeavy = useFx((s) => s.setHeavy);
   useEffect(() => {
     setHeavy(false);
   }, [setHeavy]);
   useFrame(() => {
     frames.current += 1;
+    if (inspect && frames.current % 10 === 0) {
+      gl.domElement.dataset.resources = JSON.stringify({ ...gl.info.memory, programs: gl.info.programs?.length });
+    }
     if (frames.current === 4) setHeavy(gl.info.render.triangles > 250_000);
   });
   return null;
@@ -257,7 +264,8 @@ export interface StageProps {
  * The single 3D surface every page uses. Dark wafer backdrop, fog, starfield, ACES tone
  * mapping, damped orbit camera with scripted intro shots, and bloom on the high tier.
  */
-export function Stage({
+export function Surface({
+  id, navId,
   quality,
   camera,
   intro,
@@ -272,9 +280,9 @@ export function Stage({
   ariaLabel,
   fx = 'full',
   cinematic = false,
-}: StageProps) {
+}: StageProps & { id: number; navId: number }) {
   const high = quality === 'high';
-  const [navId] = useState(() => stageBridge.currentNavId());
+
   const setTier = useFx((s) => s.setTier);
   useLayoutEffect(() => setTier(high, fx === 'lite'), [setTier, high, fx]);
   const level = useFx((s) => s.level);
@@ -283,11 +291,14 @@ export function Stage({
   const dpr = high ? (flags.fullDpr ? maxDpr : Math.min(maxDpr, 1.25)) : Math.min(maxDpr, 1.25);
   const focus = useDoubleClickFocus(camera);
   const blur = high && flags.focusBlur && (cinematic || introActive);
-  // A page left before its renderer exists (an early click or Enter) must not build one under the
-  // veil: context creation and shader compiles would stall the leave and delay the next page.
-  const created = useRef(false);
-  const [abandoned, setAbandoned] = useState(false);
-  useEffect(() => stageBridge.onLeave(() => !created.current && setAbandoned(true)), []);
+  const [hidden, setHidden] = useState(document.hidden);
+  useEffect(() => {
+    const sync = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', sync);
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, []);
+  const reset = useRef(focus.onPointerMissed);
+  reset.current = focus.onPointerMissed;
   return (
     <div
       className={['stage', className ?? ''].filter(Boolean).join(' ')}
@@ -298,8 +309,8 @@ export function Stage({
       role="img"
       aria-label={ariaLabel}
     >
-      {abandoned ? null : (
       <Canvas
+        frameloop={hidden ? 'never' : 'always'}
         key={quality}
         dpr={dpr}
         shadows={high}
@@ -307,11 +318,10 @@ export function Stage({
         gl={{ antialias: !high, powerPreference: 'high-performance', preserveDrawingBuffer: !high }}
         camera={{ position: [...camera.position], fov: 42, near: 0.1, far: 400 }}
         onCreated={({ scene }) => {
-          created.current = true;
           scene.background = new THREE.Color('#070816');
           scene.fog = new THREE.Fog('#070816', fog[0], fog[1]);
         }}
-        onPointerMissed={focus.onPointerMissed}
+        onPointerMissed={e => reset.current(e)}
       >
         <Renderer high={high} liveShadows={flags.liveShadows} />
         <StudioEnvironment intensity={high ? 0.6 : 0.45} />
@@ -324,13 +334,14 @@ export function Stage({
             onIncline={() => useFx.getState().incline()}
           />
         ) : null}
-        <SceneWeight />
+        <SceneWeight key={id} />
+        <fog attach="fog" args={["#070816", fog[0], fog[1]]} />
         <ambientLight intensity={0.16} />
-        <hemisphereLight args={['#8c94ff', '#05060c', 0.35]} />
+        <hemisphereLight args={['#c1d3ea', '#05060c', 0.35]} />
         <directionalLight
           position={[9, 16, 7]}
           intensity={1.25}
-          color="#d9deff"
+          color="#f3f7ff"
           castShadow={flags.shadows}
           shadow-mapSize={[2048, 2048]}
           shadow-bias={-0.0004}
@@ -342,30 +353,31 @@ export function Stage({
           shadow-camera-near={1}
           shadow-camera-far={70}
         />
-        <pointLight position={[-10, 6, -8]} intensity={40} distance={60} color="#a285ff" />
+        <pointLight position={[-10, 6, -8]} intensity={40} distance={60} color="#ffbd80" />
         {stars ? (
           <>
             {/* low tier: kept within ~10/255 of the wafer colour so the e2e "lit pixels" check still means "the scene drew" */}
-            <Nebula gain={high ? 1 : 0.06} />
-            <Dust count={high ? 420 : 110} />
+            <Nebula gain={high ? 0.23 : 0.04} />
+            <Dust count={high ? 140 : 48} />
           </>
         ) : null}
-        <group onDoubleClick={focus.onDoubleClick}>
-          <Suspense fallback={null}>{children}</Suspense>
+        <group key={id} onDoubleClick={focus.onDoubleClick}>
+          <Suspense fallback={null}>
+            {children}
+            <FirstFrame navId={navId} />
+          </Suspense>
+          <CameraRig camera={camera} intro={intro} introActive={introActive} onIntroDone={onIntroDone} navId={navId} />
         </group>
-        <CameraRig camera={camera} intro={intro} introActive={introActive} onIntroDone={onIntroDone} navId={navId} />
-        <FirstFrame navId={navId} />
         {high && glow > 0 ? (
-          <EffectComposer multisampling={4}>
-            <Bloom mipmapBlur luminanceThreshold={0.28} luminanceSmoothing={0.25} intensity={0.9 * glow} radius={0.75} />
-            {blur ? <TiltShift2 blur={0.09} taper={0.7} start={[0.5, 0.0]} end={[0.5, 1.0]} samples={8} /> : null}
+          <EffectComposer multisampling={2}>
+            <Bloom mipmapBlur luminanceThreshold={0.54} luminanceSmoothing={0.25} intensity={0.55 * glow} radius={0.75} />
+            {blur ? <TiltShift2 blur={0.045} taper={0.7} start={[0.5, 0.0]} end={[0.5, 1.0]} samples={8} /> : null}
             <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-            <Noise premultiply opacity={0.16} />
-            <Vignette eskil={false} offset={0.22} darkness={0.7} />
+            <Noise premultiply opacity={0.055} />
+            <Vignette eskil={false} offset={0.22} darkness={0.58} />
           </EffectComposer>
         ) : null}
       </Canvas>
-      )}
     </div>
   );
 }

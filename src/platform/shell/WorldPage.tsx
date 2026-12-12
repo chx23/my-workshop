@@ -4,7 +4,7 @@ import { computeTrackProgress, isLessonUnlocked, type ResolvedQuality, type Worl
 import { WorldScene } from '../map/WorldScene.tsx';
 import { fromEvent, navigate, type NavigateOptions } from '../router.ts';
 import { useWorkspace } from '../store.ts';
-import { Stage } from '../three/Stage.tsx';
+import { Stage } from '../three/Surface.tsx';
 import { Button, toast } from '../ui/kit.tsx';
 
 export function WorldPage({ world, quality }: { world: WorldId; quality: ResolvedQuality }) {

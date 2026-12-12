@@ -3,8 +3,8 @@ import { rng } from '../three/textures.ts';
 import { WORLD_SHAPES, type ShapeId } from './shapes.ts';
 
 /**
- * The home page is a living chip that runs through four acts, endlessly and a little differently
- * on every visit (each visit gets its own seed: starting act, act lengths, emblem order):
+ * The home page is a living chip that runs through six acts, endlessly and a little differently
+ * on every visit (each visit gets its own seed: inspection order, act lengths, emblem order):
  *
  *   power   上电      a power-on wave sweeps the die; the swarm draws world emblems
  *   flood   数据洪流   every rail carries traffic; the swarm churns faster
@@ -14,9 +14,9 @@ import { WORLD_SHAPES, type ShapeId } from './shapes.ts';
  *
  * Pure functions of (seed, elapsed seconds) so the schedule is unit-tested.
  */
-export type ActId = 'power' | 'flood' | 'layers' | 'night';
-export const ACTS: readonly ActId[] = ['power', 'flood', 'layers', 'night'];
-export const ACT_NAMES: Record<ActId, string> = { power: '上电', flood: '数据洪流', layers: '分层透视', night: '夜间低功耗' };
+export type ActId = 'power' | 'flood' | 'layers' | 'micro' | 'seal' | 'night';
+export const ACTS: readonly ActId[] = ['power', 'flood', 'layers', 'micro', 'seal', 'night'];
+export const ACT_NAMES: Record<ActId, string> = { power: '上电', flood: '运算', layers: '拆解', micro: '微观探索', seal: '重组', night: '静息' };
 
 /** Seconds the swarm holds each emblem (morph included). */
 export const SHAPE_SECONDS = 9;
@@ -35,8 +35,8 @@ export interface Timeline {
 
 export function makeTimeline(seed: number): Timeline {
   const r = rng(seed);
-  const firstAct = Math.floor(r() * 3); // never open on night
-  const actSeconds = ACTS.map((_, i) => Math.round(36 + r() * 18) * (i === 3 ? 0.7 : 1));
+  const firstAct = 0; // start at the electrical contact on every new visit
+  const actSeconds = ACTS.map((_, i) => Math.round(21 + r() * 6 + (i === 3 ? 6 : 0)));
   const shapes = [...WORLD_SHAPES];
   for (let i = shapes.length - 1; i > 0; i -= 1) {
     const j = Math.floor(r() * (i + 1));

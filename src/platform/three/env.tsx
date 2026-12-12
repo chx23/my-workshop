@@ -25,15 +25,15 @@ function buildEnvScene(): THREE.Scene {
       depthWrite: false,
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader:
-        'varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 top = vec3(0.10,0.11,0.22); vec3 hor = vec3(0.16,0.12,0.30); vec3 bot = vec3(0.01,0.012,0.03); vec3 c = h > 0.0 ? mix(hor, top, smoothstep(0.0,0.7,h)) : mix(hor, bot, smoothstep(0.0,0.25,-h)); gl_FragColor = vec4(c,1.0); }',
+        'varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 top = vec3(0.10,0.11,0.22); vec3 hor = vec3(0.16,0.19,0.24); vec3 bot = vec3(0.01,0.012,0.03); vec3 c = h > 0.0 ? mix(hor, top, smoothstep(0.0,0.7,h)) : mix(hor, bot, smoothstep(0.0,0.25,-h)); gl_FragColor = vec4(c,1.0); }',
     })
   );
   s.add(dome);
   panel(18, 18, '#ffffff', 2.2, [0, 16, 0]); // overhead softbox
   panel(5, 22, '#cfd6ff', 3.5, [17, 6, 4]); // key strip
-  panel(3, 18, '#57e3f0', 2.4, [-17, 5, -2]); // cyan rim
-  panel(16, 3, '#a285ff', 2.0, [0, 3, -18]); // violet back band
-  panel(14, 1.2, '#f5c451', 1.6, [0, 1.2, 18]); // warm front kicker
+  panel(3, 18, '#a0deff', 2.4, [-17, 5, -2]); // cyan rim
+  panel(16, 3, '#c2cdda', 2.0, [0, 3, -18]); // violet back band
+  panel(14, 1.2, '#f1ac59', 1.6, [0, 1.2, 18]); // warm front kicker
   return s;
 }
 

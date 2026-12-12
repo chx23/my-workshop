@@ -60,3 +60,11 @@
 | `.worktrees/chx-workshop-deploy` / `deploy/chx-workshop-20261210` | `deploy/**`、`tests/deployment-server.test.mjs`、部署 npm script；协调者收口部署说明/看板/交接 | 实现 `c3e15e7`，运维 `38c49fa`；Windows 正常启动/故意坏版本回滚、HTTPS、D01、Mac DIRECT 实测通过；本轨以 ff-only 集成至 main，最终文档提交见 git log |
 
 部署入口及验证边界见 [deployment-chx-workshop.md](./deployment-chx-workshop.md)。应用发布标识仍为 `c3e15e7`，之后的运维及文档提交不改变其140个资源。集成后移除本轨工作树，分支至少保留到2026-12-17。
+
+## v5 深入硅片（2026-12-12）
+
+以 c939bba 为基础，Codex 工作树位于 ~/.codex/worktrees/silicon-{v5,devices,instruments}/my-workshop。
+- codex/silicon-v5 负责平台、首页、转场、交互、测试与集成发布，统一收口文档和看板。
+- codex/v5-devices 专属 src/worlds/{bits,logic,cpu,compiler} 场景与交互。
+- codex/v5-instruments 专属 src/worlds/{os,algo,ai,theory} 场景与交互。
+- 先集成 devices 再集成 instruments，平台统一执行门禁与独立复核。

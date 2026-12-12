@@ -8,7 +8,7 @@ import { toAutoSolveSteps } from '../level/runLevel.ts';
 import { linksFor } from '../links.ts';
 import { fromEvent, lessonRoute, navigate } from '../router.ts';
 import { useWorkspace } from '../store.ts';
-import { Stage } from '../three/Stage.tsx';
+import { Stage } from '../three/Surface.tsx';
 import { sfx } from '../audio/sfx.ts';
 import { Burst, COLORS, ChipBlock, DieFloor, Label, PulseRing, glowColor } from '../three/primitives.tsx';
 import { Button, ChipPanel, Segmented, Tabs, toast } from '../ui/kit.tsx';

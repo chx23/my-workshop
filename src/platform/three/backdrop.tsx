@@ -1,5 +1,6 @@
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { stageBridge } from './stageBridge.ts';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { rng } from './textures.ts';
 
@@ -52,9 +53,10 @@ export function Nebula({ gain = 1 }: { gain?: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
+  useEffect(() => () => mat.dispose(), [mat]);
   mat.uniforms.uGain.value = gain;
   useFrame((_, dt) => {
-    mat.uniforms.uTime.value += dt;
+    if (!stageBridge.motionReduced()) mat.uniforms.uTime.value += dt;
   });
   return (
     <mesh material={mat} renderOrder={-10} frustumCulled={false}>
@@ -105,9 +107,10 @@ export function Dust({ count = 360, spread = 26, height = 14 }: { count?: number
     });
     return { geom: g, mat: m };
   }, [count, spread, height]);
+  useEffect(() => () => { mat.dispose(); geom.dispose(); }, [mat, geom]);
   const ref = useRef<THREE.Points>(null);
   useFrame((state, dt) => {
-    mat.uniforms.uTime.value += dt;
+    if (!stageBridge.motionReduced()) mat.uniforms.uTime.value += dt;
     mat.uniforms.uPx.value = state.gl.getPixelRatio();
   });
   return <points ref={ref} geometry={geom} material={mat} frustumCulled={false} />;

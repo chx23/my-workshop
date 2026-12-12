@@ -6,8 +6,8 @@
   background:
     radial-gradient(380px circle at var(--mx, -9999px) var(--my, -9999px), rgba(170, 180, 255, 0.045), transparent 65%),
     var(--film);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c));
   box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
@@ -61,7 +61,7 @@
 /* ---------- buttons ---------- */
 .btn {
   --btn-fg: var(--ink);
-  --btn-bg: rgba(160, 170, 255, 0.08);
+  --btn-bg: rgba(175, 195, 216, 0.08);
   --btn-line: var(--line);
   display: inline-flex;
   align-items: center;
@@ -82,7 +82,7 @@
   transition: background var(--dur-1), box-shadow var(--dur-1), transform var(--dur-1), color var(--dur-1);
 }
 .btn:hover:not(:disabled) {
-  --btn-bg: rgba(160, 170, 255, 0.15);
+  --btn-bg: rgba(175, 195, 216, 0.15);
   --btn-line: var(--line-strong);
 }
 .btn:active:not(:disabled) {
@@ -101,7 +101,7 @@
   --btn-fg: #1b1203;
   --btn-bg: var(--gold);
   --btn-line: transparent;
-  box-shadow: 0 0 0 1px rgba(245, 196, 81, 0.4), 0 6px 24px -8px rgba(245, 196, 81, 0.7);
+  box-shadow: 0 0 0 1px rgba(245, 196, 81, 0.4), inset 0 1px 0 rgba(255,255,255,.48), 0 6px 22px -9px rgba(245, 196, 81, 0.4);
 }
 .btn--primary:hover:not(:disabled) {
   --btn-bg: #ffd46b;
@@ -445,7 +445,7 @@
 }
 .code .cm-activeLine,
 .code .cm-activeLineGutter {
-  background: rgba(160, 170, 255, 0.05);
+  background: rgba(175, 195, 216, 0.05);
 }
 .code .cm-cursor {
   border-left-color: var(--gold);
@@ -500,7 +500,7 @@
   height: 22px;
   padding: 0 8px;
   border-radius: 11px;
-  background: rgba(160, 170, 255, 0.1);
+  background: rgba(175, 195, 216, 0.1);
   color: var(--ink-2);
   font-size: var(--t-xs);
   font-weight: 600;

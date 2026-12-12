@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { rng } from '../three/textures.ts';
 import type { V3 } from '../three/primitives.tsx';
 import type { ActId } from './acts.ts';
-import { buildShape, type ShapeId } from './shapes.ts';
+import { useFx } from '../three/fxStore.ts';
+import { buildShape, WORLD_SHAPES, type ShapeId } from './shapes.ts';
 
 const VERT = /* glsl */ `
 attribute vec3 aTo;
@@ -88,6 +89,8 @@ const ACT_FX: Record<ActId, { turb: number; bright: number; size: number }> = {
   power: { turb: 0.25, bright: 1, size: 1 },
   flood: { turb: 0.85, bright: 1.15, size: 1 },
   layers: { turb: 0.2, bright: 0.9, size: 0.95 },
+  micro: { turb: 0.05, bright: 0.35, size: 0.75 },
+  seal: { turb: 0.38, bright: 0.65, size: 0.85 },
   night: { turb: 1.5, bright: 0.5, size: 0.75 },
 };
 
@@ -98,6 +101,18 @@ const ACT_FX: Record<ActId, { turb: number; bright: number; size: number }> = {
  * without a jump.
  */
 export function Swarm({ shape, color, count, act, pour = null, fast = false, still = false, position = [0, 0, 0], rotation = [0, 0, 0], scale = 1 }: SwarmProps) {
+  const tier = useFx(s=>s.level);
+  useEffect(()=>{
+    const queue: ShapeId[]=['cloud', ...WORLD_SHAPES];
+    let timer = 0;
+    const prepare=()=>{
+      const next=queue.shift();
+      if(next) buildShape(next,count);
+      if(queue.length) timer=window.setTimeout(prepare,100);
+    };
+    timer=window.setTimeout(prepare,60);
+    return ()=>clearTimeout(timer);
+  },[count]);
   const group = useRef<THREE.Group>(null);
   const { geom, mat, from, to, seeds } = useMemo(() => {
     const g = new THREE.BufferGeometry();
@@ -186,7 +201,8 @@ export function Swarm({ shape, color, count, act, pour = null, fast = false, sti
     const s = st.current;
     const u = mat.uniforms;
     const fx = ACT_FX[act];
-    s.morph = Math.min(1, s.morph + dt / s.duration);
+    geom.setDrawRange(0,Math.floor(count*(tier<2 ? 0.55 : 1)));
+    s.morph = still ? 1 : Math.min(1, s.morph + dt / s.duration);
     // flight energy rises while a morph is under way and settles when it lands
     const target = s.morph < 1 ? 1 : 0;
     s.flight += (target - s.flight) * Math.min(1, dt * (target ? 3 : 1.2));
@@ -201,11 +217,11 @@ export function Swarm({ shape, color, count, act, pour = null, fast = false, sti
     u.uTime.value += still ? 0 : dt;
     u.uTurb.value += ((still ? 0 : fx.turb) - u.uTurb.value) * Math.min(1, dt * 0.8);
     // dense swarms overlap more under additive blending: keep the total light roughly constant
-    const density = Math.min(1, Math.sqrt(30_000 / count)) * 0.85;
+    const density = Math.min(1, Math.sqrt(20_000 / count)) * 0.29;
     u.uBright.value += (fx.bright * density - u.uBright.value) * Math.min(1, dt * 0.8);
     u.uFlight.value = still ? 0 : s.flight;
     u.uPour.value = s.pour;
-    u.uSize.value = 2.4 * fx.size;
+    u.uSize.value = 1.45 * fx.size;
     u.uPx.value = state.gl.getPixelRatio();
   });
 

@@ -97,3 +97,8 @@ export function getResumeLesson(
   const pending = lessons.find((l) => !completions[l.id] && isLessonUnlocked(l, completions, unlockMode));
   return pending ?? lessons[0];
 }
+
+/** Speculative imports never create a lesson or change a draft. Actual navigation reports errors. */
+export function warmLesson(id: string) {
+  void getLevelLoader(id)?.().catch(() => undefined);
+}

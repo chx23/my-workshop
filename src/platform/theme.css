@@ -2,7 +2,7 @@
 @import '@fontsource-variable/jetbrains-mono/wght.css';
 
 /*
- * CS Workshop v3 — "芯片宇宙" tokens. Palette sampled from silicon die micrographs:
+ * CS Workshop v5 — "深入硅片" tokens. Palette sampled from silicon die micrographs:
  * wafer night, oxide indigo, gold bond wire, thin-film cyan, photoresist violet.
  * Single dark theme. See DESIGN.md.
  */
@@ -11,17 +11,17 @@
 
   /* surfaces */
   --wafer: #070816;
-  --oxide: #0e1129;
-  --oxide-2: #161a3a;
-  --film: rgba(17, 20, 46, 0.72);
-  --film-strong: rgba(14, 17, 40, 0.9);
-  --line: rgba(160, 170, 255, 0.14);
-  --line-strong: rgba(160, 170, 255, 0.28);
+  --oxide: #101528;
+  --oxide-2: #1c2539;
+  --film: rgba(15, 21, 36, 0.86);
+  --film-strong: rgba(14, 19, 32, 0.96);
+  --line: rgba(181, 196, 213, 0.15);
+  --line-strong: rgba(181, 196, 213, 0.32);
 
   /* ink */
-  --ink: #eaedff;
-  --ink-2: #a8aedb;
-  --ink-3: #8086b6;
+  --ink: #edf1f7;
+  --ink-2: #b9c5d5;
+  --ink-3: #919fb8;
 
   /* signal */
   --gold: #f5c451;
@@ -56,8 +56,8 @@
   --t-3xl: 56px;
 
   /* shape & motion */
-  --cut: 10px;
-  --cut-lg: 16px;
+  --cut: 6px;
+  --cut-lg: 11px;
   --r-sm: 6px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
@@ -65,7 +65,7 @@
   --dur-2: 260ms;
   --dur-3: 520ms;
 
-  --topbar-h: 52px;
+  --topbar-h: 60px;
 }
 
 *,

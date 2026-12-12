@@ -8,6 +8,7 @@ import { TopBar } from './platform/shell/TopBar.tsx';
 import { WorldPage } from './platform/shell/WorldPage.tsx';
 import { startWorkspacePersistence, useWorkspace } from './platform/store.ts';
 import { hasWebGL, resolveQuality } from './platform/three/quality.ts';
+import { StageHost } from './platform/three/Surface.tsx';
 import { Veil } from './platform/transition/Veil.tsx';
 import { onTransitionBeat, setMotionOff, useTransitionState } from './platform/transition/runtime.ts';
 import { ToastHost, installGlassLight } from './platform/ui/kit.tsx';
@@ -40,6 +41,7 @@ export function App() {
   return (
     <div className="app" data-quality={quality} data-transition={transition} data-motion={motion}>
       <TopBar route={route} />
+      <StageHost>
       {!webgl ? (
         <div className="nowebgl" role="alert">
           你的浏览器没有开启 WebGL，三维舞台无法显示。请换用最新版 Chrome、Edge 或 Safari，或在浏览器设置里开启硬件加速。
@@ -51,6 +53,7 @@ export function App() {
       ) : (
         <LevelPage key={route.lessonId} lessonId={route.lessonId} quality={quality} />
       )}
+      </StageHost>
       <Veil />
       <ToastHost />
     </div>

@@ -140,6 +140,8 @@ export interface LevelModule<S = any, A = any> {
    * `workspace`: a large 2D workspace (code / circuit) with the 3D stage beside it.
    */
   readonly layout: 'stage' | 'workspace';
+  /** Optional handoff from the previous independently solved checkpoint. */
+  inheritDraft?(previousDraft: unknown, currentDraft: unknown): unknown;
   createInitialState(draft?: unknown): S;
   reduce(state: S, action: A): S;
   grade(state: S): GradeResult | Promise<GradeResult>;

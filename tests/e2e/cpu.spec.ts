@@ -11,9 +11,11 @@ async function replaceEditor(page: Page, testId: string, text: string): Promise<
 }
 
 test.describe('CPU world: R04 reference level', () => {
-  test('intro plays first, then the datapath and editor are live', async ({ page }) => {
+  test('optional intro plays on request, then the datapath and editor are live', async ({ page }) => {
     const guards = attachErrorGuards(page);
     await openApp(page, '#/w/cpu/R04', { key: V2_KEY, value: demoWorkspace() });
+    await expect(page.getByTestId('level-page')).toHaveAttribute('data-phase', 'play');
+    await page.getByTestId('play-intro').click();
     await expect(page.getByTestId('level-page')).toHaveAttribute('data-phase', 'intro');
     await skipIntro(page);
     await expectCanvasPainted(page);

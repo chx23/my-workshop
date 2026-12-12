@@ -1,8 +1,9 @@
 import { positionFor } from '../map/WorldMachines.tsx';
 import { WorldIcon } from './WorldIcon.tsx';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { WORLD_BY_ID, getMissingPrerequisites, getResumeLesson, warmLesson, getLevelLoader } from '../catalog.ts';
-import { computeTrackProgress, isLessonUnlocked, type ResolvedQuality, type WorldId } from '../contracts.ts';
+import { challenges, challengeProgress, nodeRecords, continueAt, challengeByStep } from "../challenges.ts";
+import { isLessonUnlocked, type ResolvedQuality, type WorldId } from '../contracts.ts';
 import { WorldScene } from '../map/WorldScene.tsx';
 import { fromEvent, navigate, type NavigateOptions } from '../router.ts';
 import { useWorkspace } from '../store.ts';
@@ -13,11 +14,14 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
   const ws = useWorkspace((s) => s.ws);
   const mod = WORLD_BY_ID[world];
   const [hovered, setHovered] = useState<string | null>(null);
-  const progress = computeTrackProgress(mod.lessons, ws.completions);
-  const resume = getResumeLesson(world, ws.completions, ws.unlockMode);
+  const progress = challengeProgress(ws,world);
+  const nodes = useMemo(()=>challenges.filter(item=>item.world===world),[world]);
+  const records = useMemo(()=>nodeRecords(ws), [ws]);
+  const entry = (id:string) => continueAt(challengeByStep[id], ws);
+  const resume = challengeByStep[getResumeLesson(world, ws.completions, ws.unlockMode).id];
   const preview = (id: string | null) => {
     setHovered(id);
-    if (id) warmLesson(id);
+    if (id) warmLesson(entry(id));
   };
 
   const open = (id: string, opts?: NavigateOptions) => {
@@ -31,7 +35,7 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
       });
       return;
     }
-    navigate({ name: 'level', world, lessonId: id }, { ...opts, at: positionFor(world, mod.lessons.indexOf(lesson), mod.lessons.length) });
+    navigate({ name: 'level', world, lessonId: entry(id) }, { ...opts, at: positionFor(world, nodes.indexOf(challengeByStep[id]), nodes.length) });
   };
 
   return (
@@ -45,8 +49,8 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
       >
         <WorldScene
           world={mod.meta}
-          lessons={mod.lessons}
-          completions={ws.completions}
+          lessons={nodes}
+          completions={records}
           unlockMode={ws.unlockMode}
           currentId={resume?.id ?? null}
           hovered={hovered}
@@ -80,14 +84,14 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
             variant="primary"
             onClick={(e) => open(resume.id, fromEvent(e))}
             data-testid="world-resume-btn"
-            onFocus={() => warmLesson(resume.id)}
-            onMouseEnter={() => warmLesson(resume.id)}
+            onFocus={() => warmLesson(entry(resume.id))}
+            onMouseEnter={() => warmLesson(entry(resume.id))}
           >
-            {progress.completed === 0 ? '开始' : progress.completed === progress.total ? '再玩一遍' : '继续'}：{resume.id}
+            {progress.completed === 0 ? '开始' : progress.completed === progress.total ? '再玩一遍' : '继续'}：{entry(resume.id)}
           </Button>
           <ol className="world-panel__list" data-testid={`lesson-rail-${world}`}>
-            {mod.lessons.map((l) => {
-              const done = ws.completions[l.id];
+            {nodes.map((l) => {
+              const done = records[l.id];
               const unlocked = isLessonUnlocked(l, ws.completions, ws.unlockMode);
               const ready = Boolean(getLevelLoader(l.id));
               return (
@@ -109,6 +113,7 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
                     <span className="world-panel__code mono">{l.kind === 'sandbox' ? '沙盒' : l.id}</span>
                     <span className="world-panel__name">
                       {l.title}
+                      {l.stepIds.length>1 && <small>　{l.stepIds.filter(id=>ws.completions[id]?.origin==='user').length}/2</small>}
                       {l.extension ? <span className="pill">拓展</span> : null}
                       {!ready ? <span className="pill">施工中</span> : null}
                     </span>

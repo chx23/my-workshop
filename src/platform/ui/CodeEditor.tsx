@@ -124,6 +124,7 @@ function languageExtension(lang: CodeLanguage): Extension[] {
 /* ---------------- line decorations & breakpoints ---------------- */
 
 export interface LineMarks {
+  readonly reveal?: number | null;
   /** 1-based line currently executing. */
   readonly exec?: number | null;
   readonly linked?: readonly number[];
@@ -265,12 +266,12 @@ export function CodeEditor({
 
   useEffect(() => {
     view.current?.dispatch({ effects: setMarks.of(marks ?? {}) });
-    const exec = marks?.exec;
+    const exec = marks?.reveal ?? marks?.exec;
     const v = view.current;
     if (v && exec && exec <= v.state.doc.lines) {
       v.dispatch({ effects: EditorView.scrollIntoView(v.state.doc.line(exec).from, { y: 'nearest' }) });
     }
-  }, [marks?.exec, marks?.linked?.join(','), marks?.errors?.join(',')]);
+  }, [marks?.reveal, marks?.exec, marks?.linked?.join(','), marks?.errors?.join(',')]);
 
   useEffect(() => {
     view.current?.dispatch({ effects: setBreakpoints.of(breakpoints ?? []) });

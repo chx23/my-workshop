@@ -5,6 +5,7 @@ import { useAutoSolveRunner, type AutoSolveSpeed } from '../autoSolve.ts';
 import { LESSON_BY_ID, WORLD_BY_ID, getLevelLoader, getMissingPrerequisites, getNextLesson, warmLesson } from '../catalog.ts';
 import type { GradeResult, LessonMeta, LevelModule, LevelPhase, ResolvedQuality } from '../contracts.ts';
 import { toAutoSolveSteps } from '../level/runLevel.ts';
+import {challengeByStep} from '../challenges.ts';
 import { linksFor } from '../links.ts';
 import { fromEvent, lessonRoute, navigate } from '../router.ts';
 import { autoDraftKey, useWorkspace } from '../store.ts';
@@ -79,11 +80,19 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   const world = WORLD_BY_ID[lesson.world].meta;
   const draftKey = DRAFT_PREFIX + lesson.id;
 
-  const [state, setState] = useState(() => module.createInitialState(ws.drafts[draftKey]));
+  const challenge = challengeByStep[lesson.id];
+  const step = challenge.stepIds.indexOf(lesson.id);
+  const previous = challenge.stepIds[step-1];
+  const previousKey = DRAFT_PREFIX + previous;
+  const ownedDraft = (key:string) => ws.drafts[autoDraftKey(key)]===true ? ws.drafts['manual:'+key] : ws.drafts[key];
+  const withParts = (draft:unknown) => module.inheritDraft && previous && ws.completions[previous]?.origin==='user'
+    ? module.inheritDraft(ownedDraft(previousKey),draft) : draft;
+  const [state, setState] = useState(() => module.createInitialState(ws.drafts[autoDraftKey(draftKey)]===true ? ws.drafts[draftKey] : withParts(ws.drafts[draftKey])));
+  const attempt = useRef(0);
+  const personal = useRef(ownedDraft(draftKey));
   const stateRef = useRef(state);
   stateRef.current = state;
-  const hasIntro = Boolean(module.intro?.length) && !ws.introsSeen[lesson.id];
-  const [phase, setPhase] = useState<LevelPhase>(hasIntro ? 'intro' : 'play');
+  const [phase, setPhase] = useState<LevelPhase>('play');
   const [grade, setGrade] = useState<GradeResult | null>(null);
   const [hintsShown, setHintsShown] = useState(0);
   const [panelTab, setPanelTab] = useState<'task' | 'hints' | 'course'>('task');
@@ -97,7 +106,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   const hasDemo = useMemo(() => lesson.kind === 'lesson' || module.autoSolve(module.createInitialState()).length > 0, [lesson.kind, module]);
   const autoPlaying = auto.status === 'running';
 
-  /* dispatch: player actions mark the attempt as their own */
+  // Inspecting or modifying a worked example never changes its origin.
   const apply = useCallback(
     (action: unknown) => {
       const next = module.reduce(stateRef.current, action);
@@ -108,13 +117,12 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   );
   const dispatch = useCallback(
     (action: unknown) => {
-      if (auto.status === 'running') return;
+      if (auto.status === 'running' || phase==='grading') return;
       if (auto.status === 'ready_to_submit') auto.markManualEdit();
-      autoOrigin.current = false;
       if (grade && !grade.passed) setGrade(null);
       apply(action);
     },
-    [apply, auto, grade]
+    [apply, auto, grade, phase]
   );
 
   // Drain the last pending edit on fast Back/Next or reload. Import and reset
@@ -130,6 +138,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
     window.addEventListener('beforeunload', flushDraft, true);
     window.addEventListener('pagehide', flushDraft, true);
     return () => {
+      attempt.current++;
       window.removeEventListener('beforeunload', flushDraft, true);
       window.removeEventListener('pagehide', flushDraft, true);
       if (epoch === useWorkspace.getState().epoch) flushDraft();
@@ -143,6 +152,11 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   }, [state, module, flushDraft]);
 
   const startAuto = () => {
+    attempt.current++;
+    if (!autoOrigin.current && module.serializeDraft) {
+      personal.current = module.serializeDraft(stateRef.current);
+      saveDraft('manual:'+draftKey,personal.current,false);
+    }
     const fresh = module.createInitialState();
     stateRef.current = fresh;
     setState(fresh);
@@ -153,12 +167,13 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
 
   const submit = async () => {
     const epoch = useWorkspace.getState().epoch;
+    const ticket = ++attempt.current;
     const origin = autoOrigin.current ? 'auto' : 'user';
     setCollapsed(false);
     setPhase('grading');
     try {
       const result = await module.grade(stateRef.current);
-      if (epoch !== useWorkspace.getState().epoch) return;
+      if (epoch !== useWorkspace.getState().epoch || ticket!==attempt.current) return;
       setGrade(result);
       setPhase('result');
       if (result.passed && lesson.kind === 'lesson') {
@@ -170,7 +185,11 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           ...(result.stars !== undefined ? { stars: result.stars } : {}),
           summary: result.summary,
         });
-        setPayoff(true);
+        if (step===0 && challenge.stepIds.length>1 && origin==='user') {
+          flushDraft();
+          toast('第一步完成，继续「'+challenge.title+'」', 'success');
+          navigate(lessonRoute(challenge.stepIds[1]));
+        } else setPayoff(true);
         sfx('success');
       } else if (!result.passed) {
         sfx('error');
@@ -180,15 +199,17 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
         sfx('success', { gain: 0.6 });
       }
     } catch (e) {
+      if(ticket!==attempt.current) return;
       setPhase('play');
       toast(`判题出错：${e instanceof Error ? e.message : String(e)}`, 'error');
     }
   };
 
   const reset = () => {
-    auto.cancel();
+    attempt.current++;
+    auto.reset();
+    const fresh = module.createInitialState(withParts(autoOrigin.current ? personal.current : undefined));
     autoOrigin.current = false;
-    const fresh = module.createInitialState();
     stateRef.current = fresh;
     setState(fresh);
     setGrade(null);
@@ -213,11 +234,11 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
     <div className="level-actions" data-testid="lesson-action-header">
       {hasDemo ? (
         <Button variant="auto" size="sm" data-testid="auto-solve-btn" disabled={autoPlaying || phase === 'intro'} onClick={startAuto}>
-          看演示
+          {autoOrigin.current ? '重看演示' : '看演示'}
         </Button>
       ) : null}
       <Button size="sm" onClick={reset} data-testid="reset-level-btn">
-        重来
+        {autoOrigin.current ? '返回我的草稿' : '重来'}
       </Button>
       {lesson.kind === 'lesson' ? (
         <Button
@@ -265,7 +286,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           {lesson.kind === 'sandbox' ? '沙盒' : lesson.id}
         </span>
         <div className="level-hud__text">
-          <h1 className="level-hud__title">{lesson.title}</h1>
+          <h1 className="level-hud__title">{challenge.title}{challenge.stepIds.length>1 && <small>　{step+1}/2</small>}</h1>
           <p className="level-hud__sub">
             {lesson.subtitle}
             <span className="faint">　{lesson.courseRef}</span>
@@ -296,6 +317,8 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
       <aside id="task-panel" inert={collapsed || payoff || phase === 'intro'} className="level-side chip chip--strong" aria-label="任务与提示">
         <div className="chip__body">
           {actions}
+          {autoOrigin.current && <small className="faint">演示副本 · 此处编辑和验证不计入独立挑战</small>}
+          {challenge.stepIds.length>1 && <div className="checkpoint-tabs">{challenge.stepIds.map((id,i)=><Button key={id} size="sm" disabled={id===lesson.id || (ws.unlockMode==='guided' && !!getMissingPrerequisites(LESSON_BY_ID[id],ws.completions).length)} onClick={()=>navigate(lessonRoute(id))}>{i+1}　{LESSON_BY_ID[id].title}</Button>)}</div>}
           {auto.status !== 'idle' && auto.status !== 'cancelled' ? (
             <AutoBar
               sandbox={lesson.kind === 'sandbox'}
@@ -331,6 +354,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
                     ))}
                   </ol>
                 ) : null}
+                {module.intro?.length && !autoPlaying ? <Button size="sm" onClick={()=>setPhase('intro')} data-testid="play-intro">观看开场讲解</Button>:null}
                 <CrossLinks lessonId={lesson.id} />
               </div>
             ) : null}
@@ -664,7 +688,7 @@ function PlaceholderLevel({
           {lesson.kind === 'sandbox' ? '沙盒' : lesson.id}
         </span>
         <div className="level-hud__text">
-          <h1 className="level-hud__title">{lesson.title}</h1>
+          <h1 className="level-hud__title">{challenge.title}{challenge.stepIds.length>1 && <small>　{step+1}/2</small>}</h1>
           <p className="level-hud__sub">{lesson.subtitle}</p>
         </div>
       </header>

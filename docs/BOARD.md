@@ -77,3 +77,5 @@
 ## v6 像素之下
 
 基线 ed79c6c。独立工作树位于 ~/.codex/worktrees/pixel-*/my-workshop。合入顺序为 codex/pixel-engine（编译器与 CPU、逻辑探针）、codex/pixel-labs（其余世界交互）、codex/pixel-flight（镜头与音频）、codex/pixel-v6（主控负责首页、路由、课程聚合、来源、文档及集成）。[已确认方案](v6.md)。
+
+阶段进度：e25b2ef 迷宫执行与 48094f6 像素实验已接入。课程复核轨 codex/pixel-course 仅负责 73 项出处、对应说明与元数据修订。

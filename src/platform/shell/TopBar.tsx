@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ALL_LESSONS, LESSON_BY_ID, WORLD_BY_ID } from '../catalog.ts';
 import { computeTrackProgress } from '../contracts.ts';
-import { fromEvent, navigate, type Route } from '../router.ts';
+import { challengeProgress } from '../challenges.ts';
+import { fromEvent, navigate, writeRoute, type Route } from '../router.ts';
 import { exportWorkspaceJson, importWorkspaceJson } from '../storage.ts';
 import { useWorkspace } from '../store.ts';
 import { usePrefs } from '../audio/prefs.ts';
@@ -100,6 +101,7 @@ export function TopBar({ route }: { route: Route }) {
     };
   }, [menuOpen]);
   const fileRef = useRef<HTMLInputElement>(null);
+  const earned = challengeProgress(ws);
   const progress = computeTrackProgress(ALL_LESSONS, ws.completions);
 
   const world = route.name !== 'map' ? WORLD_BY_ID[route.world].meta : null;
@@ -132,8 +134,8 @@ export function TopBar({ route }: { route: Route }) {
       <button
         type="button"
         className="topbar__brand"
-        onClick={(e) => navigate({ name: 'map' }, fromEvent(e))}
-        aria-label="CS Workshop：回到芯片地图"
+        onClick={(e) => route.name==='map' && location.hash!=='#/' ? writeRoute({name:'map'}) : navigate({ name: 'map' }, fromEvent(e))}
+        aria-label="CS Workshop：回到首页"
       >
         <ChipMark />
         <span>CS Workshop</span>
@@ -166,10 +168,11 @@ export function TopBar({ route }: { route: Route }) {
         ) : null}
       </nav>
       <div className="topbar__right">
-        <div className="topbar__progress" data-testid="topbar-progress-badge" title="全部关卡完成度">
-          <ProgressRing percent={progress.percent} />
+        <div className="topbar__progress" data-testid="topbar-progress-badge" title="独立挑战与已验证检查点（含演示）">
+          <ProgressRing percent={earned.percent} />
+          <span>独立挑战 {earned.completed}/{earned.total}</span>
           <span className="mono topbar__count" key={progress.completed}>
-            {progress.completed}/{progress.total}
+            检查点 {progress.completed}/{progress.total}
           </span>
         </div>
         <Segmented

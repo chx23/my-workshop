@@ -76,7 +76,7 @@
   background: rgba(5, 6, 18, 0.5);
 }
 .asm__regs dt {
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--ink-3);
 }
 .asm__regs dd {
@@ -170,7 +170,7 @@
   color: var(--gold);
 }
 .v8p__regs span {
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--ink-3);
 }
 .v8p__regs b {
@@ -259,7 +259,7 @@
   border-radius: var(--r-sm);
 }
 .v8p__answers dt {
-  font-size: 11px;
+  font-size: var(--t-xs);
   color: var(--ink-3);
 }
 .v8p__answers dd {
@@ -449,7 +449,7 @@
 }
 .r07__table {
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: var(--t-xs);
   width: max-content;
 }
 .r07__table th,
@@ -462,7 +462,7 @@
   font-weight: 400;
 }
 .r07__table th {
-  font-size: 10px;
+  font-size: var(--t-xs);
 }
 .r07__table td.r07__text,
 .r07__table th.r07__text {
@@ -489,7 +489,7 @@
   background: transparent;
   color: var(--ink-2);
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--t-xs);
 }
 .r07__mv button:disabled {
   opacity: 0.25;
@@ -512,7 +512,7 @@
 }
 .r07__stall {
   margin-left: 6px;
-  font-size: 10px;
+  font-size: var(--t-xs);
   color: var(--coral);
 }
 .r07__legend {

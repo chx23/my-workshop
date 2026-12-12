@@ -25,17 +25,29 @@ test.describe('home cinema', () => {
     await expectNoErrors(guards);
   });
 
-  test('opening a world closes the veil, arrives, and Back returns to the chip', async ({ page }) => {
+  test('opening a world tracks the click without shielding inputs and Back returns to the chip', async ({ page }) => {
     const guards = attachErrorGuards(page);
     await openApp(page, '#/', { key: V2_KEY, value: demoWorkspace() });
     await expect(page.getByTestId('map-page')).toBeVisible();
+    await expectCanvasPainted(page);
+    const source = await page.locator('.stage canvas').elementHandle();
+    await page.evaluate(() => {
+      const app = document.querySelector('.app')!;
+      const log: string[] = [];
+      const observer = new MutationObserver(() => {
+        log.push(app.getAttribute('data-transition')!);
+        if (log.includes('idle')) observer.disconnect();
+      });
+      observer.observe(app, { attributes: true, attributeFilter: ['data-transition'] });
+      Object.assign(window, { moves: log });
+    });
     await page.getByTestId('world-link-cpu').click();
-    // the veil closes before the route changes
-    await expect(page.locator('.veil')).toHaveAttribute('data-phase', /out|hold/);
-    await expect(page.locator('.app')).toHaveAttribute('data-transition', /out|hold|in/);
+    await expect(page.locator('.veil')).toHaveCount(0);
     await expect(page).toHaveURL(/#\/w\/cpu$/);
     await expect(page.getByTestId('world-page')).toBeVisible();
     await expect(page.locator('.app')).toHaveAttribute('data-transition', 'idle', { timeout: 5000 });
+    expect(await page.evaluate(() => (window as unknown as { moves: string[] }).moves)).toEqual(['out', 'hold', 'in', 'idle']);
+    expect(await source!.evaluate((c) => c === document.querySelector('.stage canvas'))).toBe(true);
     await expectCanvasPainted(page);
     await page.goBack();
     await expect(page.getByTestId('map-page')).toBeVisible();
@@ -80,7 +92,8 @@ test.describe('home cinema', () => {
     await page.getByTestId('settings-menu-btn').click();
     await page.getByTestId('world-link-bits').click();
     await expect(page.getByTestId('world-page')).toBeVisible();
-    await expect(page.locator('.veil')).toHaveAttribute('data-phase', 'idle', { timeout: 1500 });
+    await expect(page.locator('.app')).toHaveAttribute('data-transition', 'idle', { timeout: 1500 });
+    await expect(page.locator('.travel-contact, .veil')).toHaveCount(0);
     await expectNoErrors(guards);
   });
 });

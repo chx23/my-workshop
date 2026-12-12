@@ -1,3 +1,4 @@
+import { RegisterBank, RegisterLatch } from './RegisterBank.tsx';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import * as THREE from 'three';
@@ -215,6 +216,7 @@ function RegisterFile({ machine, written, read }: { machine: MachineState | null
   const ids: RegId[] = [REG.R0, REG.R1, REG.R2, REG.R3, REG.R4, REG.R5, REG.R6, REG.R7];
   return (
     <group>
+      <RegisterBank x={REG_X0} dx={REG_DX} z={REG_Z} />
       {ids.map((reg) => {
         const value = machine ? machine.regs[reg] : 0;
         const h = towerHeight(value);
@@ -223,12 +225,12 @@ function RegisterFile({ machine, written, read }: { machine: MachineState | null
         const isR = read.includes(reg);
         const color = isW ? COLORS.gold : isR ? COLORS.cyan : lerpColor(COLORS.bit0, CPU, 0.35);
         return (
-          <group key={reg}>
+          <RegisterLatch key={reg} written={isW} trigger={machine?.trace}>
             <ChipBlock position={[x, h / 2, z]} size={[0.46, h, 0.46]} color={color} glow={isW ? 1 : isR ? 0.6 : 0.15} />
-            <Label position={[x, h + 0.32, z]} tone={isW ? 'gold' : isR ? 'cyan' : 'default'} size="sm">
+            <Label position={[x, h + 0.32 + (reg % 2) * 0.67, z]} tone={isW ? 'gold' : isR ? 'cyan' : 'default'} size="sm">
               {REG_NAMES[reg]} {toI16(value)}
             </Label>
-          </group>
+          </RegisterLatch>
         );
       })}
       <Label position={[REG_X0 + 3.5 * REG_DX, 0.05, REG_Z + 0.75]} tone="dim" size="sm">

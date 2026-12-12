@@ -1,3 +1,5 @@
+import { useFrame } from '@react-three/fiber';
+import type * as THREE from 'three';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { useStageCamera } from '../../../platform/three/Stage.tsx';
@@ -122,6 +124,44 @@ function FrameTower({ state }: { state: CompilerState }) {
   );
 }
 
+/** Index the instruction rack by the source map and the actual execution line.
+ * The scanner follows emitted instructions during compilation, stopping on selection. */
+function InstructionRack({ top, scan, executing }: { top: number; scan: number | undefined; executing: boolean }) {
+  const carriage = useRef<THREE.Group>(null);
+  useFrame((_, dt) => {
+    const g = carriage.current;
+    if (g && scan !== undefined) {
+      g.position.y += (scan - g.position.y) * (stageBridge.motionReduced() ? 1 : 1 - Math.exp(-19 * dt));
+    }
+  });
+  return (
+    <group position={[ASM_X, 0, ASM_Z]}>
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * 0.93, (top + 1) / 2, -0.06]}>
+          <cylinderGeometry args={[0.055, 0.055, top - 0.45, 12]} />
+          <meshStandardMaterial color={COLORS.ink2} metalness={0.86} roughness={0.25} />
+        </mesh>
+      ))}
+      <mesh position={[0, top + 0.25, -0.1]}>
+        <boxGeometry args={[2.03, 0.16, 0.43]} />
+        <meshStandardMaterial color={COLORS.ink3} metalness={0.67} roughness={0.38} />
+      </mesh>
+      <group ref={carriage} visible={scan !== undefined}>
+        {[-1, 1].map((side) => (
+          <mesh key={side} position={[side * 0.93, 0, -0.06]}>
+            <cylinderGeometry args={[0.095, 0.095, 0.27, 12]} />
+            <meshStandardMaterial color={COLORS.ink} metalness={0.8} roughness={0.23} />
+          </mesh>
+        ))}
+        <mesh position={[0, -0.14, 0.18]}>
+          <boxGeometry args={[1.96, 0.038, 0.09]} />
+          <meshBasicMaterial color={executing ? COLORS.green : COLORS.gold} toneMapped={false} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
 export function PipelineScene({ state, dispatch, quality, phase, grade, options }: LevelViewProps<CompilerState, CompilerAction> & { options: PipelineSceneOptions }) {
   const view = useMemo(() => linkedView(state), [state.compiled, state.selection, state.source]);
   const fallbackLine = focusLineOf(state.source, options.focusPattern);
@@ -193,6 +233,9 @@ export function PipelineScene({ state, dispatch, quality, phase, grade, options 
   const asmAppear = (i: number) => 2.4 + i * 0.06;
   const lastAsmY = layout.asm.length > 0 ? layout.asm[layout.asm.length - 1].position[1] : CPU_POS[1] + 1.2;
   const feeding = (t > 3.1 && t < BUILD_END) || state.playing;
+  const scan = t < BUILD_END && !stageBridge.motionReduced()
+    ? layout.asm.filter((_, i) => t >= asmAppear(i)).at(-1)
+    : layout.asm.find((a) => asmHot.has(a.line)) ?? layout.asm.find((a) => a.line === execLine);
   const out = m?.outNum ?? [];
   const status = !state.compiled.ok
     ? `编译失败 ${state.compiled.diagnostics.length} 处`
@@ -219,9 +262,13 @@ export function PipelineScene({ state, dispatch, quality, phase, grade, options 
         if (p <= 0) return null;
         const hot = view.tokenIds.has(tk.token.id);
         const x = BELT_X[0] - 0.8 + (tk.position[0] - (BELT_X[0] - 0.8)) * p;
-        const pos: V3 = [x, WAFER_CENTRE_Y, tk.position[2]];
+        const pos: V3 = [x, WAFER_CENTRE_Y + (hot ? 0.17 : 0), tk.position[2]];
         return (
           <group key={tk.token.id}>
+            {hot && <mesh position={[x, WAFER_CENTRE_Y - 0.11, tk.position[2]]}>
+              <cylinderGeometry args={[0.11, 0.13, 0.24, 10]} />
+              <meshStandardMaterial color={COLORS.gold} metalness={0.81} roughness={0.27} />
+            </mesh>}
             <TokenWafer
               kit={wafers}
               position={pos}
@@ -321,6 +368,7 @@ export function PipelineScene({ state, dispatch, quality, phase, grade, options 
       })}
 
       {/* assembly column */}
+      {layout.asm.length > 0 && <InstructionRack top={layout.asm[0].position[1]} scan={scan?.position[1]} executing={scan !== undefined && scan.line === execLine} />}
       {layout.asm.map((a, i) => {
         if (t < asmAppear(i)) return null;
         const hot = asmHot.has(a.line);

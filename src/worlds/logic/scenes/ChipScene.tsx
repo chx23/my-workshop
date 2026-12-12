@@ -1,4 +1,4 @@
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ResolvedQuality } from '../../../platform/contracts.ts';
 import { sfx } from '../../../platform/audio/sfx.ts';
@@ -35,6 +35,45 @@ const WIRE_Y = 0.026;
 /** Packages stand on their leads, a little above the board. */
 const STANDOFF = 0.05;
 const MAX_LABELS = 38;
+const BOARD_HALF = FIT_W / 2 + 0.7;
+
+/** Through-hole fixtures, edge plating and the copper lands under each lead. */
+function BoardHardware({ pins, hot }: { pins: readonly PinSpec[]; hot: readonly boolean[] }) {
+  const contacts = useMemo<CellSpec[]>(() => pins.map(({ to }, i) => ({
+    position: [to[0], 0.018, to[2]],
+    scale: [0.085, 0.036, 0.105],
+    color: hot[i] ? COLORS.gold : COLORS.ink2,
+  })), [pins, hot]);
+  const fingers = useMemo<CellSpec[]>(() => {
+    const pads: CellSpec[] = [];
+    for (const side of [-1, 1]) for (let i = 0; i < 28; i++) {
+      pads.push({ position: [side * (BOARD_HALF - 0.15), 0.012, (i - 13.5) * 0.39], scale: [0.28, 0.035, 0.11], color: COLORS.gold });
+    }
+    return pads;
+  }, []);
+  return (
+    <group>
+      <InstancedCells cells={contacts} size={1} emissive={0.18} />
+      <InstancedCells cells={fingers} size={1} emissive={0.05} />
+      <mesh position={[0, -0.12, 0]}>
+        <boxGeometry args={[2 * BOARD_HALF, 0.13, FIT_D + 1.4]} />
+        <meshStandardMaterial metalness={0.75} roughness={0.38} color={COLORS.gold} />
+      </mesh>
+      {[-1, 1].flatMap((i) => [-1, 1].map((j) => (
+        <group key={i + ':' + j} position={[i * (BOARD_HALF - 0.28), 0.035, j * (FIT_D / 2 + 0.4)]}>
+          <mesh>
+            <cylinderGeometry args={[0.13, 0.16, 0.09, 6]} />
+            <meshStandardMaterial metalness={0.84} roughness={0.27} color={COLORS.ink} />
+          </mesh>
+          <mesh position={[0, 0.046, 0]} rotation={[0, Math.PI / 4, 0]}>
+            <boxGeometry args={[0.21, 0.01, 0.032]} />
+            <meshStandardMaterial color={COLORS.wafer} />
+          </mesh>
+        </group>
+      )))}
+    </group>
+  );
+}
 
 /** Pass-show pacing: how fast power runs along a trace and how long a part takes to wake. */
 const SHOW_PACE = {
@@ -229,8 +268,20 @@ function useShowClock(passShow: PassShow | null | undefined, total: number): Sho
 }
 
 export function ChipScene(props: ChipSceneProps) {
-  const { circuit, library, ports, selection, onSelect, wrong, cone, quality, tick, passShow } = props;
+  const { circuit, library, ports, selection, onSelect, wrong, cone, tick, passShow } = props;
   const { placed } = usePlacement(circuit, library);
+  const aspect = useThree(({ size }) => size.width / Math.max(1, size.height));
+  // Pull a narrow workbench back into frame, letting wider views fill out the board.
+  const scale = Math.min(1.07, Math.max(0.42, aspect * 1.44));
+  const io = useMemo(() => {
+    const rows = new Map<string, number>();
+    for (const type of ['INPUT', 'OUTPUT']) {
+      const pins = placed.filter((p) => p.node.type === type).sort((a, b) => a.centre[0] - b.centre[0]);
+      const stagger = pins.length > 4 || pins.some((p, i) => i > 0 && p.centre[0] - pins[i-1].centre[0] < 0.88);
+      if (stagger) pins.forEach((p, i) => rows.set(p.node.id, i % 2));
+    }
+    return rows;
+  }, [placed]);
   const byId = useMemo(() => new Map(placed.map((p) => [p.node.id, p])), [placed]);
   const value = (node: string, port: string): Signal | undefined => ports?.[`${node}:${port}`];
   const pace = SHOW_PACE[passShow ?? 'flow'];
@@ -312,18 +363,20 @@ export function ChipScene(props: ChipSceneProps) {
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [passShow]);
+  const unconnected = placed.filter((p) => p.node.type === 'OUTPUT' && !circuit.wires.some((w) => w.target === p.node.id)).length;
   const status = powerText ? (props.status ? `${powerText} · ${props.status}` : powerText) : props.status;
 
   const pick = (p: Placed) => () => {
     onSelect?.(p.node.id);
     sfx('press', { gain: 0.6 });
     const reach = Math.max(p.size[0], p.size[2]);
-    useStageCamera.getState().focusPoint([p.centre[0], p.centre[1], p.centre[2]], Math.min(9, Math.max(4.2, 3.4 + reach * 2.6)));
+    useStageCamera.getState().focusPoint([p.centre[0] * scale, p.centre[1] * scale, p.centre[2] * scale], Math.min(9, Math.max(4.2, 3.4 + reach * 2.6)));
   };
 
   const labelBudget = { left: MAX_LABELS };
   const labelled = (n: CircuitNode) => {
     // plain gates carry their name etched on the package; only parts with values or big names get a tag
+    if (selection.includes(n.id) || wrong.includes(n.id)) return true;
     const always = n.type === 'INPUT' || n.type === 'OUTPUT' || n.type === 'ROM' || n.type === 'RAM' || n.type === 'DFF';
     if (always && labelBudget.left > 0) {
       labelBudget.left -= 1;
@@ -341,12 +394,17 @@ export function ChipScene(props: ChipSceneProps) {
   return (
     <group>
       <DieFloor size={34} color={LOGIC} />
-      <ChipBlock position={[0, -0.03, 0]} size={[FIT_W + 1.4, 0.06, FIT_D + 1.4]} color={COLORS.oxide2} opacity={0.9} />
-      <Label position={[-1.2, 0.05, -FIT_D / 2 - 0.9]} tone="dim" size="sm">
+      <group scale={scale}>
+      <mesh position={[0, -0.035, 0]} receiveShadow>
+        <boxGeometry args={[2 * BOARD_HALF, 0.07, FIT_D + 1.4]} />
+        <meshPhysicalMaterial color={COLORS.oxide2} roughness={0.48} metalness={0.38} clearcoat={0.45} clearcoatRoughness={0.36} />
+      </mesh>
+      <BoardHardware pins={pinData.pins} hot={pinData.hot} />
+      <Label position={[-1.2, 0.05, -FIT_D / 2 - 0.45]} tone="dim" size="sm">
         输入从这里进
       </Label>
       <Label position={[0, 0.05, FIT_D / 2 + 0.9]} tone={status ? 'accent' : 'dim'} size="sm">
-        {status ?? '输出朝向你'}
+        {status ?? '输出朝向你'}{unconnected > 0 ? '，' + unconnected + ' 个输出待接线' : ''}
       </Label>
 
       <TraceNet traces={traces} states={traceStates} show={show} speed={pace.speed} />
@@ -364,13 +422,18 @@ export function ChipScene(props: ChipSceneProps) {
         const pkgTone: Tone = isWrong ? 'bad' : isSel ? 'sel' : tone === 'hi' ? 'hi' : n.type === 'COMPONENT' ? 'sel' : typeof v === 'string' ? 'x' : 'lo';
         const glow = isWrong || isSel ? 1.6 : tone === 'hi' ? 0.75 : n.type === 'COMPONENT' ? 0.35 : 0.1;
         const bits = n.type === 'OUTPUT' ? p.ports.inputs[0]?.bits ?? 1 : p.ports.outputs[0]?.bits ?? 1;
-        const top: V3 = [p.centre[0], p.centre[1] + p.size[1] / 2 + 0.3, p.centre[2]];
+        const row = io.get(n.id);
+        const top: V3 = [p.centre[0], p.centre[1] + p.size[1] / 2 + 0.3 + (row ? 0.78 : 0), p.centre[2]];
         let text: string | null = null;
         if (n.type === 'OUTPUT' && !arriving) text = `${n.id} 还没接线`;
         else if (n.type === 'INPUT') text = `${n.id} = ${showValue(v, bits)}`;
         else if (n.type === 'OUTPUT') text = isWrong && props.expected?.[n.id] !== undefined ? `${n.id} = ${showValue(v, bits)}，应为 ${props.expected[n.id]}` : `${n.id} = ${showValue(v, bits)}`;
         else if (n.type === 'COMPONENT') text = null; // name and gate count are etched on the package
         else text = n.alias ?? GATE_LABEL[n.type] ?? n.type;
+        const full = text;
+        if (row !== undefined && !isSel && !isWrong) {
+          text = n.type === 'OUTPUT' && !arriving ? n.id : n.id + ' ' + showValue(v, bits);
+        }
         const grid = (n.type === 'RAM' && props.memory) || n.type === 'ROM';
         const pad = n.type === 'INPUT' || n.type === 'OUTPUT';
         let sub: string | undefined;
@@ -399,9 +462,15 @@ export function ChipScene(props: ChipSceneProps) {
             {n.type === 'RAM' && props.memory ? <MemoryGrid at={p.centre} size={p.size} words={props.memory} highlight={null} colour={COLORS.gold} /> : null}
             {n.type === 'ROM' ? <MemoryGrid at={p.centre} size={p.size} words={n.words ?? []} highlight={romAddr} colour={COLORS.cyan} /> : null}
             {n.type === 'DFF' && dffCount <= 8 && tick > 0 ? <PulseRing position={[p.centre[0], 0.04, p.centre[2]]} color={LOGIC} radius={Math.max(p.size[0], p.size[2])} trigger={tick} /> : null}
+            {row === 1 ? (
+              <mesh position={[top[0], top[1] - 0.55, top[2]]}>
+                <cylinderGeometry args={[0.012, 0.012, 0.9, 6]} />
+                <meshBasicMaterial color={isWrong ? COLORS.coral : COLORS.ink3} />
+              </mesh>
+            ) : null}
             {text && labelled(n) ? (
               <Label position={top} tone={isWrong ? 'coral' : isSel ? 'cyan' : n.type === 'OUTPUT' && tone === 'hi' ? 'gold' : n.type === 'INPUT' || n.type === 'OUTPUT' ? 'default' : 'dim'} size="sm" onClick={onSelect ? () => onSelect(n.id) : undefined}>
-                {text}
+                <span title={full ?? undefined}>{text}</span>
               </Label>
             ) : null}
           </group>
@@ -409,6 +478,7 @@ export function ChipScene(props: ChipSceneProps) {
       })}
 
       <ChipStack chips={props.chips} />
+      </group>
     </group>
   );
 }

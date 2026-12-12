@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { installSound, setSoundPlace, sfx } from './platform/audio/sfx.ts';
-import { usePrefs } from './platform/audio/prefs.ts';
-import { GuideHost } from './platform/guide/Guide.tsx';
+import { GUIDE_KEYS, usePrefs } from './platform/audio/prefs.ts';
 import { useRoute } from './platform/router.ts';
 import { LevelPage } from './platform/shell/LevelPage.tsx';
 import { MapPage } from './platform/shell/MapPage.tsx';
@@ -14,6 +13,9 @@ import { TravelStatus } from './platform/transition/TravelStatus.tsx';
 import { onTransitionBeat, setMotionOff, useTransitionState } from './platform/transition/runtime.ts';
 import { ToastHost, installGlassLight } from './platform/ui/kit.tsx';
 import './platform/shell/shell.css';
+
+// Only players who have not finished the first-run guide download it.
+const GuideHost = lazy(() => import('./platform/guide/Guide.tsx').then((m) => ({ default: m.GuideHost })));
 
 function listenMotion(listener: () => void) {
   const query = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -41,6 +43,7 @@ export function App() {
   const place = route.name === 'map' ? 'map' : route.world;
   useEffect(() => setSoundPlace(place), [place]);
   const motion = usePrefs((s) => s.motion);
+  const guidePending = usePrefs((s) => GUIDE_KEYS.some((k) => !s.guide[k]));
   setMotionOff(motion === 'reduced');
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -64,7 +67,11 @@ export function App() {
       </StageHost>
       <TravelStatus />
       <ToastHost />
-      {webgl ? <GuideHost route={route} /> : null}
+      {webgl && guidePending ? (
+        <Suspense fallback={null}>
+          <GuideHost route={route} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

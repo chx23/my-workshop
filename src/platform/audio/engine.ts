@@ -3,6 +3,9 @@ import type { Prefs } from './prefs.ts';
 import type { score } from './score.ts';
 export type { SoundName, VoiceOptions };
 
+// Chromium can open the default output asynchronously. Opening the physical
+// device in the first pointerdown otherwise blocks that paint on cold start.
+type OutputContext = AudioContext & { setSinkId: (id: string) => Promise<void> };
 const MIX_GAIN = 1.9;
 const QUIET_GAP: Partial<Record<SoundName, number>> = {
   hover: 0.13, pluck: 0.065, tick: 0.044, whoosh: 0.16, arrive: 0.16, swell: 1.7, wall: 0.10,
@@ -35,7 +38,19 @@ export class SoundEngine {
     }
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
-    const ctx = this.ctx = new AC();
+    const asyncOutput = typeof (AC.prototype as OutputContext).setSinkId === 'function';
+    const options = { sinkId: { type: 'none' }, latencyHint: 'interactive' as const };
+    const ctx = this.ctx = new AC(asyncOutput ? options : undefined);
+    if (asyncOutput) {
+      void (ctx as OutputContext).setSinkId('').catch((error) => {
+        console.warn('无法打开默认音频输出，下次操作将重新连接', error);
+        this.orchestra?.running(false);
+        this.orchestra = undefined;
+        this.ctx = undefined;
+        this.last.clear();
+        void ctx.close();
+      });
+    }
     this.master = ctx.createGain();
     this.master.gain.value = 0;
     this.music = ctx.createGain();
@@ -54,6 +69,7 @@ export class SoundEngine {
     this.effects.gain.value = this.prefs.effects / 100;
     this.sync();
     void import('./score.ts').then(({ score }) => {
+      if (ctx !== this.ctx) return;
       const band = this.orchestra = score(ctx, this.music);
       band.mix(this.place, this.depth);
       band.running(this.prefs.sound && !this.hidden && this.prefs.music > 0);

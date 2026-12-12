@@ -151,6 +151,7 @@ test('returning from R04 demo isolates CodeMirror undo history from the personal
   await page.getByTestId('auto-solve-btn').click();
   await page.getByTestId('auto-solve-speed-4').click();
   await expect(page.getByTestId('asm-out')).toHaveText('50', { timeout: 30000 });
+  await expect(page.getByTestId('auto-solve-bar')).toHaveAttribute('data-status', 'ready_to_submit');
   expect(await editor.innerText()).not.toEqual(original);
   await page.getByTestId('reset-level-btn').click();
   await editor.click();

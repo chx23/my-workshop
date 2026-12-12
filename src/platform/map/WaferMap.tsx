@@ -4,7 +4,8 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { CompletionRecord, UnlockMode, WorldId, WorldMeta } from '../contracts.ts';
-import { getWorldLessons, isWorldUnlocked } from '../catalog.ts';
+import { challenges, personal } from '../challenges.ts';
+import { isWorldUnlocked } from '../catalog.ts';
 import { COLORS, ChipBlock, FlowPath, InstancedCells, Label, PulseRing, glowColor, type CellSpec, type V3 } from '../three/primitives.tsx';
 import { circuitTexture } from '../three/textures.ts';
 import type { ActId } from './acts.ts';
@@ -55,8 +56,8 @@ function WorldBlock({
 }) {
   const [, , w, d] = meta.mapSlot;
   const color = COLORS.world[meta.id];
-  const lessons = useMemo(() => getWorldLessons(meta.id), [meta.id]);
-  const doneCount = lessons.filter((l) => completions[l.id]).length;
+  const lessons = useMemo(() => challenges.filter(c=>c.world===meta.id && c.kind==='lesson'), [meta.id]);
+  const doneCount = lessons.filter((l) => personal(completions,l)).length;
   const progress = lessons.length ? doneCount / lessons.length : 0;
   const unlocked = isWorldUnlocked(meta.id, completions, unlockMode);
   const width = w * DIE_UNIT - 0.36;
@@ -87,7 +88,7 @@ function WorldBlock({
     return lessons.map((l, i) => {
       const cx = (i % cols) - (cols - 1) / 2;
       const cz = Math.floor(i / cols) - (rows - 1) / 2;
-      const done = Boolean(completions[l.id]);
+      const done = personal(completions,l);
       return {
         position: [cx * cell, baseH / 2 + 0.4, cz * cell + 0.22] as V3,
         scale: [0.36, done ? 0.16 : 0.05, 0.08] as V3,
@@ -110,7 +111,7 @@ function WorldBlock({
         glow={glow}
         onClick={(e) => {
           e.stopPropagation();
-          onOpen(meta.id, e);
+          if (e.delta < 5) onOpen(meta.id, e);
         }}
         onPointerOver={() => onHover(meta.id)}
         onPointerOut={() => onHover(null)}

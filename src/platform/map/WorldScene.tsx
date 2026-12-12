@@ -48,7 +48,7 @@ function LessonNode({
         ref={ref}
         onClick={(e) => {
           e.stopPropagation();
-          onOpen(lesson.id);
+          if (e.delta < 5) onOpen(lesson.id);
         }}
         onPointerOver={(e) => {
           e.stopPropagation();

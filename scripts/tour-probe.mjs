@@ -41,9 +41,16 @@ try {
     for (const [i,sel] of ['[data-testid=world-link-bits]','[data-testid=rail-lesson-D01]','.topbar__crumbs button','.topbar__brand'].entries()) {
       await p.evaluate(()=>{
         const app=document.querySelector('.app'), prev=document.querySelector('.stage canvas');
-        let feedback;
+        let feedback, pressed;
+        const events=[];
+        window.tourEvents=events;
+        const observer=new PerformanceObserver(list=>{
+          for(const e of list.getEntries()) if(e.name==='pointerdown' && Math.abs(e.startTime-pressed)<2)events.push(e.duration);
+        });
+        observer.observe({type:'event',durationThreshold:16});
+        setTimeout(()=>observer.disconnect(),1500);
         document.addEventListener('pointerdown',e=>{
-          const press = e.timeStamp;
+          const press = pressed = e.timeStamp;
           requestAnimationFrame(()=>{feedback=performance.now()-press});
         },{once:true,capture:true});
         document.addEventListener('click',()=>{
@@ -69,7 +76,7 @@ try {
       });
       await p.locator(sel).click({timeout:5000});
       await p.waitForFunction(()=>window.tourMarks?.idle,null,{ timeout:7500 });
-      const step=await p.evaluate(()=>({...window.tourMarks, target:location.hash}));
+      const step=await p.evaluate(()=>({...window.tourMarks, eventDuration:window.tourEvents[0]??null, target:location.hash}));
       report.steps.push(step);
       if (i===1) {
         const skip=p.getByTestId('skip-intro-btn');

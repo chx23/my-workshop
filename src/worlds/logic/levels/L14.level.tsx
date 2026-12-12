@@ -1,7 +1,7 @@
 import { createProgramLevel } from './programModule.tsx';
 
 export default createProgramLevel({
-  goal: '在你的 8 位 CPU 上写一段汇编：读出 RAM[240] 里的 n，备份到 RAM[242]，然后依次输出 n, n−1, …, 0 再停机。',
+  goal: '为固定的 8 位参考机写一段汇编。读出 RAM[240] 里的 n，备份到 RAM[242]，然后依次输出 n, n−1, …, 0 再停机。',
   steps: [
     'LOAD 240 读出 n，STORE 242 备份',
     '准备好步长 1，进入循环：输出、判断是否为 0、减一、跳回',
@@ -14,7 +14,7 @@ export default createProgramLevel({
   ],
   contrast: {
     course: '课本第 2 章用机器语言讲程序：每条指令就是一串二进制。',
-    here: '你写的每一行都被汇编成 16 位指令烧进 ROM，再由 L13 那台门级 CPU 一拍一拍执行，没有任何模拟器替你算。',
+    here: '汇编器将程序转成 16 位指令写入 ROM。固定的 8 位门级参考机逐拍执行，L13 的自建电路单独保存在上一关。',
   },
-  takeaway: '程序就是存进 ROM 的一串数字；CPU 一条条取出来执行，靠跳转绕成循环。',
+  takeaway: '本关的指令存放在 ROM 里，CPU 逐条取出执行，靠跳转形成循环。',
 });

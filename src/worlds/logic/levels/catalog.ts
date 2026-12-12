@@ -121,12 +121,12 @@ const CONTRAST_CARRY_VS_V: CourseContrastSpec = {
 };
 
 const CONTRAST_LATCH_VS_DFF: CourseContrastSpec = {
-  title: '课件 Ch1 p17 反馈锁存器 vs 统一时钟上升沿 DFF',
-  courseRef: 'Ch1 p16–17',
+  title: '反馈锁存器与上升沿 DFF',
+  courseRef: 'Ch1 p16–21',
   leftTitle: '课件 p17 门级反馈锁存器（Latch）',
   leftPoints: [
-    '使用交叉耦合的 NOR/NAND/AND 门形成组合反馈环（Set/Reset 锁存）。',
-    '电平触发（透明窗口）：控制电平有效期间输入毛刺会直接穿透到输出，级联时易引发竞争冒险。',
+    '第 17 页用或门、与门和非门构成反馈回路，输出会沿导线回到输入。',
+    '第 18–21 页演示先置位再保持，可以沿着反馈线追踪那一位怎样保存下来。',
     '本引擎禁止裸组合环路，以防无延迟零时刻振荡导致未知态 X。',
   ],
   rightTitle: '统一全局时钟上升沿触发器（DFF）',
@@ -136,7 +136,7 @@ const CONTRAST_LATCH_VS_DFF: CourseContrastSpec = {
     '支持同步复位 rst 优先清零，为后续计数器、流水线、RAM 与 CPU 打下统一时序基石。',
   ],
   takeaway:
-    '理解锁存器能明白“反馈如何产生记忆”；工程上用边沿触发 DFF 将记忆与组合计算解耦，才能安全组装完整 CPU。',
+    '反馈回路让电路记住一位。工坊的 DFF 在时钟边沿统一采样，让寄存器在下一拍前保持输出。',
 };
 
 const CONTRAST_WORD_VS_BYTE_PC: CourseContrastSpec = {
@@ -845,7 +845,7 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
     order: 14,
     ...metaOf('L14'),
     chapter: '四、CPU 微架构与门级计算机',
-    goal: '在你亲手建成的真门级 8 位 CPU 上编写汇编：从 RAM[240] 读取 n，将其备份到 RAM[242]，再循环倒数输出 n, n−1, …, 0 后执行 HLT 正常停机。',
+    goal: '在固定的 8 位门级参考机上编写汇编。读取 RAM[240] 中的 n，备份到 RAM[242]，再倒数输出到 0 并执行 HLT。',
     formula: 'RAM[242] ← n；OUT 序列 = [n, n−1, …, 0]；HLT 停机',
     mode: 'program',
     inputPorts: toPorts([

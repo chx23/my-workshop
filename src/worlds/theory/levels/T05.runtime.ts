@@ -3,7 +3,7 @@ import { COURSE_KEYS, gcd, makeKeys, modInverse, modPow, powPlan } from '../engi
 import { gradeFromChecks, isIntIn, isRecord, isStr, scriptBuilder, setAt } from './common.ts';
 
 /**
- * T05 RSA. With the textbook primes p = 7, q = 13: work out n and φ, pick e, find d, encrypt
+ * T05 RSA. With the example primes p = 7, q = 13: work out n and φ, pick e, find d, encrypt
  * "HI" and decrypt a reply on a clock ring of n positions using multiply and square steps.
  */
 
@@ -211,10 +211,10 @@ export function autoSolveT05(start: T05State): TimedAction<T05Action>[] {
   const b = scriptBuilder(start, reduceT05);
   const e = Number(COURSE_KEYS.e);
   const d = Number(COURSE_KEYS.d);
-  b.push({ type: 'tab', tab: 'keys' }, 500, '课本选的两个素数是 p = 7，q = 13。');
+  b.push({ type: 'tab', tab: 'keys' }, 500, '本关选的两个素数是 p = 7，q = 13。');
   b.push({ type: 'field', field: 'n', text: String(MOD) }, 1100, 'n = 7 × 13 = 91，公开。');
   b.push({ type: 'field', field: 'phi', text: String((P - 1) * (Q - 1)) }, 1100, 'φ = 6 × 12 = 72，保密。');
-  b.push({ type: 'pickE', e }, 1200, 'e 要和 72 没有公因数：4、6、9 都不行，选课本的 5。');
+  b.push({ type: 'pickE', e }, 1200, 'e 要和 72 没有公因数：4、6、9 都不行，这里选 5。');
   b.push({ type: 'field', field: 'd', text: String(d) }, 1500, '扩展欧几里得：5 × 29 = 145 = 2 × 72 + 1，所以 d = 29。');
   b.push({ type: 'tab', tab: 'enc' }, 900, '加密 HI：H 的编码是 72，I 是 73，都比 91 小。');
   codes(MESSAGE).forEach((_, i) => ringScript(b, 'enc', i, e, `加密 ${MESSAGE[i]}`));

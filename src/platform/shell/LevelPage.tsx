@@ -1,3 +1,4 @@
+import { useWheelReturn } from '../transition/useDepthWheel.ts';
 import { LevelTools } from './LevelTools.tsx';
 import { motionReduced } from '../transition/runtime.ts';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -22,6 +23,7 @@ const DEFAULT_CAMERA = { position: [8, 8, 12] as const, target: [0, 0.5, 0] as c
 export function LevelPage({ lessonId, quality }: { lessonId: string; quality: ResolvedQuality }) {
   const lesson = LESSON_BY_ID[lessonId];
   const loader = getLevelLoader(lessonId);
+  useWheelReturn(lessonId, () => navigate({name:'world',world:lesson.world}));
   const [mod, setMod] = useState<{ id: string; module: LevelModule } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const epoch = useWorkspace((s) => s.epoch);
@@ -119,7 +121,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
     (action: unknown) => {
       if (auto.status === 'running' || phase==='grading') return;
       if (auto.status === 'ready_to_submit') auto.markManualEdit();
-      if (grade && !grade.passed) setGrade(null);
+      if (grade && !grade.passed) {setGrade(null);setPhase('play');}
       apply(action);
     },
     [apply, auto, grade, phase]
@@ -153,6 +155,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
 
   const startAuto = () => {
     attempt.current++;
+    setPhase('play');
     if (!autoOrigin.current && module.serializeDraft) {
       personal.current = module.serializeDraft(stateRef.current);
       saveDraft('manual:'+draftKey,personal.current,false);
@@ -233,7 +236,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   const actions = (
     <div className="level-actions" data-testid="lesson-action-header">
       {hasDemo ? (
-        <Button variant="auto" size="sm" data-testid="auto-solve-btn" disabled={autoPlaying || phase === 'intro'} onClick={startAuto}>
+        <Button variant="auto" size="sm" data-testid="auto-solve-btn" disabled={autoPlaying || phase === 'intro' || phase === 'grading'} onClick={startAuto}>
           {autoOrigin.current ? '重看演示' : '看演示'}
         </Button>
       ) : null}
@@ -591,6 +594,8 @@ function Payoff({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   const stars = grade?.stars ?? 0;
+  const steps = challengeByStep[lesson.id].stepIds;
+  const outstanding = useWorkspace(s => steps.find(id => id!==lesson.id && s.ws.completions[id]?.origin !== 'user'));
   return (
     <div className="payoff" role="dialog" aria-label="通关" data-testid="payoff">
       <div className="payoff__card chip chip--lg chip--strong">
@@ -598,7 +603,7 @@ function Payoff({
           ×
         </button>
         <p className="payoff__code mono">{lesson.id}</p>
-        <h2 className="payoff__title">{origin === 'auto' ? '演示验证通过' : '通关'}</h2>
+        <h2 className="payoff__title">{origin === 'auto' ? '演示验证通过' : outstanding ? '本步通过' : '通关'}</h2>
         {stars > 0 ? (
           <p className="payoff__stars" aria-label={`${stars} 星`}>
             {[1, 2, 3].map((i) => (
@@ -608,6 +613,7 @@ function Payoff({
             ))}
           </p>
         ) : null}
+        {outstanding && <Button onClick={()=>navigate(lessonRoute(outstanding))}>还需独立完成 {outstanding}</Button>}
         <p className="payoff__takeaway">{takeaway}</p>
         <div className="row" style={{ justifyContent: 'center' }}>
           <Button onClick={onReplay}>重新观察</Button>
@@ -688,7 +694,7 @@ function PlaceholderLevel({
           {lesson.kind === 'sandbox' ? '沙盒' : lesson.id}
         </span>
         <div className="level-hud__text">
-          <h1 className="level-hud__title">{challenge.title}{challenge.stepIds.length>1 && <small>　{step+1}/2</small>}</h1>
+          <h1 className="level-hud__title">{lesson.title}</h1>
           <p className="level-hud__sub">{lesson.subtitle}</p>
         </div>
       </header>

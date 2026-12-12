@@ -54,7 +54,7 @@ export function App() {
             你的浏览器没有开启 WebGL，三维舞台无法显示。请换用最新版 Chrome、Edge 或 Safari，或在浏览器设置里开启硬件加速。
           </div>
         ) : route.name === 'map' ? (
-          <MapPage quality={quality} />
+          <MapPage view={route.view} quality={quality} />
         ) : route.name === 'world' ? (
           <WorldPage key={route.world} world={route.world} quality={quality} />
         ) : (

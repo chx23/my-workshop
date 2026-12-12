@@ -27,9 +27,9 @@ test.describe('v3 shell', () => {
     await expectNoErrors(guards);
   });
 
-  test('primary CTA starts at the very first lesson', async ({ page }) => {
+  test('direct course entry starts at the very first lesson', async ({ page }) => {
     await openApp(page);
-    await page.getByTestId('hero-primary-cta').click();
+    await page.getByRole('button', {name:/从第一课开始/}).click();
     await expect(page).toHaveURL(/#\/w\/bits\/D01$/);
     await expect(page.getByTestId('level-page')).toHaveAttribute('data-lesson', 'D01');
   });

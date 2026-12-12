@@ -92,6 +92,11 @@ test('L01 drags a 3D lead, unplugs it, then wires a NAND using the accessible co
   await connect.click();
   await expect(edges).toHaveCount(3);
   await expect(page.locator('.stage .s-label').filter({ hasText: 'Y = 1' })).toBeVisible();
+  const canvas = await page.locator('.stage canvas').elementHandle();
+  await page.getByTestId('submit-grade-btn').click();
+  await expect(page.getByTestId('level-page')).toHaveAttribute('data-lesson', 'L02');
+  await expect(page.getByTestId('topbar-progress-badge')).toContainText('0/70');
+  expect(await canvas!.evaluate(el=>el===document.querySelector('.stage canvas'))).toBe(true);
   await expectNoErrors(guards);
 });
 

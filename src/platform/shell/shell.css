@@ -806,3 +806,22 @@
   .topbar__brand span {display:none}
   .topbar__right {gap:6px}
 }
+
+/* v6 type hierarchy */
+.topbar__brand {font-size:clamp(16px,1.27vw,22px);letter-spacing:.015em}
+.topbar__crumb,.topbar__progress {font-size:clamp(13px,.96vw,17px)}
+.topbar__count {color:var(--ink-3);font-size:.9em}
+.world-panel__title,.level-hud__title {letter-spacing:.055em;font-weight:640}
+.level-hud__title small{font:500 var(--t-md) var(--font-code);color:var(--accent)}
+.level-goal,.level-hint,.level-steps,.level-contrast {font-size:clamp(16px,1.04vw,18px);line-height:1.72}
+.level-steps li + li {margin-top:.5em}
+.checkpoint-tabs {display:flex;gap:6px;flex-wrap:wrap}
+.checkpoint-tabs .btn {padding-inline:7px;font-size:var(--t-xs)}
+.level-actions {flex-wrap:wrap}
+.level-actions .btn {padding-inline:10px}
+.level-side > .chip__body{gap:10px}
+.topbar__dropdown{max-height:calc(100vh - var(--topbar-h) - 22px);overflow:auto}
+@media (max-width:1150px){.topbar__count{display:none}.topbar__progress{font-size:var(--t-xs)}}
+
+.app button:active:not(:disabled) { translate: 0 1px; filter: brightness(1.13); transition-duration: 0s; }
+.app .trace-link:disabled { color: var(--ink-3); cursor: default; }

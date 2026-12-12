@@ -20,7 +20,7 @@ const SAMPLE: Array<[string, string]> = [
 ];
 // A11Y_ALL=1 audits every lesson and sandbox instead of the representative sample.
 const PAGES: Array<[string, string]> = process.env.A11Y_ALL
-  ? [['map', '#/'], ...[...ALL_LESSONS, ...ALL_SANDBOXES].map((l): [string, string] => [`${l.world}/${l.id}`, `#/w/${l.world}/${l.id}`])]
+  ? [['map', '#/'], ['atlas','#/atlas'], ['world','#/w/cpu'], ...['maze','pixel','memory','cpu','source','gates'].map((d):[string,string]=>['play/'+d,'#/play/'+d]), ...[...ALL_LESSONS, ...ALL_SANDBOXES].map((l): [string, string] => [`${l.world}/${l.id}`, `#/w/${l.world}/${l.id}`])]
   : SAMPLE;
 
 async function audit(page: Page) {
@@ -38,6 +38,7 @@ async function audit(page: Page) {
 }
 
 test.describe('accessibility (axe, WCAG 2.1 A/AA)', () => {
+  test.describe.configure({ mode: "parallel" });
   for (const [name, hash] of PAGES) {
     test(`${name} has no WCAG A/AA violations`, async ({ page }) => {
       await openApp(page, hash, { key: V2_KEY, value: demoWorkspace({ introsSeen }) });
@@ -49,7 +50,7 @@ test.describe('accessibility (axe, WCAG 2.1 A/AA)', () => {
 
   test('the map and a lesson are usable with the keyboard alone', async ({ page }) => {
     await openApp(page, '#/', { key: V2_KEY, value: demoWorkspace({ introsSeen }) });
-    const cta = page.getByRole('button', { name: '从第一个比特开始' });
+    const cta = page.getByRole('button', { name: /从第一课开始/ });
     for (let i = 0; i < 20 && !(await cta.evaluate((el) => el === document.activeElement)); i += 1) {
       await page.keyboard.press('Tab');
     }

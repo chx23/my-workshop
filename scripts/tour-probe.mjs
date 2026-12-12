@@ -37,10 +37,15 @@ try {
     return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown';
   });
   await measure('home');
-  for (let n=0; n<8; n++) {
+  for (let n=0; n<Number(process.argv[4]??8); n++) {
     for (const [i,sel] of ['[data-testid=world-link-bits]','[data-testid=rail-lesson-D01]','.topbar__crumbs button','.topbar__brand'].entries()) {
       await p.evaluate(()=>{
         const app=document.querySelector('.app'), prev=document.querySelector('.stage canvas');
+        let feedback;
+        document.addEventListener('pointerdown',e=>{
+          const press = e.timeStamp;
+          requestAnimationFrame(()=>{feedback=performance.now()-press});
+        },{once:true,capture:true});
         document.addEventListener('click',()=>{
           const t=performance.now(), marks=window.tourMarks={};
           let last=t, worst=0;
@@ -49,6 +54,7 @@ try {
             marks[phase]=Math.round(performance.now()-t);
             if(phase==='idle'){
               observer.disconnect();
+              marks.pressToFrame=feedback;
               marks.reused=prev===document.querySelector('.stage canvas');
               marks.longestFrame=Math.round(worst);
             }

@@ -1,8 +1,9 @@
+import { useDepthWheel, enterByWheel } from '../transition/useDepthWheel.ts';
 import { positionFor } from '../map/WorldMachines.tsx';
 import { WorldIcon } from './WorldIcon.tsx';
 import { useMemo, useState } from 'react';
 import { WORLD_BY_ID, getMissingPrerequisites, getResumeLesson, warmLesson, getLevelLoader } from '../catalog.ts';
-import { challenges, challengeProgress, nodeRecords, continueAt, challengeByStep } from "../challenges.ts";
+import { challenges, challengeProgress, nodeRecords, continueAt, challengeByStep } from '../challenges.ts';
 import { isLessonUnlocked, type ResolvedQuality, type WorldId } from '../contracts.ts';
 import { WorldScene } from '../map/WorldScene.tsx';
 import { fromEvent, navigate, type NavigateOptions } from '../router.ts';
@@ -14,10 +15,10 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
   const ws = useWorkspace((s) => s.ws);
   const mod = WORLD_BY_ID[world];
   const [hovered, setHovered] = useState<string | null>(null);
-  const progress = challengeProgress(ws,world);
-  const nodes = useMemo(()=>challenges.filter(item=>item.world===world),[world]);
-  const records = useMemo(()=>nodeRecords(ws), [ws]);
-  const entry = (id:string) => continueAt(challengeByStep[id], ws);
+  const progress = challengeProgress(ws, world);
+  const nodes = useMemo(() => challenges.filter((item) => item.world === world), [world]);
+  const records = useMemo(() => nodeRecords(ws), [ws]);
+  const entry = (id: string) => continueAt(challengeByStep[id], ws);
   const resume = challengeByStep[getResumeLesson(world, ws.completions, ws.unlockMode).id];
   const preview = (id: string | null) => {
     setHovered(id);
@@ -35,9 +36,18 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
       });
       return;
     }
-    navigate({ name: 'level', world, lessonId: entry(id) }, { ...opts, at: positionFor(world, nodes.indexOf(challengeByStep[id]), nodes.length) });
+    navigate(
+      { name: 'level', world, lessonId: entry(id) },
+      { ...opts, at: positionFor(world, nodes.indexOf(challengeByStep[id]), nodes.length) }
+    );
   };
 
+  useDepthWheel((deeper) => {
+    if (deeper && hovered) {
+      if (isLessonUnlocked(challengeByStep[hovered], ws.completions, ws.unlockMode)) enterByWheel(entry(hovered));
+      open(hovered);
+    } else if (!deeper) navigate({ name: 'map' });
+  }, !!hovered);
   return (
     <main className="page page--world" data-testid="world-page" style={{ ['--accent' as string]: `var(${mod.meta.accentVar})` }}>
       <Stage
@@ -113,7 +123,7 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
                     <span className="world-panel__code mono">{l.kind === 'sandbox' ? '沙盒' : l.id}</span>
                     <span className="world-panel__name">
                       {l.title}
-                      {l.stepIds.length>1 && <small>　{l.stepIds.filter(id=>ws.completions[id]?.origin==='user').length}/2</small>}
+                      {l.stepIds.length > 1 && <small>　{l.stepIds.filter((id) => ws.completions[id]?.origin === 'user').length}/2</small>}
                       {l.extension ? <span className="pill">拓展</span> : null}
                       {!ready ? <span className="pill">施工中</span> : null}
                     </span>

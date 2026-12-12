@@ -112,10 +112,12 @@ function CameraRig({
   useLayoutEffect(() => {
     const c = ref.current!;
     const initial = previous.current < 0;
-    const changed = previous.current !== navId;
+    const route = window.location.hash;
+    const key = route.startsWith('#/w/') || route.startsWith('#/play/') ? route : '';
+    const changed = previous.current !== navId || key !== active.current;
     if (changed) {
       if (moved.current && active.current && !departure.current) saved.current.set(active.current, poseOf(c));
-      active.current = window.location.hash.startsWith('#/w/') ? window.location.hash : '';
+      active.current = key;
       departure.current = null;
       moved.current = false;
       previous.current = navId;
@@ -141,7 +143,7 @@ function CameraRig({
     } else {
       // The same damped orbit survives across worlds. A new destination only
       // changes the end state; velocity and current viewpoint are retained.
-      c.smoothTime = changed ? (arrival === 'pop' ? .067 : .086) : .17;
+      c.smoothTime = changed && arrival ? (arrival === 'pop' ? .067 : .086) : .17;
       void c.setLookAt(...end.position, ...end.target, !initial && !reduced);
       c.normalizeRotations();
       if (initial || reduced) c.update(0);

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ALL_LESSONS, LESSON_BY_ID, WORLD_BY_ID } from '../catalog.ts';
 import { computeTrackProgress } from '../contracts.ts';
 import { challengeProgress } from '../challenges.ts';
-import { fromEvent, navigate, writeRoute, type Route } from '../router.ts';
+import { fromEvent, navigate, type Route } from '../router.ts';
 import { exportWorkspaceJson, importWorkspaceJson } from '../storage.ts';
 import { useWorkspace } from '../store.ts';
 import { usePrefs } from '../audio/prefs.ts';
@@ -149,7 +149,7 @@ export function TopBar({ route }: { route: Route }) {
       <button
         type="button"
         className="topbar__brand"
-        onClick={(e) => route.name==='map' && location.hash!=='#/' ? writeRoute({name:'map'}) : navigate({ name: 'map' }, fromEvent(e))}
+        onClick={(e) => navigate({ name: 'map' }, fromEvent(e))}
         aria-label="CS Workshop：回到首页"
       >
         <ChipMark />
@@ -183,6 +183,7 @@ export function TopBar({ route }: { route: Route }) {
         ) : null}
       </nav>
       <div className="topbar__right">
+        {world && <button type="button" className="topbar__crumb" onClick={e=>navigate({name:'map',view:'play/maze'},fromEvent(e))}>返回游戏机</button>}
         <div className="topbar__progress" data-testid="topbar-progress-badge" title="独立挑战与已验证检查点（含演示）">
           <ProgressRing percent={earned.percent} />
           <span>独立挑战 {earned.completed}/{earned.total}</span>

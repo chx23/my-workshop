@@ -1,15 +1,20 @@
+import { depths } from './console/session.ts';
 import { useSyncExternalStore } from 'react';
 import { hasLesson, isWorldId, LESSON_BY_ID } from './catalog.ts';
 import type { WorldId } from './contracts.ts';
 
+export type MapView = 'atlas' | `play/${typeof depths[number]}`;
 export type Route =
-  | { readonly name: 'map' }
+  | { readonly name: 'map'; readonly view?: MapView }
   | { readonly name: 'world'; readonly world: WorldId }
   | { readonly name: 'level'; readonly world: WorldId; readonly lessonId: string };
 
 /** `#/` map · `#/w/cpu` world · `#/w/cpu/R04` level. Unknown paths fall back to the map. */
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (parts.length === 1 && parts[0] === 'atlas') return { name: 'map', view: 'atlas' };
+  const depth = depths.find(d => d === parts[1]);
+  if (parts.length === 2 && parts[0] === 'play' && depth) return { name: 'map', view: `play/${depth}` };
   if (parts[0] === 'w' && parts[1] && isWorldId(parts[1])) {
     const world = parts[1];
     if (parts[2] && hasLesson(parts[2]) && LESSON_BY_ID[parts[2]].world === world) {
@@ -23,7 +28,7 @@ export function parseHash(hash: string): Route {
 export function routeToHash(route: Route): string {
   if (route.name === 'world') return `#/w/${route.world}`;
   if (route.name === 'level') return `#/w/${route.world}/${route.lessonId}`;
-  return '#/';
+  return route.view ? '#/' + route.view : '#/';
 }
 
 /** Writes the hash directly (no transition). */
@@ -33,7 +38,7 @@ export function writeRoute(route: Route): void {
 }
 
 export interface NavigateOptions {
-  /** Screen point of the gesture (the transition veil closes around it). */
+  /** Screen point of the gesture (anchors the electrical contact). */
   readonly origin?: { readonly x: number; readonly y: number };
   /** World-space point the stage camera dives towards while leaving. */
   readonly at?: readonly [number, number, number];
@@ -51,7 +56,7 @@ export function navigate(route: Route, opts?: NavigateOptions): void {
   else writeRoute(route);
 }
 
-/** Origin options from a DOM click, so the veil closes around the pressed control. */
+/** Origin options from a DOM click, centred on the pressed control. */
 export function fromEvent(e: { readonly clientX: number; readonly clientY: number; readonly currentTarget?: unknown }): NavigateOptions {
   const el = e.currentTarget instanceof Element ? e.currentTarget : null;
   if (el && e.clientX === 0 && e.clientY === 0) {

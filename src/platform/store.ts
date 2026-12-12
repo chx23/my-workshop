@@ -53,8 +53,10 @@ export function startWorkspacePersistence(): () => void {
   });
   const flush = () => saveWorkspace(useWorkspace.getState().ws);
   window.addEventListener('beforeunload', flush);
+  window.addEventListener('pagehide', flush);
   return () => {
     unsub();
     window.removeEventListener('beforeunload', flush);
+    window.removeEventListener('pagehide', flush);
   };
 }

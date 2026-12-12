@@ -100,19 +100,30 @@ const ACT_FX: Record<ActId, { turb: number; bright: number; size: number }> = {
  * current blend is baked back into "from" on the CPU so a new shape can interrupt a morph
  * without a jump.
  */
-export function Swarm({ shape, color, count, act, pour = null, fast = false, still = false, position = [0, 0, 0], rotation = [0, 0, 0], scale = 1 }: SwarmProps) {
-  const tier = useFx(s=>s.level);
-  useEffect(()=>{
-    const queue: ShapeId[]=['cloud', ...WORLD_SHAPES];
+export function Swarm({
+  shape,
+  color,
+  count,
+  act,
+  pour = null,
+  fast = false,
+  still = false,
+  position = [0, 0, 0],
+  rotation = [0, 0, 0],
+  scale = 1,
+}: SwarmProps) {
+  const tier = useFx((s) => s.level);
+  useEffect(() => {
+    const queue: ShapeId[] = ['cloud', ...WORLD_SHAPES];
     let timer = 0;
-    const prepare=()=>{
-      const next=queue.shift();
-      if(next) buildShape(next,count);
-      if(queue.length) timer=window.setTimeout(prepare,100);
+    const prepare = () => {
+      const next = queue.shift();
+      if (next) buildShape(next, count);
+      if (queue.length) timer = window.setTimeout(prepare, 100);
     };
-    timer=window.setTimeout(prepare,60);
-    return ()=>clearTimeout(timer);
-  },[count]);
+    timer = window.setTimeout(prepare, 60);
+    return () => clearTimeout(timer);
+  }, [count]);
   const group = useRef<THREE.Group>(null);
   const { geom, mat, from, to, seeds } = useMemo(() => {
     const g = new THREE.BufferGeometry();
@@ -125,6 +136,13 @@ export function Swarm({ shape, color, count, act, pour = null, fast = false, sti
       seeds[i] = r();
       rand.set([r(), r(), r()], i * 3);
     }
+    // A lower draw range must sample the whole emblem, including its last stroke.
+    const indices = Uint16Array.from({ length: count }, (_, i) => i);
+    for (let i = count - 1; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1));
+      [indices[i], indices[j]] = [indices[j], indices[i]];
+    }
+    g.setIndex(new THREE.BufferAttribute(indices, 1));
     g.setAttribute('position', new THREE.BufferAttribute(from, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aTo', new THREE.BufferAttribute(to, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
@@ -201,12 +219,12 @@ export function Swarm({ shape, color, count, act, pour = null, fast = false, sti
     const s = st.current;
     const u = mat.uniforms;
     const fx = ACT_FX[act];
-    geom.setDrawRange(0,Math.floor(count*(tier<2 ? 0.55 : 1)));
+    geom.setDrawRange(0, Math.floor(count * (tier < 2 ? 0.55 : 1)));
     s.morph = still ? 1 : Math.min(1, s.morph + dt / s.duration);
     // flight energy rises while a morph is under way and settles when it lands
     const target = s.morph < 1 ? 1 : 0;
     s.flight += (target - s.flight) * Math.min(1, dt * (target ? 3 : 1.2));
-    s.pour += ((pour ? 1 : 0) - s.pour) * Math.min(1, dt * (pour ? 2.6 : 4));
+    s.pour += ((pour ? 1 : 0) - s.pour) * Math.min(1, dt * (pour ? 16 : 4));
     if (pour && group.current) {
       local.set(...pour.center);
       group.current.worldToLocal(local);

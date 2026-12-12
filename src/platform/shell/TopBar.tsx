@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ALL_LESSONS, LESSON_BY_ID, WORLD_BY_ID } from '../catalog.ts';
 import { computeTrackProgress } from '../contracts.ts';
 import { fromEvent, navigate, type Route } from '../router.ts';
@@ -73,6 +73,18 @@ export function TopBar({ route }: { route: Route }) {
   const motion = usePrefs((s) => s.motion);
   const setMotion = usePrefs((s) => s.setMotion);
   const [confirmReset, setConfirmReset] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const outside=(e:PointerEvent)=>{ if(!menuRef.current?.contains(e.target as Node)) setMenuOpen(false); };
+    const escape=(e:KeyboardEvent)=>{ if(e.key==='Escape') setMenuOpen(false); };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return ()=>{
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [menuOpen]);
   const fileRef = useRef<HTMLInputElement>(null);
   const progress = computeTrackProgress(ALL_LESSONS, ws.completions);
 
@@ -80,6 +92,7 @@ export function TopBar({ route }: { route: Route }) {
   const lesson = route.name === 'level' ? LESSON_BY_ID[route.lessonId] : null;
 
   const doExport = () => {
+    setMenuOpen(false);
     const blob = new Blob([exportWorkspaceJson(ws)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -161,12 +174,12 @@ export function TopBar({ route }: { route: Route }) {
         >
           <SpeakerIcon on={sound} />
         </button>
-        <div className="topbar__menu">
+        <div className="topbar__menu" ref={menuRef}>
           <Button size="sm" variant="quiet" aria-expanded={menuOpen} aria-haspopup="menu" data-testid="settings-menu-btn" onClick={() => setMenuOpen((v) => !v)}>
             设置
           </Button>
           {menuOpen ? (
-            <div className="topbar__dropdown chip chip--strong" role="menu" onMouseLeave={() => setMenuOpen(false)}>
+            <div className="topbar__dropdown chip chip--strong" role="menu">
               <div className="topbar__dropdown-group">
                 <span className="faint">画质</span>
                 <Segmented
@@ -198,7 +211,7 @@ export function TopBar({ route }: { route: Route }) {
               <button type="button" role="menuitem" className="topbar__item" onClick={() => fileRef.current?.click()}>
                 导入存档
               </button>
-              <button type="button" role="menuitem" className="topbar__item topbar__item--danger" data-testid="reset-progress-btn" onClick={() => setConfirmReset(true)}>
+              <button type="button" role="menuitem" className="topbar__item topbar__item--danger" data-testid="reset-progress-btn" onClick={() => {setMenuOpen(false);setConfirmReset(true);}}>
                 清空进度
               </button>
             </div>

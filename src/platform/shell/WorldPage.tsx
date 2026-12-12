@@ -1,5 +1,7 @@
+import { positionFor } from '../map/WorldMachines.tsx';
+import { WorldIcon } from './WorldIcon.tsx';
 import { useState } from 'react';
-import { WORLD_BY_ID, getMissingPrerequisites, getResumeLesson, getLevelLoader } from '../catalog.ts';
+import { WORLD_BY_ID, getMissingPrerequisites, getResumeLesson, warmLesson, getLevelLoader } from '../catalog.ts';
 import { computeTrackProgress, isLessonUnlocked, type ResolvedQuality, type WorldId } from '../contracts.ts';
 import { WorldScene } from '../map/WorldScene.tsx';
 import { fromEvent, navigate, type NavigateOptions } from '../router.ts';
@@ -13,7 +15,10 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
   const [hovered, setHovered] = useState<string | null>(null);
   const progress = computeTrackProgress(mod.lessons, ws.completions);
   const resume = getResumeLesson(world, ws.completions, ws.unlockMode);
-  const rows = Math.ceil(mod.lessons.length / 5);
+  const preview = (id: string | null) => {
+    setHovered(id);
+    if (id) warmLesson(id);
+  };
 
   const open = (id: string, opts?: NavigateOptions) => {
     const lesson = mod.lessons.find((l) => l.id === id);
@@ -26,14 +31,14 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
       });
       return;
     }
-    navigate({ name: 'level', world, lessonId: id }, opts);
+    navigate({ name: 'level', world, lessonId: id }, { ...opts, at: positionFor(world, mod.lessons.indexOf(lesson), mod.lessons.length) });
   };
 
   return (
     <main className="page page--world" data-testid="world-page" style={{ ['--accent' as string]: `var(${mod.meta.accentVar})` }}>
       <Stage
         quality={quality}
-        camera={{ position: [-2.5, 9 + rows * 2.4, 9 + rows * 3.4], target: [-3.2, 0, 0.6] }}
+        camera={{ position: [0, 20.7, 20.7], target: [-4.9, 0, 2] }}
         ariaLabel={`${mod.meta.title}的关卡星图`}
         testId="world-stage"
         cinematic
@@ -45,62 +50,78 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
           unlockMode={ws.unlockMode}
           currentId={resume?.id ?? null}
           hovered={hovered}
-          onHover={setHovered}
+          onHover={preview}
           onOpen={open}
         />
       </Stage>
 
       <aside className="world-panel chip chip--lg" aria-labelledby="world-title">
         <div className="chip__body">
-        <p className="faint world-panel__chapter">{mod.meta.chapterRefs}</p>
-        <h1 id="world-title" className="world-panel__title">
-          {mod.meta.title}
-        </h1>
-        <p className="world-panel__pitch">{mod.meta.pitch}</p>
-        <div
-          className="world-panel__meter"
-          role="progressbar"
-          aria-label="本世界完成度"
-          aria-valuemin={0}
-          aria-valuemax={progress.total}
-          aria-valuenow={progress.completed}
-          aria-valuetext={`已完成 ${progress.completed} / ${progress.total}`}
-        >
-          <span style={{ width: `${progress.percent}%` }} />
-        </div>
-        <Button variant="primary" onClick={(e) => open(resume.id, fromEvent(e))} data-testid="world-resume-btn">
-          {progress.completed === 0 ? '开始' : progress.completed === progress.total ? '再玩一遍' : '继续'}：{resume.id}
-        </Button>
-        <ol className="world-panel__list" data-testid={`lesson-rail-${world}`}>
-          {mod.lessons.map((l) => {
-            const done = ws.completions[l.id];
-            const unlocked = isLessonUnlocked(l, ws.completions, ws.unlockMode);
-            const ready = Boolean(getLevelLoader(l.id));
-            return (
-              <li key={l.id}>
-                <button
-                  type="button"
-                  className="world-panel__item"
-                  data-testid={`rail-lesson-${l.id}`}
-                  data-done={Boolean(done)}
-                  data-locked={!unlocked}
-                  data-hover={hovered === l.id}
-                  onMouseEnter={() => setHovered(l.id)}
-                  onMouseLeave={() => setHovered(null)}
-                  onClick={(e) => open(l.id, fromEvent(e))}
-                >
-                  <span className="world-panel__code mono">{l.kind === 'sandbox' ? '沙盒' : l.id}</span>
-                  <span className="world-panel__name">
-                    {l.title}
-                    {l.extension ? <span className="pill">拓展</span> : null}
-                    {!ready ? <span className="pill">施工中</span> : null}
-                  </span>
-                  {done ? <span className={`pill pill--${done.origin}`}>{done.origin === 'user' ? '已通关' : done.origin === 'auto' ? '看过演示' : '参考'}</span> : null}
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+          <p className="faint world-panel__chapter">
+            <WorldIcon id={world} />
+            {mod.meta.chapterRefs}
+          </p>
+          <h1 id="world-title" className="world-panel__title">
+            {mod.meta.title}
+          </h1>
+          <p className="world-panel__pitch">{mod.meta.pitch}</p>
+          <div
+            className="world-panel__meter"
+            role="progressbar"
+            aria-label="本世界完成度"
+            aria-valuemin={0}
+            aria-valuemax={progress.total}
+            aria-valuenow={progress.completed}
+            aria-valuetext={`已完成 ${progress.completed} / ${progress.total}`}
+          >
+            <span style={{ width: `${progress.percent}%` }} />
+          </div>
+          <Button
+            variant="primary"
+            onClick={(e) => open(resume.id, fromEvent(e))}
+            data-testid="world-resume-btn"
+            onFocus={() => warmLesson(resume.id)}
+            onMouseEnter={() => warmLesson(resume.id)}
+          >
+            {progress.completed === 0 ? '开始' : progress.completed === progress.total ? '再玩一遍' : '继续'}：{resume.id}
+          </Button>
+          <ol className="world-panel__list" data-testid={`lesson-rail-${world}`}>
+            {mod.lessons.map((l) => {
+              const done = ws.completions[l.id];
+              const unlocked = isLessonUnlocked(l, ws.completions, ws.unlockMode);
+              const ready = Boolean(getLevelLoader(l.id));
+              return (
+                <li key={l.id}>
+                  <button
+                    type="button"
+                    className="world-panel__item"
+                    data-testid={`rail-lesson-${l.id}`}
+                    data-done={Boolean(done)}
+                    data-locked={!unlocked}
+                    data-hover={hovered === l.id}
+                    onMouseEnter={() => preview(l.id)}
+                    onFocus={() => preview(l.id)}
+                    onBlur={() => preview(null)}
+                    aria-current={resume.id === l.id ? 'step' : undefined}
+                    onMouseLeave={() => setHovered(null)}
+                    onClick={(e) => open(l.id, fromEvent(e))}
+                  >
+                    <span className="world-panel__code mono">{l.kind === 'sandbox' ? '沙盒' : l.id}</span>
+                    <span className="world-panel__name">
+                      {l.title}
+                      {l.extension ? <span className="pill">拓展</span> : null}
+                      {!ready ? <span className="pill">施工中</span> : null}
+                    </span>
+                    {done ? (
+                      <span className={`pill pill--${done.origin}`}>
+                        {done.origin === 'user' ? '已通关' : done.origin === 'auto' ? '看过演示' : '参考'}
+                      </span>
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
         </div>
       </aside>
     </main>

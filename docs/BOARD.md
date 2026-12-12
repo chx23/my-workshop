@@ -68,3 +68,4 @@
 - codex/v5-devices 专属 src/worlds/{bits,logic,cpu,compiler} 场景与交互。
 - codex/v5-instruments 专属 src/worlds/{os,algo,ai,theory} 场景与交互。
 - 先集成 devices 再集成 instruments，平台统一执行门禁与独立复核。
+- 已合入开发分支的阶段提交为平台 f78be4c、devices c8ccf1b（a9392a4）、instruments 2fd2af6（5359a00）。

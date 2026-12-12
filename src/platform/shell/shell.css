@@ -251,7 +251,7 @@
 /* ================= level ================= */
 .page--level {
   --side-w: 340px;
-  --dock-w: min(38%, 560px);
+  --dock-w: 38%;
 }
 .page--level.level--workspace {
   --side-w: 312px;
@@ -533,22 +533,26 @@
 
 /* payoff */
 .payoff {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  display: grid;
-  /* the card sits low so the level's own pass show stays visible above it */
-  place-items: end center;
-  padding: 16px 16px clamp(16px, 5vh, 48px);
-  background: linear-gradient(to bottom, rgba(7, 8, 22, 0) 35%, rgba(7, 8, 22, 0.55) 62%, rgba(7, 8, 22, 0.9));
-  animation: payoff-bg 700ms var(--ease-out) backwards;
+  position:absolute;
+  right:16px;
+  top:16px;
+  bottom:16px;
+  width:var(--side-w);
+  z-index:20;
+  display:flex;
+  align-items:center;
+  pointer-events:none;
 }
 .payoff__card {
-  width: min(520px, 100%);
-  text-align: center;
-  /* let the first beat of the 3D celebration land before the card rises */
-  animation: payoff-card 760ms 650ms cubic-bezier(0.2, 1.3, 0.3, 1) backwards;
+  width:100%;
+  text-align:center;
+  pointer-events:auto;
+  padding:38px 18px 24px;
+  animation:panel-in-side 380ms 260ms var(--ease-out) backwards;
 }
+.payoff__close {position:absolute; top:10px;right:10px;font-size:var(--t-lg);line-height:1;}
+.payoff__card .row {flex-direction:column-reverse;align-items:stretch}
+.payoff__card .row button {height:auto;min-height:38px;white-space:normal;padding:8px;}
 /* a band of light sweeps across the card once it lands */
 .payoff__card::after {
   width: auto;
@@ -574,7 +578,7 @@
 .payoff__title {
   margin: 10px 0 6px;
   font-size: var(--t-2xl);
-  animation: panel-in 560ms 880ms var(--ease-out) backwards;
+  animation: panel-in 300ms 340ms var(--ease-out) backwards;
 }
 .payoff__stars {
   margin: 0 0 10px;
@@ -603,10 +607,10 @@
   margin: 0 auto 16px;
   max-width: 30em;
   color: var(--ink-2);
-  animation: panel-in 560ms 1080ms var(--ease-out) backwards;
+  animation: panel-in 310ms 340ms var(--ease-out) backwards;
 }
 .payoff__card .row {
-  animation: panel-in 560ms 1200ms var(--ease-out) backwards;
+  animation: panel-in 280ms 330ms var(--ease-out) backwards;
 }
 @keyframes payoff-bg {
   from {
@@ -758,4 +762,47 @@
   12% {
     opacity: 1;
   }
+}
+
+.world-panel__chapter { display:flex;gap:10px;align-items:center;color:var(--ink-2) }
+.world-panel__chapter svg {color:var(--accent)}
+.world-panel__item[aria-current=step] {box-shadow:inset 2px 0 var(--accent); background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.world-panel__item[aria-current=step] .world-panel__code {color:var(--accent)}
+.world-panel__item[data-locked=true]::after {content:"";width:6px;height:6px;border:1px solid var(--ink-3);border-radius:50%}
+.world-panel__item {transition:background var(--dur-1)}
+.level-tools {position:absolute;z-index:9;top:16px;right:calc(var(--side-w) + 32px);display:flex;gap:6px}
+.level-tools button {display:grid;place-items:center;min-height:32px}
+.level-tools button:first-child {padding-inline:9px}
+.page--level:not([data-placeholder]) .level-hud {right:calc(var(--side-w) + 170px)}
+.level--workspace .level-hud__sub {font-size:var(--t-xs)}
+.page--level[data-collapsed=true] {--side-w:0px}
+.page--level:is([data-collapsed=true],[data-passed=true]) .level-side {visibility:hidden;pointer-events:none}
+.page--level[data-passed=true] .level-dock {opacity:.36}
+.dock-divider {
+  display:grid;position:absolute;z-index:8;left:calc(var(--dock-w) - 11px);top:16px;bottom:16px;
+  border:0;background:transparent;width:13px;cursor:col-resize;touch-action:none;padding:0;
+}
+.dock-divider::after {content:"";display:block;height:52px;width:3px;margin:auto;border-radius:4px;background:var(--line-strong)}
+.dock-divider:is(:hover,:focus-visible,:active)::after {background:var(--accent)}
+.level-hint {border-inline-start:2px solid var(--accent);padding-left:10px}
+.level-loading {position:relative;z-index:7;background:var(--film-strong)}
+.level-loading[aria-live] {animation:loading-in 160ms 300ms backwards}
+@keyframes loading-in { from {opacity:0} }
+.level--workspace .level-hud {flex-wrap:wrap;row-gap:4px}
+.level--workspace .level-hud__text {flex:1 0 min(100%,150px)}
+.level--workspace .level-hud__title {font-size:clamp(17px,1.55vw,26px)}
+.dock-divider:focus-visible {outline:1px solid var(--accent)}
+
+@media(max-width:1100px) {
+  .level-tools {top:auto;bottom:14px}
+  .page--level:not([data-placeholder]) .level-hud {right:calc(var(--side-w) + 32px)}
+  .dock-divider {display:none}
+}
+@media(max-width:760px) {
+  .page--level[data-collapsed=true] .level-side {display:none}
+  .level-tools {position:static}
+  .payoff {position:fixed;top:auto;max-width:calc(100vw - 32px)}
+  .topbar {padding-inline:10px;gap:6px}
+  .topbar__brand span {display:none}
+  .topbar__right {gap:6px}
 }

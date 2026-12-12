@@ -21,7 +21,9 @@ export function StageHost({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (!slot) return;
     slot.appendChild(target);
-    return () => { parking.current?.appendChild(target); };
+    return () => {
+      parking.current?.appendChild(target);
+    };
   }, [target, slot]);
   // A lazy module may take longer than the outgoing camera move. Keep the
   // previous scene visible but inert until the next slot claims the surface.

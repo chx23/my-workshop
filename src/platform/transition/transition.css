@@ -100,6 +100,17 @@
   opacity: 0;
 }
 
+/* Same-world transfers trace a lateral band, matching the camera truck. */
+.veil[data-kind='slide'] .veil__iris {clip-path:none; mask-image:none;}
+.veil[data-kind='slide'] :is(.veil__core,.veil__streaks) {display:none;}
+.veil[data-kind='slide'][data-phase='out'] .veil__iris {
+  animation: travel-in 260ms var(--ease-io) both;
+}
+.veil[data-kind='slide'][data-phase='in'] .veil__iris {
+  animation: travel-out 410ms var(--ease-out) both;
+}
+@keyframes travel-in {from {transform:translateX(100%)}}
+@keyframes travel-out {to {transform:translateX(-100%)}}
 /* ---- beats ---- */
 .veil[data-phase='out'] .veil__iris {
   animation: veil-close 260ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
@@ -149,7 +160,7 @@
     transform: scale(0.6);
   }
   60% {
-    opacity: 0.9;
+    opacity: 0.36;
   }
   100% {
     opacity: 0.25;
@@ -189,7 +200,7 @@
 }
 
 /* ================= panels leave with the old page ================= */
-.app[data-transition='out'] :is(.map-hero, .map-index, .map-controls, .map-caption, .world-panel, .level-hud, .level-side, .level-dock, .payoff) {
+.app[data-transition='out'] :is(.map-hero, .map-index, .map-controls, .map-caption, .world-panel, .level-hud, .level-tools, .level-side, .level-dock, .payoff) {
   opacity: 0;
   translate: 0 9px;
   transition:

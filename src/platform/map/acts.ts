@@ -9,6 +9,8 @@ import { WORLD_SHAPES, type ShapeId } from './shapes.ts';
  *   power   上电      a power-on wave sweeps the die; the swarm draws world emblems
  *   flood   数据洪流   every rail carries traffic; the swarm churns faster
  *   layers  分层透视   the blocks lift apart, revealing the routing beneath
+ *   micro   微观探索   the camera inspects individual logic islands
+ *   seal    重组       the package closes around the die
  *   night   夜间低功耗 lights down, only finished worlds glow, a clock heartbeat; the swarm
  *                      disperses into a drifting flock
  *

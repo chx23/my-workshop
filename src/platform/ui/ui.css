@@ -535,3 +535,6 @@
 .faint {
   color: var(--ink-3);
 }
+.toast { border-inline-start:3px solid var(--cyan); background:var(--film-strong) }
+.toast--error { border-inline-start-color:var(--coral) }
+.toast--success { border-inline-start-color:var(--green) }

@@ -19,8 +19,9 @@ describe('home timeline', () => {
     expect(first.act).not.toBe('night');
   });
 
-  it('every act length is positive and the cycle visits all four acts', () => {
+  it('every act length is positive and the cycle visits all six acts', () => {
     const tl = makeTimeline(3);
+    expect(ACTS).toEqual(['power', 'flood', 'layers', 'micro', 'seal', 'night']);
     expect(tl.actSeconds.every((s) => s > 20)).toBe(true);
     const seen = new Set<string>();
     const cycle = tl.actSeconds.reduce((a, b) => a + b, 0);

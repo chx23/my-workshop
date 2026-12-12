@@ -1,8 +1,10 @@
+import { LevelTools } from './LevelTools.tsx';
+import { motionReduced } from '../transition/runtime.ts';
 import { useFrame } from '@react-three/fiber';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { useAutoSolveRunner, type AutoSolveSpeed } from '../autoSolve.ts';
-import { LESSON_BY_ID, WORLD_BY_ID, getLevelLoader, getMissingPrerequisites, getNextLesson } from '../catalog.ts';
+import { LESSON_BY_ID, WORLD_BY_ID, getLevelLoader, getMissingPrerequisites, getNextLesson, warmLesson } from '../catalog.ts';
 import type { GradeResult, LessonMeta, LevelModule, LevelPhase, ResolvedQuality } from '../contracts.ts';
 import { toAutoSolveSteps } from '../level/runLevel.ts';
 import { linksFor } from '../links.ts';
@@ -50,7 +52,7 @@ export function LevelPage({ lessonId, quality }: { lessonId: string; quality: Re
   if (error) {
     return (
       <main className="page page--level">
-        <div className="level-loading">关卡加载失败：{error}</div>
+        <div className="level-loading" role="alert">关卡加载失败：{error}<Button onClick={()=>location.reload()}>重新载入</Button></div>
       </main>
     );
   }
@@ -84,7 +86,9 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   const [grade, setGrade] = useState<GradeResult | null>(null);
   const [hintsShown, setHintsShown] = useState(0);
   const [panelTab, setPanelTab] = useState<'task' | 'hints' | 'course'>('task');
+  const [collapsed,setCollapsed] = useState(false);
   const [payoff, setPayoff] = useState(false);
+  const [replay, setReplay] = useState(0);
   const [fails, setFails] = useState(0);
   const autoOrigin = useRef(false);
   const auto = useAutoSolveRunner([lesson.id]);
@@ -115,12 +119,30 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
     [apply, auto, grade]
   );
 
-  /* drafts (debounced) */
-  useEffect(() => {
+  // Drain the last pending edit on fast Back/Next or reload. Import and reset
+  // create a new epoch and must never receive the outgoing workspace draft.
+  const pendingDraft = useRef(false);
+  const flushDraft = useCallback(() => {
+    if (!pendingDraft.current || !module.serializeDraft) return;
+    pendingDraft.current = false;
+    saveDraft(draftKey, module.serializeDraft(stateRef.current));
+  }, [module, draftKey, saveDraft]);
+  useLayoutEffect(() => {
+    const epoch = useWorkspace.getState().epoch;
+    window.addEventListener('beforeunload', flushDraft, true);
+    window.addEventListener('pagehide', flushDraft, true);
+    return () => {
+      window.removeEventListener('beforeunload', flushDraft, true);
+      window.removeEventListener('pagehide', flushDraft, true);
+      if (epoch === useWorkspace.getState().epoch) flushDraft();
+    };
+  }, [flushDraft]);
+  useLayoutEffect(() => {
     if (!module.serializeDraft) return;
-    const t = window.setTimeout(() => saveDraft(draftKey, module.serializeDraft!(state)), 400);
+    pendingDraft.current = true;
+    const t = window.setTimeout(flushDraft, 400);
     return () => window.clearTimeout(t);
-  }, [state, module, draftKey, saveDraft]);
+  }, [state, module, flushDraft]);
 
   const startAuto = () => {
     const fresh = module.createInitialState();
@@ -132,6 +154,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   };
 
   const submit = async () => {
+    setCollapsed(false);
     setPhase('grading');
     try {
       const result = await module.grade(stateRef.current);
@@ -169,6 +192,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
     stateRef.current = fresh;
     setState(fresh);
     setGrade(null);
+    setPayoff(false);
     setPhase('play');
   };
 
@@ -209,6 +233,8 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
       data-testid="level-page"
       data-lesson={lesson.id}
       data-phase={phase}
+      data-collapsed={collapsed}
+      data-passed={payoff}
       style={{ ['--accent' as string]: `var(${world.accentVar})` }}
     >
       <div className="level-stage" data-flash={fails > 0 ? `fail-${fails % 2}` : undefined}>
@@ -222,8 +248,8 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           testId="level-stage"
           fx={module.layout === 'workspace' ? 'lite' : 'full'}
         >
-          <Scene {...viewProps} />
-          {payoff ? <Celebration trigger={done?.completedAt} color={COLORS.world[lesson.world]} /> : null}
+          <Scene key={replay} {...viewProps} />
+          {payoff && !motionReduced() ? <Celebration trigger={done?.completedAt} color={COLORS.world[lesson.world]} /> : null}
           {fails > 0 ? <PulseRing key={fails} position={[0, 0.06, 0]} color={COLORS.coral} radius={4.5} trigger={fails} /> : null}
         </Stage>
       </div>
@@ -258,7 +284,8 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
         </div>
       ) : null}
 
-      <aside className="level-side chip chip--strong" aria-label="任务与提示">
+      {phase!=='intro' && !payoff && <LevelTools camera={camera} collapsed={collapsed} onToggle={()=>setCollapsed(v=>!v)} workspace={module.layout==='workspace'} />}
+      <aside id="task-panel" inert={collapsed || payoff || phase==='intro'} className="level-side chip chip--strong" aria-label="任务与提示">
         <div className="chip__body">
         {actions}
         {auto.status !== 'idle' && auto.status !== 'cancelled' ? (
@@ -329,7 +356,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
         </div>
       </aside>
 
-      <section className="level-dock" aria-label="操作区">
+      <section className="level-dock" inert={phase==='intro' || payoff} aria-label="操作区">
         <Panel {...viewProps} />
       </section>
 
@@ -341,6 +368,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           origin={done?.origin}
           next={next}
           onClose={() => setPayoff(false)}
+          onReplay={() => { setPayoff(false); setCollapsed(true); setReplay(n=>n+1); }}
         />
       ) : null}
     </main>
@@ -526,7 +554,7 @@ function Payoff({
   grade,
   origin,
   next,
-  onClose,
+  onClose, onReplay,
 }: {
   lesson: LessonMeta;
   takeaway: string;
@@ -534,6 +562,7 @@ function Payoff({
   origin?: string;
   next: LessonMeta | null;
   onClose: () => void;
+  onReplay: () => void;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -542,8 +571,9 @@ function Payoff({
   }, [onClose]);
   const stars = grade?.stars ?? 0;
   return (
-    <div className="payoff" role="dialog" aria-modal="true" aria-label="通关" data-testid="payoff">
+    <div className="payoff" role="dialog" aria-label="通关" data-testid="payoff">
       <div className="payoff__card chip chip--lg chip--strong">
+        <button className="payoff__close instrument-button" type="button" onClick={onClose} aria-label="关闭通关结果">×</button>
         <p className="payoff__code mono">{lesson.id}</p>
         <h2 className="payoff__title">{origin === 'auto' ? '演示验证通过' : '通关'}</h2>
         {stars > 0 ? (
@@ -557,9 +587,9 @@ function Payoff({
         ) : null}
         <p className="payoff__takeaway">{takeaway}</p>
         <div className="row" style={{ justifyContent: 'center' }}>
-          <Button onClick={onClose}>留在这里</Button>
+          <Button onClick={onReplay}>重新观察</Button>
           {next ? (
-            <Button variant="primary" data-testid="next-lesson-btn" onClick={(e) => navigate(lessonRoute(next.id), fromEvent(e))}>
+            <Button variant="primary" data-testid="next-lesson-btn" onPointerEnter={()=>warmLesson(next.id)} onFocus={()=>warmLesson(next.id)} onClick={(e) => navigate(lessonRoute(next.id), fromEvent(e))}>
               下一关：{next.id} {next.title}
             </Button>
           ) : (

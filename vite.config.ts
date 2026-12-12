@@ -74,7 +74,8 @@ export default defineConfig({
         // Long-lived vendor chunks: worlds load lazily and share these instead of re-bundling them.
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
-          if (/node_modules\/(three|@react-three|postprocessing|three-stdlib|camera-controls|maath|troika-)/.test(id)) return 'vendor-three';
+          // Keep the shared portal runtime out of the lazily loaded circuit editor.
+          if (/node_modules\/(react-dom|three|@react-three|postprocessing|three-stdlib|camera-controls|maath|troika-)/.test(id)) return 'vendor-three';
           if (/node_modules\/(@codemirror|@lezer|crelt|style-mod|w3c-keyname)/.test(id)) return 'vendor-codemirror';
           if (/node_modules\/(@xyflow|d3-|elkjs)/.test(id)) return 'vendor-flow';
           return undefined;

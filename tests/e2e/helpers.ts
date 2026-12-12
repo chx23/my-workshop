@@ -11,10 +11,13 @@ export function useLocalChrome(viewport = { width: 1440, height: 900 }): void {
     '/usr/bin/google-chrome',
     '/usr/bin/chromium',
   ].filter((p): p is string => Boolean(p));
-  const fallback = bundled ? undefined : candidates.find((c) => existsSync(c));
+  // Opt into the desktop GPU for production acceptance on Apple Silicon.
+  const metal = process.platform === 'darwin' && process.env.WORKSHOP_METAL === '1';
+  const fallback = bundled && !metal ? undefined : candidates.find((c) => existsSync(c));
+  const args = metal ? ['--use-angle=metal', '--enable-gpu-rasterization'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   test.use({
     viewport,
-    ...(fallback ? { launchOptions: { executablePath: fallback, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } } : {}),
+    ...(fallback ? { launchOptions: { executablePath: fallback, args } } : {}),
   });
 }
 

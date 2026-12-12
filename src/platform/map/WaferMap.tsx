@@ -35,7 +35,9 @@ function WorldBlock({
   hovered,
   featured,
   act,
-  order, high, still,
+  order,
+  high,
+  still,
   onHover,
   onOpen,
 }: {
@@ -45,13 +47,15 @@ function WorldBlock({
   hovered: boolean;
   featured: boolean;
   act: ActId;
-  order: number; high: boolean; still: boolean;
+  order: number;
+  high: boolean;
+  still: boolean;
   onHover: (id: WorldId | null) => void;
   onOpen: (id: WorldId, e: ThreeEvent<MouseEvent>) => void;
 }) {
   const [, , w, d] = meta.mapSlot;
   const color = COLORS.world[meta.id];
-  const lessons = useMemo(()=>getWorldLessons(meta.id),[meta.id]);
+  const lessons = useMemo(() => getWorldLessons(meta.id), [meta.id]);
   const doneCount = lessons.filter((l) => completions[l.id]).length;
   const progress = lessons.length ? doneCount / lessons.length : 0;
   const unlocked = isWorldUnlocked(meta.id, completions, unlockMode);
@@ -110,12 +114,14 @@ function WorldBlock({
           <InstancedCells cells={pads} size={pads[0]?.cell ?? 0.6} emissive={unlocked ? 0.9 : 0.1} />
         </group>
       </ChipBlock>
-      {(hovered || featured) && <Label position={[0, baseH + 1.4, 0]} tone={hovered || featured ? 'accent' : unlocked ? 'default' : 'dim'} className="map-label">
-        <span style={{ color: unlocked ? color : undefined }}>{meta.title}</span>
-        <span className="map-label__count mono">
-          {doneCount}/{lessons.length}
-        </span>
-      </Label>}
+      {(hovered || featured) && (
+        <Label position={[0, baseH + 1.4, 0]} tone={hovered || featured ? 'accent' : unlocked ? 'default' : 'dim'} className="map-label">
+          <span style={{ color: unlocked ? color : undefined }}>{meta.title}</span>
+          <span className="map-label__count mono">
+            {doneCount}/{lessons.length}
+          </span>
+        </Label>
+      )}
     </group>
   );
 }
@@ -128,11 +134,11 @@ function PowerWave({ on }: { on: boolean }) {
   useFrame((_, dt) => {
     t.current = (t.current + dt / 3.6) % 1;
     const k = t.current;
-    const r = 0.5 + k * 17;
+    const r = 0.5 + k * 12;
     const m = ring.current;
     if (m) {
       m.scale.set(r, r, 1);
-      (m.material as THREE.MeshBasicMaterial).opacity = on ? (1 - k) * 0.5 : 0;
+      (m.material as THREE.MeshBasicMaterial).opacity = on ? (1 - k) * 0.24 : 0;
       m.visible = on;
     }
     if (light.current) {
@@ -143,8 +149,14 @@ function PowerWave({ on }: { on: boolean }) {
   return (
     <group position={[0, 0.9, 0]}>
       <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.97, 1, 96]} />
-        <meshBasicMaterial color={glowColor(COLORS.cyan, 2.4)} transparent toneMapped={false} depthWrite={false} blending={THREE.AdditiveBlending} />
+        <ringGeometry args={[0.994, 1, 96]} />
+        <meshBasicMaterial
+          color={glowColor(COLORS.cyan, 2.4)}
+          transparent
+          toneMapped={false}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+        />
       </mesh>
       <pointLight ref={light} color={COLORS.cyan} intensity={0} distance={10} />
     </group>
@@ -163,7 +175,16 @@ function RoutingLayer({ on }: { on: boolean }) {
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
       <planeGeometry args={[half * 2, half * 2]} />
-      <meshBasicMaterial ref={mat} map={tex} color={glowColor(COLORS.cyan, 1.2)} transparent opacity={0} toneMapped={false} depthWrite={false} blending={THREE.AdditiveBlending} />
+      <meshBasicMaterial
+        ref={mat}
+        map={tex}
+        color={glowColor(COLORS.cyan, 1.2)}
+        transparent
+        opacity={0}
+        toneMapped={false}
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+      />
     </mesh>
   );
 }
@@ -214,13 +235,15 @@ export function WaferMap({
           hovered={hovered === meta.id}
           featured={featured === meta.id}
           act={act}
-          order={i} high={high} still={still}
+          order={i}
+          high={high}
+          still={still}
           onHover={onHover}
           onOpen={onOpen}
         />
       ))}
       {RAILS.map(([a, b]) => {
-        const active = flood || (!night && isWorldUnlocked(b, completions, unlockMode));
+        const active = flood || (!night && (isWorldUnlocked(b, completions, unlockMode) || featured === a || featured === b));
         const pa = worldCenter(byId[a], 1.35);
         const pb = worldCenter(byId[b], 1.35);
         const mid: V3 = [pa[0], 1.35, pb[2]];
@@ -228,7 +251,7 @@ export function WaferMap({
           <FlowPath
             key={`${a}-${b}`}
             points={[pa, mid, pb]}
-            color={active ? COLORS.world[b] : '#3a3f6e'}
+            color={active ? (hovered ? COLORS.cyan : COLORS.gold) : '#917755'}
             active={active && !still}
             radius={flood ? 0.05 : 0.035}
             packets={flood ? 5 : 2}

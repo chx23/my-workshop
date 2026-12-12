@@ -3,10 +3,10 @@ import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNo
 
 useLocalChrome();
 
-const ACTS = ['power', 'flood', 'layers', 'night'];
+const ACTS = ['power', 'flood', 'layers', 'micro', 'seal', 'night'];
 const WORLDS = ['bits', 'logic', 'cpu', 'compiler', 'os', 'algo', 'ai', 'theory'];
 
-test.describe('v4 cinema', () => {
+test.describe('home cinema', () => {
   test('home is alive: the swarm bursts from one bit into world emblems and answers hover', async ({ page }) => {
     const guards = attachErrorGuards(page);
     await openApp(page);

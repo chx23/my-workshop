@@ -1,13 +1,21 @@
 # CHX Workshop 部署记录
 
-2026-12-10（Europe/London）已部署到 [chx-workshop.wenai.tech](https://chx-workshop.wenai.tech/)。本项目的仿真、判题与存档在浏览器运行；Windows 提供生产静态资源服务，无需另建数据库或用户管理后台。
+2026-12-12（Europe/London）已更新到 [chx-workshop.wenai.tech](https://chx-workshop.wenai.tech/)。本项目的仿真、判题与存档在浏览器运行；Windows 提供生产静态资源服务，无需另建数据库或用户管理后台。
 
-## 运行版本与网络
+## v5 正式版本 · 2026-12-12
+
+- 线上构建 `20261212T052149Z-a090118d`，源码 `a090118d610c3ebf150918809c22df12bd5fd9f6`，147 个静态资源。仓库后续文档提交不影响该构建。
+- ZIP SHA256 为 `e1d7ea4746c2eda8b1d8fd7fbf5e56b3afeaa888bd28a7ea02153ec0b337f88f`。安装器 SHA256 为 `cab60c30e16503c645d1e08cde1dedcdea6870a2a15c2127187de5ac0249750f`。
+- 通过已有 Tailscale 上传，校验安装器、压缩包、旧版运行状态与解压后的清单，再切换任务。Windows 任务 Running，账号 LOCAL SERVICE。沿用 1Panel、证书、WireGuard、Mac 直连配置和原防火墙范围。安装器按相同定义重建本应用的两条 Windows 规则。
+- `backups/current-20261212T052149Z-a090118d.json` 指向首个 v5 包 `20261212T051823Z-2716d6f5`。该版通过公网验收后仅调整通关光效。若需恢复发布前的 v3，使用 `backups/current-20261212T051823Z-2716d6f5.json`，指向 `20261210T085929Z-c3e15e7d`。两个备份指向及对应启动器均已实际核对，未在本轮主动触发回滚。
+- [公网与桌面验收](v5-acceptance.md)包括 HTTPS 资源哈希、首页拆解、D01 真实通关并进入 D02、刷新保留进度。课程目录 `output/workshop-v5/` 下保留 `package.json`、`checksums.json`、`installed.log`、`windows-final.json`、`public-hashes.json` 和 `public/`。首次 v5 发布记录位于 `first-publish/`。
+
+## v3 初次部署与沿用的网络配置 · 2026-12-10
 
 | 项目 | 实际配置 |
 |---|---|
 | 应用基线 | `7dfa5c4e877aba9ce9f7de417bbf42eaf112cd81` |
-| 正在运行的发布包 | `20261210T085929Z-c3e15e7d`，140 个资源 |
+| 当时运行的发布包 | `20261210T085929Z-c3e15e7d`，140 个资源 |
 | 发布包源码标识 | `c3e15e7d26f97c85341ea8ef56d069fc52c03602` |
 | 后续部署运维代码 | `38c49fa7fc5c8cc335934ce6a81074eb2abaa568`；不改变应用资源 |
 | ZIP SHA256 | `37d5c02d6194d0b611f5291406ec53931313fa5ea03de332dc3a92c5c0929e97` |
@@ -41,7 +49,7 @@ Linux 只新增 OUTPUT 例外：源 `.1/32`、目标 `.2/32`、接口 `tisu-orig
 
 Mac 使用 [configure-mac-direct.mjs](../deploy/configure-mac-direct.mjs) 在全局 `profiles/Script.js` 与 `ClashNetworkRecovery/transform.js` 的唯一 `managementHosts` 列表中追加精确域名。预览整份运行配置，确认变化只有 `DOMAIN,chx-workshop.wenai.tech`；复用原配置管理器验证、原子写入和重载，重启原恢复 LaunchAgent，保留全部 8 个 Selector。现有 DNS、订阅、Claude/Antigravity 规则均保留。真实 CONNECT/TLS 连接命中 `RuleSet: dual-network-system`，链为 `DIRECT`。
 
-## 实测证据与边界
+## v3 初次部署的实测证据与边界
 
 本轮在任务工作树运行 `npm test`：20 文件、652 测试通过；`npm run build`：通过，生成 140 个资源。新增 `npm run test:deployment` 使用真实 HTTP 监听器，验证资源、MIME、缓存、HEAD/304、405/400/404、对端限制及篡改资源拒绝启动，1 项通过。现有 three 弃用和较大 chunk 警告不影响构建。
 

@@ -1,0 +1,24 @@
+{
+  "errors": [],
+  "shapes": [
+    "seed",
+    "algo",
+    "bits"
+  ],
+  "answers": [
+    6,
+    19,
+    85,
+    200
+  ],
+  "result": "已通关",
+  "gl": {
+    "same": true,
+    "live": true,
+    "size": [
+      2880,
+      1680
+    ]
+  },
+  "reloaded": true
+}

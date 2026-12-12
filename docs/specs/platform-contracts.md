@@ -104,6 +104,7 @@ export interface TrackWorkbenchProps {
   - `theme ∈ {'light', 'dark'}`，`unlockMode ∈ {'guided', 'demo'}`
   - `activeView ∈ {'home', 'logic', 'risc', 'compiler', 'neural'}`
   - `activeLessons` 四个键对应合法已注册 ID 且属于对应阶段
-  - `completions` 仅接受已知 `lessonId`、`origin ∈ {'user', 'demo'}`、非负有限整数 `hintsUsed`、合法非空 `completedAt`
+  - `completions` 仅接受已知 `lessonId`、`origin ∈ {'user', 'demo', 'auto'}`、非负有限整数 `hintsUsed`、合法非空 `completedAt`
+  - v5 保留 `drafts['v3:<lessonId>']` 的原始关卡数据。演示产生的草稿在同一更新中附加 `drafts['auto:v3:<lessonId>'] = true`，恢复后直接提交仍记为 `auto`。重来或派发玩家动作会清除此标记。缺少标记的历史草稿按原逻辑恢复，不推断旧答案来源。
   - `drafts` 与 `customLibraries` 必须为普通对象（非数组/非 `null`）
 - 校验失败必须返回 `{ ok: false, error: string }`，严禁覆盖当前有效存档。

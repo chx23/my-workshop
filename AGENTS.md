@@ -4,7 +4,7 @@
 
 ## 1. 项目定位与参考边界
 
-- **本仓库**：`/Users/chenhongxuan/Downloads/计算机科学基础/my-workshop/`，清华大学《计算机科学基础》v4「活的芯片」交互工坊（8 世界、73 关 + 8 沙盒，3D 主舞台 + 2D 精操作，全本地真实仿真）。
+- **本仓库**：`/Users/chenhongxuan/Downloads/计算机科学基础/my-workshop/`，清华大学《计算机科学基础》v5「深入硅片」交互工坊（8 世界、73 关 + 8 沙盒，3D 主舞台 + 2D 精操作，全本地真实仿真）。
 - **只读参考仓库**：`../logic-workshop/`，**严禁修改其中任何文件**；仅可只读借鉴门级仿真内核与教学设计。
 - **v2 历史计划**：[docs/antigravity/implementation_plan.md](./docs/antigravity/implementation_plan.md)（v3 计划与进度见 [docs/BOARD.md](./docs/BOARD.md)）。
 

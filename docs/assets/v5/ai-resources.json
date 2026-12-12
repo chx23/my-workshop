@@ -1,0 +1,142 @@
+[
+  {
+    "target": "I03",
+    "same": true,
+    "geometries": 35,
+    "textures": 24,
+    "programs": 22
+  },
+  {
+    "target": "ai",
+    "same": true,
+    "geometries": 82,
+    "textures": 24,
+    "programs": 26
+  },
+  {
+    "target": "N02",
+    "same": true,
+    "geometries": 50,
+    "textures": 23,
+    "programs": 20
+  },
+  {
+    "target": "ai",
+    "same": true,
+    "geometries": 82,
+    "textures": 24,
+    "programs": 26
+  },
+  {
+    "target": "I03",
+    "same": true,
+    "geometries": 35,
+    "textures": 24,
+    "programs": 22
+  },
+  {
+    "target": "ai",
+    "same": true,
+    "geometries": 82,
+    "textures": 24,
+    "programs": 26
+  },
+  {
+    "target": "N02",
+    "same": true,
+    "geometries": 50,
+    "textures": 23,
+    "programs": 20
+  },
+  {
+    "target": "ai",
+    "same": true,
+    "geometries": 82,
+    "textures": 24,
+    "programs": 26
+  },
+  {
+    "target": "I03",
+    "same": true,
+    "geometries": 35,
+    "textures": 24,
+    "programs": 22
+  },
+  {
+    "target": "ai",
+    "same": true,
+    "geometries": 82,
+    "textures": 24,
+    "programs": 26
+  },
+  {
+    "target": "N02",
+    "same": true,
+    "geometries": 50,
+    "textures": 23,
+    "programs": 20
+  },
+  {
+    "target": "ai",
+    "same": true,
+    "geometries": 82,
+    "textures": 24,
+    "programs": 26
+  },
+  {
+    "target": "I03",
+    "same": true,
+    "geometries": 35,
+    "textures": 24,
+    "programs": 22
+  },
+  {
+    "target": "ai",
+    "same": true,
+    "geometries": 82,
+    "textures": 24,
+    "programs": 26
+  },
+  {
+    "target": "N02",
+    "same": true,
+    "geometries": 50,
+    "textures": 23,
+    "programs": 20
+  },
+  {
+    "target": "ai",
+    "same": true,
+    "geometries": 82,
+    "textures": 24,
+    "programs": 26
+  },
+  {
+    "target": "I03",
+    "same": true,
+    "geometries": 35,
+    "textures": 24,
+    "programs": 22
+  },
+  {
+    "target": "ai",
+    "same": true,
+    "geometries": 82,
+    "textures": 24,
+    "programs": 26
+  },
+  {
+    "target": "N02",
+    "same": true,
+    "geometries": 50,
+    "textures": 23,
+    "programs": 20
+  },
+  {
+    "target": "ai",
+    "same": true,
+    "geometries": 82,
+    "textures": 24,
+    "programs": 26
+  }
+]

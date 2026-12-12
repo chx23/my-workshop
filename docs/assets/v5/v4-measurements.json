@@ -1,0 +1,377 @@
+{
+  "errors": [],
+  "frames": {
+    "home": {
+      "fps": 60.00451161741484,
+      "p95": 16.700000000000728,
+      "worst": 16.800000000000182,
+      "long": 0
+    },
+    "bits": {
+      "fps": 60.00451161741484,
+      "p95": 16.799999999999272,
+      "worst": 16.80000000000109,
+      "long": 0
+    },
+    "D01": {
+      "fps": 60.001804565550884,
+      "p95": 16.799999999999272,
+      "worst": 16.80000000000109,
+      "long": 0
+    }
+  },
+  "steps": [
+    {
+      "out": 1,
+      "hold": 441,
+      "in": 614,
+      "idle": 1335,
+      "reused": false,
+      "longestFrame": 59,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 2,
+      "hold": 438,
+      "in": 616,
+      "idle": 1336,
+      "reused": false,
+      "longestFrame": 66,
+      "target": "#/w/bits/D01"
+    },
+    {
+      "out": 2,
+      "hold": 439,
+      "in": 598,
+      "idle": 1319,
+      "reused": false,
+      "longestFrame": 57,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 1,
+      "hold": 438,
+      "in": 619,
+      "idle": 1339,
+      "reused": false,
+      "longestFrame": 70,
+      "target": "#/"
+    },
+    {
+      "out": 1,
+      "hold": 440,
+      "in": 586,
+      "idle": 1306,
+      "reused": false,
+      "longestFrame": 52,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 1,
+      "hold": 434,
+      "in": 599,
+      "idle": 1320,
+      "reused": false,
+      "longestFrame": 60,
+      "target": "#/w/bits/D01"
+    },
+    {
+      "out": 2,
+      "hold": 436,
+      "in": 598,
+      "idle": 1319,
+      "reused": false,
+      "longestFrame": 51,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 0,
+      "hold": 437,
+      "in": 637,
+      "idle": 1358,
+      "reused": false,
+      "longestFrame": 68,
+      "target": "#/"
+    },
+    {
+      "out": 1,
+      "hold": 439,
+      "in": 587,
+      "idle": 1308,
+      "reused": false,
+      "longestFrame": 54,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 1,
+      "hold": 435,
+      "in": 600,
+      "idle": 1320,
+      "reused": false,
+      "longestFrame": 56,
+      "target": "#/w/bits/D01"
+    },
+    {
+      "out": 1,
+      "hold": 436,
+      "in": 599,
+      "idle": 1319,
+      "reused": false,
+      "longestFrame": 50,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 1,
+      "hold": 435,
+      "in": 632,
+      "idle": 1352,
+      "reused": false,
+      "longestFrame": 70,
+      "target": "#/"
+    },
+    {
+      "out": 1,
+      "hold": 438,
+      "in": 586,
+      "idle": 1306,
+      "reused": false,
+      "longestFrame": 53,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 1,
+      "hold": 435,
+      "in": 600,
+      "idle": 1320,
+      "reused": false,
+      "longestFrame": 59,
+      "target": "#/w/bits/D01"
+    },
+    {
+      "out": 2,
+      "hold": 436,
+      "in": 599,
+      "idle": 1320,
+      "reused": false,
+      "longestFrame": 53,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 1,
+      "hold": 436,
+      "in": 632,
+      "idle": 1352,
+      "reused": false,
+      "longestFrame": 63,
+      "target": "#/"
+    },
+    {
+      "out": 1,
+      "hold": 438,
+      "in": 588,
+      "idle": 1308,
+      "reused": false,
+      "longestFrame": 50,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 1,
+      "hold": 435,
+      "in": 600,
+      "idle": 1320,
+      "reused": false,
+      "longestFrame": 57,
+      "target": "#/w/bits/D01"
+    },
+    {
+      "out": 2,
+      "hold": 437,
+      "in": 599,
+      "idle": 1320,
+      "reused": false,
+      "longestFrame": 52,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 1,
+      "hold": 436,
+      "in": 632,
+      "idle": 1353,
+      "reused": false,
+      "longestFrame": 65,
+      "target": "#/"
+    },
+    {
+      "out": 1,
+      "hold": 439,
+      "in": 587,
+      "idle": 1308,
+      "reused": false,
+      "longestFrame": 51,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 0,
+      "hold": 435,
+      "in": 600,
+      "idle": 1320,
+      "reused": false,
+      "longestFrame": 58,
+      "target": "#/w/bits/D01"
+    },
+    {
+      "out": 1,
+      "hold": 436,
+      "in": 599,
+      "idle": 1320,
+      "reused": false,
+      "longestFrame": 51,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 0,
+      "hold": 436,
+      "in": 633,
+      "idle": 1353,
+      "reused": false,
+      "longestFrame": 65,
+      "target": "#/"
+    },
+    {
+      "out": 1,
+      "hold": 440,
+      "in": 588,
+      "idle": 1309,
+      "reused": false,
+      "longestFrame": 55,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 0,
+      "hold": 434,
+      "in": 616,
+      "idle": 1336,
+      "reused": false,
+      "longestFrame": 63,
+      "target": "#/w/bits/D01"
+    },
+    {
+      "out": 2,
+      "hold": 436,
+      "in": 599,
+      "idle": 1320,
+      "reused": false,
+      "longestFrame": 55,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 1,
+      "hold": 436,
+      "in": 649,
+      "idle": 1369,
+      "reused": false,
+      "longestFrame": 70,
+      "target": "#/"
+    },
+    {
+      "out": 1,
+      "hold": 439,
+      "in": 587,
+      "idle": 1307,
+      "reused": false,
+      "longestFrame": 53,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 0,
+      "hold": 434,
+      "in": 617,
+      "idle": 1337,
+      "reused": false,
+      "longestFrame": 64,
+      "target": "#/w/bits/D01"
+    },
+    {
+      "out": 2,
+      "hold": 436,
+      "in": 599,
+      "idle": 1319,
+      "reused": false,
+      "longestFrame": 55,
+      "target": "#/w/bits"
+    },
+    {
+      "out": 1,
+      "hold": 436,
+      "in": 637,
+      "idle": 1358,
+      "reused": false,
+      "longestFrame": 68,
+      "target": "#/"
+    }
+  ],
+  "samples": [
+    {
+      "documents": 1,
+      "nodes": 376,
+      "jsEventListeners": 1369,
+      "bytes": 15229956,
+      "canvases": 1
+    },
+    {
+      "documents": 1,
+      "nodes": 376,
+      "jsEventListeners": 1369,
+      "bytes": 15755260,
+      "canvases": 1
+    },
+    {
+      "documents": 1,
+      "nodes": 376,
+      "jsEventListeners": 1369,
+      "bytes": 16157872,
+      "canvases": 1
+    },
+    {
+      "documents": 1,
+      "nodes": 376,
+      "jsEventListeners": 1369,
+      "bytes": 16314060,
+      "canvases": 1
+    },
+    {
+      "documents": 1,
+      "nodes": 376,
+      "jsEventListeners": 1369,
+      "bytes": 16529076,
+      "canvases": 1
+    },
+    {
+      "documents": 1,
+      "nodes": 376,
+      "jsEventListeners": 1369,
+      "bytes": 16855096,
+      "canvases": 1
+    },
+    {
+      "documents": 1,
+      "nodes": 376,
+      "jsEventListeners": 1369,
+      "bytes": 17004500,
+      "canvases": 1
+    },
+    {
+      "documents": 1,
+      "nodes": 376,
+      "jsEventListeners": 1369,
+      "bytes": 17094592,
+      "canvases": 1
+    }
+  ],
+  "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)",
+  "hot": {
+    "p50": 1320,
+    "p95": 1358,
+    "max": 1369
+  }
+}

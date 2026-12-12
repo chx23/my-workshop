@@ -59,7 +59,7 @@
 |---|---|---|
 | `.worktrees/chx-workshop-deploy` / `deploy/chx-workshop-20261210` | `deploy/**`、`tests/deployment-server.test.mjs`、部署 npm script；协调者收口部署说明/看板/交接 | 实现 `c3e15e7`，运维 `38c49fa`；Windows 正常启动/故意坏版本回滚、HTTPS、D01、Mac DIRECT 实测通过；本轨以 ff-only 集成至 main，最终文档提交见 git log |
 
-部署入口及验证边界见 [deployment-chx-workshop.md](./deployment-chx-workshop.md)。应用发布标识仍为 `c3e15e7`，之后的运维及文档提交不改变其140个资源。集成后移除本轨工作树，分支至少保留到2026-12-17。
+部署入口及验证边界见 [deployment-chx-workshop.md](./deployment-chx-workshop.md)。该次 v3 应用发布标识为 `c3e15e7`，之后的运维及文档提交不改变其140个资源。集成后移除本轨工作树，分支至少保留到2026-12-17。
 
 ## v5 深入硅片（2026-12-12）
 
@@ -69,3 +69,7 @@
 - codex/v5-instruments 专属 src/worlds/{os,algo,ai,theory} 场景与交互。
 - 先集成 devices 再集成 instruments，平台统一执行门禁与独立复核。
 - 已合入开发分支的阶段提交为平台 f78be4c、devices c8ccf1b（a9392a4）、instruments 2fd2af6（5359a00）。
+- 八世界地图、工作区与验证用例 c893e4c，独立审查修复 a99a31a，复用键合线与取样数据 2716d6f。生产预览的 Playwright 含全量无障碍检查共 186 项通过。
+- 版本对照、桌面截图、连续导航和已知边界见 [v5 验收记录](v5-acceptance.md)。
+- 2716d6f 快进至 main 并完成首次 v5 发布。公网验收发现通关光柱短时遮住位权，a090118 将它改为贴地光环与小范围火花，保留成果与按钮。
+- main 已快进至 a090118。2026-12-12 正式部署 20261212T052149Z-a090118d，716 项单测及 186 项浏览器测试通过。公网 D01 通关、D02 和刷新保留 1/73 成功，见 [部署记录](deployment-chx-workshop.md)。三个开发分支至少保留到 2026-12-19。

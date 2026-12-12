@@ -2,6 +2,14 @@
 
 2026-12-12（Europe/London）已更新到 [chx-workshop.wenai.tech](https://chx-workshop.wenai.tech/)。本项目的仿真、判题与存档在浏览器运行；Windows 提供生产静态资源服务，无需另建数据库或用户管理后台。
 
+## v6 正式版本 · 2026-12-12
+
+- 《像素之下》运行版本 `20261212T063640Z-54764edf`，发布提交 `54764edf1f0e56eb9783da3284ddd3816b200dc3`，153 个静态资源。发布后的交接提交只包含文档和验收数据。
+- 归档 ZIP 的 SHA256 为 `2560dce92b3038ebe135f0be966c832c911415c6fac576820e7ebee7f56022c7`，安装器为 `cab60c30e16503c645d1e08cde1dedcdea6870a2a15c2127187de5ac0249750f`。
+- 通过已有 Tailscale 上传。远端核验压缩包、安装器、现行 v5 健康状态和解压后的文件清单后，启用独立版本目录。沿用 1Panel、HTTPS、WireGuard 和 Mac 直连，安装器按原范围重建本应用的两条防火墙规则。CHXWorkshop-Web 为 Running，账号 LOCAL SERVICE。
+- 已检查 `backups/current-20261212T063640Z-54764edf.json` 指向原 v5 `20261212T052149Z-a090118d`，对应启动器存在。未触发回滚。实际恢复步骤见下方「更新和回滚」。
+- [线上复验](v6-acceptance.md#线上复验)包括 16 份资源哈希、WebGL2、迷宫和五层溯源、独立完成 D01、进入 D02、刷新后回到同一局。课程目录 `output/workshop-v6/` 保存 package.json、checksums.json、installed.log、windows-final.json、public-hashes.json、release-check/ 与 public/。
+
 ## v5 正式版本 · 2026-12-12
 
 - 线上构建 `20261212T052149Z-a090118d`，源码 `a090118d610c3ebf150918809c22df12bd5fd9f6`，147 个静态资源。仓库后续文档提交不影响该构建。

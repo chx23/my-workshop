@@ -1,0 +1,29 @@
+{
+  "errors": [],
+  "shapes": [
+    "seed",
+    "bits",
+    "algo"
+  ],
+  "answers": [
+    6,
+    19,
+    85,
+    200
+  ],
+  "address": "0xF00 + 9 × 16 + 2 = 0xF92",
+  "write": "第 16617 拍　颜色 6 → 5\n最近写入0x2A7　STR R0, [R1]",
+  "code": "L53　pixel(x, y, color)",
+  "adder": "原指令复算　146 + 3840 + 0 = 3986　结果一致",
+  "result": "已通关",
+  "gl": {
+    "same": true,
+    "live": true,
+    "size": [
+      2880,
+      1680
+    ]
+  },
+  "reloaded": "当前位置　(2, 1)　1 步",
+  "restoredWrite": true
+}

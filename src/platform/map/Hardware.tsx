@@ -1,6 +1,6 @@
 import { stageBridge } from '../three/stageBridge.ts';
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COLORS, type V3 } from '../three/primitives.tsx';
@@ -140,31 +140,41 @@ export function MicroCells({ w, d, seed, high }: { w: number; d: number; seed: n
   return <Parts parts={parts} />;
 }
 
-function Wires({ high, powered }: { high: boolean; powered: boolean }) {
-  const { geom, paths } = useMemo(() => {
-    const paths: THREE.CatmullRomCurve3[] = [];
-    for (let edge = 0; edge < 4; edge++) {
-      const angle = (edge * Math.PI) / 2;
-      for (let i = 0; i < 48; i += high ? 1 : 3) {
-        if (i % 6 === 0) continue;
-        const x = (i - 23.5) * 0.51;
-        const pts = [
-          [x, -0.11, 12.12],
-          [x * 0.94, 0.81, 11.35],
-          [x * 0.79, 1.03, 9.72],
-          [x * 0.73, 0.09, 9.16],
-        ];
-        paths.push(
-          new THREE.CatmullRomCurve3(pts.map(([a, b, c]) => new THREE.Vector3(a, b, c).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle)))
-        );
-      }
+// The curved gold wires are the most expensive static mesh to rebuild. Each
+// quality tier has exactly one immutable design, just like circuitTexture().
+function buildBonds(high: boolean) {
+  const paths: THREE.CatmullRomCurve3[] = [];
+  for (let edge = 0; edge < 4; edge++) {
+    const angle = (edge * Math.PI) / 2;
+    for (let i = 0; i < 48; i += high ? 1 : 3) {
+      if (i % 6 === 0) continue;
+      const x = (i - 23.5) * 0.51;
+      const pts = [
+        [x, -0.11, 12.12],
+        [x * 0.94, 0.81, 11.35],
+        [x * 0.79, 1.03, 9.72],
+        [x * 0.73, 0.09, 9.16],
+      ];
+      paths.push(
+        new THREE.CatmullRomCurve3(pts.map(([a, b, c]) => new THREE.Vector3(a, b, c).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle)))
+      );
     }
-    const tubes = paths.map((p) => new THREE.TubeGeometry(p, high ? 13 : 7, 0.028, 5, false));
-    const geom = mergeGeometries(tubes);
-    tubes.forEach((t) => t.dispose());
-    return { geom, paths };
-  }, [high]);
-  useEffect(() => () => geom.dispose(), [geom]);
+  }
+  const tubes = paths.map((p) => new THREE.TubeGeometry(p, high ? 13 : 7, 0.028, 5, false));
+  const geom = mergeGeometries(tubes);
+  tubes.forEach((t) => t.dispose());
+  return { geom, paths };
+}
+
+const bonds = new Map<boolean, ReturnType<typeof buildBonds>>();
+
+function Wires({ high, powered }: { high: boolean; powered: boolean }) {
+  let model = bonds.get(high);
+  if (!model) {
+    model = buildBonds(high);
+    bonds.set(high, model);
+  }
+  const { geom, paths } = model;
   const electrons = useRef<THREE.InstancedMesh>(null);
   const pos = useMemo(() => new THREE.Vector3(), []);
   const mat = useMemo(() => new THREE.Matrix4(), []);

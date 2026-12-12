@@ -7,7 +7,7 @@
 import { chromium } from '@playwright/test';
 
 const [, , base = 'http://127.0.0.1:4317', quality = 'high', ...rest] = process.argv;
-const FLAGSHIPS = ['w/bits/D02', 'w/bits/D03', 'w/bits/D05', 'w/logic/L04', 'w/logic/L10', 'w/logic/L13', 'w/cpu/V02', 'w/cpu/R04', 'w/cpu/R07', 'w/compiler/C01', 'w/os/O03', 'w/os/O07', 'w/algo/A02', 'w/algo/A04', 'w/ai/I01', 'w/ai/N04', 'w/ai/N08', 'w/theory/T01'];
+const FLAGSHIPS = ['w/bits/D01', 'w/bits/D02', 'w/bits/D03', 'w/bits/D05', 'w/logic/L04', 'w/logic/L10', 'w/logic/L13', 'w/cpu/V02', 'w/cpu/R04', 'w/cpu/R07', 'w/compiler/C01', 'w/os/O03', 'w/os/O07', 'w/algo/A02', 'w/algo/A04', 'w/ai/I01', 'w/ai/N04', 'w/ai/N08', 'w/theory/T01'];
 const routes = rest.length ? rest : ['', 'w/cpu', ...FLAGSHIPS];
 const settle = Number(process.env.SETTLE ?? 4500);
 const window_ = Number(process.env.MEASURE ?? 4000);

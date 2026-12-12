@@ -7,6 +7,30 @@ import type { ActId } from './acts.ts';
 import { useFx } from '../three/fxStore.ts';
 import { buildShape, WORLD_SHAPES, type ShapeId } from './shapes.ts';
 
+// Only the two position buffers change while the swarm morphs. Reuse the
+// sampling pattern when returning to the chip at the same quality.
+const patterns = new Map<number, { seeds: Float32Array; rand: Float32Array; indices: Uint16Array }>();
+function samplingPattern(count: number) {
+  const hit = patterns.get(count);
+  if (hit) return hit;
+  const seeds = new Float32Array(count);
+  const rand = new Float32Array(count * 3);
+  const r = rng(count + 5);
+  for (let i = 0; i < count; i += 1) {
+    seeds[i] = r();
+    rand.set([r(), r(), r()], i * 3);
+  }
+  // A lower draw range must sample the whole emblem, including its last stroke.
+  const indices = Uint16Array.from({ length: count }, (_, i) => i);
+  for (let i = count - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [indices[i], indices[j]] = [indices[j], indices[i]];
+  }
+  const pattern = { seeds, rand, indices };
+  patterns.set(count, pattern);
+  return pattern;
+}
+
 const VERT = /* glsl */ `
 attribute vec3 aTo;
 attribute float aSeed;
@@ -129,19 +153,7 @@ export function Swarm({
     const g = new THREE.BufferGeometry();
     const from = new Float32Array(buildShape('seed', count));
     const to = new Float32Array(from);
-    const seeds = new Float32Array(count);
-    const rand = new Float32Array(count * 3);
-    const r = rng(count + 5);
-    for (let i = 0; i < count; i += 1) {
-      seeds[i] = r();
-      rand.set([r(), r(), r()], i * 3);
-    }
-    // A lower draw range must sample the whole emblem, including its last stroke.
-    const indices = Uint16Array.from({ length: count }, (_, i) => i);
-    for (let i = count - 1; i > 0; i--) {
-      const j = Math.floor(r() * (i + 1));
-      [indices[i], indices[j]] = [indices[j], indices[i]];
-    }
+    const { seeds, rand, indices } = samplingPattern(count);
     g.setIndex(new THREE.BufferAttribute(indices, 1));
     g.setAttribute('position', new THREE.BufferAttribute(from, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aTo', new THREE.BufferAttribute(to, 3).setUsage(THREE.DynamicDrawUsage));

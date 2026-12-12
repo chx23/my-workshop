@@ -35,6 +35,7 @@ export interface SearchTree3DProps {
   /** Largest heuristic value, for colouring dots. */
   readonly hMax?: number;
   readonly quality: ResolvedQuality;
+  readonly frontierLabels?: boolean;
   readonly orderLabels?: boolean;
   /** Overrides the automatic node size. */
   readonly nodeScale?: number;
@@ -88,6 +89,7 @@ export function SearchTree3D({
   dots = false,
   hMax = 20,
   quality,
+  frontierLabels = false,
   orderLabels = false,
   nodeScale,
   onPick,
@@ -329,6 +331,10 @@ export function SearchTree3D({
       {ring(hint, COLORS.gold)}
       {ring(flagged, COLORS.coral)}
       {ring(shownSelected, COLORS.cyan)}
+      {frontierLabels && hits.map(n => {
+        const p = at(n.id);
+        return p && <Label key={'open'+n.id} position={[p[0],p[1]+0.48,p[2]]} tone="cyan" size="sm">#{n.id}</Label>;
+      })}
       {labelled.map((n) => {
         const p = at(n.id);
         return p ? (
@@ -354,7 +360,7 @@ export function SearchTree3D({
             position={p}
             onClick={(e) => {
               e.stopPropagation();
-              onPick?.(n.id);
+              if (e.delta < 5) onPick?.(n.id);
             }}
             onPointerOver={() => (document.body.style.cursor = 'pointer')}
             onPointerOut={() => (document.body.style.cursor = '')}

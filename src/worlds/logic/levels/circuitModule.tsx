@@ -10,6 +10,8 @@ import {
   focusSnapshot,
   fullLibrary,
   gradeCircuit,
+  hasPatchBay,
+  inheritL01,
   isClocked,
   liveSnapshot,
   reduceCircuit,
@@ -45,6 +47,7 @@ export function CircuitScene({ state, dispatch, grade, phase, quality, autoPlayi
       library={fullLibrary(state)}
       ports={snapshot?.ports ?? null}
       selection={state.selection}
+      patch={hasPatchBay(state.levelId) && !autoPlaying && phase === 'play' ? dispatch : undefined}
       onSelect={autoPlaying ? undefined : (id) => dispatch({ type: 'select', ids: [id] })}
       wrong={focus?.kind === 'row' ? focus.mismatches : []}
       expected={focus?.kind === 'row' ? focus.expected : undefined}
@@ -80,6 +83,7 @@ export function createCircuitLevel(config: CircuitLevelConfig): LevelModule<Circ
   if (!sandbox) script();
   return {
     id: config.id,
+    ...(config.id === 'L02' ? { inheritDraft: inheritL01 } : {}),
     brief: config.brief,
     layout: 'workspace',
     createInitialState: (draft) => createCircuitState(config.id, draft),

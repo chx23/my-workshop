@@ -1,5 +1,6 @@
 import type { LevelViewProps } from '../../../platform/contracts.ts';
-import { Segmented } from '../../../platform/ui/kit.tsx';
+import { Segmented, Slider } from '../../../platform/ui/kit.tsx';
+import { toBits } from '../engine/integers.ts';
 import { formatCodePoint, rgbToHex } from '../engine/text.ts';
 import { focusRound } from '../levels/common.ts';
 import { CHANNEL_LEVELS, D04_ASCII_CHAR, D04_ROUNDS, D04_SIZE_QUESTION, D04_TARGET_HEX, D04_UTF8_CHARS, d04RoundState, type D04Action, type D04State } from '../levels/D04.runtime.ts';
@@ -58,12 +59,13 @@ export function D04Panel({ state, dispatch, autoPlaying, grade }: LevelViewProps
       {state.round === 2 ? (
         <>
           <p className="bk-q">
-            图里缺了一个像素。把它调成 <strong>{D04_TARGET_HEX}</strong>：两位十六进制是一个字节，依次是红、绿、蓝。
+            拖动滑块，把缺的像素调成 <strong>{D04_TARGET_HEX}</strong>。这里用 2 位索引查 4 色，游戏机用 4 位查 16 色。
           </p>
           <div className="bk-row">
             {CHANNELS.map((name, c) => (
               <div className="bk-readout" key={name}>
-                <span className="bk-readout__label">{name}</span>
+                <Slider label={name} min={0} max={255} value={state.rgb[c]} format={value => toBits(value, 8)} disabled={autoPlaying}
+                  testId={`d04-slide-${c}`} onChange={value => dispatch({ type: 'setChannel', channel: c as 0 | 1 | 2, value })} />
                 <Segmented
                   aria-label={name}
                   value={state.rgb[c]}

@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
-import { COLORS, DieFloor, InstancedCells, Label, type CellSpec } from '../../../platform/three/primitives.tsx';
+import { ChipBlock, COLORS, DieFloor, InstancedCells, Label, type CellSpec } from '../../../platform/three/primitives.tsx';
 import { GOAL } from '../engine/search/puzzle.ts';
 import { firstDeviation } from '../engine/search/treeSearch.ts';
 import { focusRound } from '../levels/common.ts';
-import { BFS_PICKS, DFS_PICKS, RUN_BUDGET, manualTree, referenceOrder, runOf, type I01Action, type I01State } from '../levels/I01.runtime.ts';
+import { BFS_PICKS, DFS_PICKS, RUN_BUDGET, frontier, manualTree, referenceOrder, runOf, type I01Action, type I01State } from '../levels/I01.runtime.ts';
 import { BoardSlab } from './BoardSlab.tsx';
 import { SearchTree3D } from './SearchTree3D.tsx';
 import { useBloom } from './useBloom.ts';
@@ -66,11 +66,26 @@ function ManualTree({ state, dispatch, autoPlaying, quality, mode }: LevelViewPr
   const picks = mode === 'bfs' ? state.bfsPicks : state.dfsPicks;
   const need = mode === 'bfs' ? BFS_PICKS : DFS_PICKS;
   const tree = useMemo(() => manualTree(state, mode), [state, mode]);
+  const open = frontier(tree,mode);
   const dev = firstDeviation(picks, referenceOrder(mode));
   const full = picks.length >= need;
   const reached = tree.nodes.reduce((m, n) => Math.max(m, n.depth), 0);
   return (
     <>
+      <group position={[-2, 5.5, -5]}>
+        <Label position={[-(open.length + 2) * 0.44,0,0]} size="sm" tone="gold">{mode === 'bfs' ? '队头' : '栈顶'}</Label>
+        {open.map((id,i) => {
+          const x = (i - (open.length-1) / 2) * 0.88;
+          return <group key={id} position={[x,0,0]}>
+            <ChipBlock position={[0,0,0]} size={[0.76,0.35,0.75]} color={i ? COLORS.world.ai : COLORS.gold}
+              glow={i ? 0.23 : 0.6} onClick={autoPlaying || full ? undefined : e => {
+                e.stopPropagation();
+                if (e.delta < 5) dispatch({ type: 'expand', mode, id });
+              }} />
+            <Label position={[0,0.55,0]} tone={i ? 'default' : 'gold'} size="sm">#{id}</Label>
+          </group>;
+        })}
+      </group>
       <DepthRings reached={reached} high={quality === 'high'} />
       <SearchTree3D
         nodes={tree.nodes}
@@ -79,6 +94,7 @@ function ManualTree({ state, dispatch, autoPlaying, quality, mode }: LevelViewPr
         origin={TREE_ORIGIN}
         layout={MANUAL_LAYOUT}
         nodeScale={1.25}
+        frontierLabels
         orderLabels
         inspect
         flagged={dev >= 0 ? picks[dev] : null}

@@ -1,6 +1,6 @@
 import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { Button } from '../../../platform/ui/kit.tsx';
-import { manhattan } from '../engine/search/puzzle.ts';
+import { manhattan, tileDistances } from '../engine/search/puzzle.ts';
 import { focusRound } from '../levels/common.ts';
 import {
   HEURISTICS,
@@ -15,13 +15,13 @@ import {
   type I02Action,
   type I02State,
 } from '../levels/I02.runtime.ts';
-import { AiDock, Choice, MiniBoard, Readout, RoundPicker } from './AiKit.tsx';
+import { AiDock, Choice, Readout, RoundPicker } from './AiKit.tsx';
 
 function ScoreRound({ state, dispatch, autoPlaying }: LevelViewProps<I02State, I02Action>) {
   return (
     <>
       <p className="ak-q">
-        给每个状态打分：每块数字离它的目标格横着几格、竖着几格，全部加起来就是<strong>曼哈顿距离 h</strong>。目标是 123/456/78_。
+        点选棋子查看距离。每块数字离它的目标格横着几格、竖着几格，全部加起来就是<strong>曼哈顿距离 h</strong>。目标是 123/456/78_。
       </p>
       <div className="ak-row">
         {SCORE_BOARDS.map((b, i) => {
@@ -29,7 +29,12 @@ function ScoreRound({ state, dispatch, autoPlaying }: LevelViewProps<I02State, I
           const set = (value: number) => dispatch({ type: 'setScore', index: i, value: Math.max(0, Math.min(40, value)) });
           return (
             <div key={i} className="ak-row" style={{ gap: 8 }}>
-              <MiniBoard board={b} size="md" />
+              <span className="ak-board" data-size="md">
+                {b.map((v,j) => v ? <button key={j} className="ak-board__cell mono" data-home={v === j+1}
+                  disabled={autoPlaying} aria-label={`棋盘 ${i+1} 的 ${v} 号棋子`}
+                  aria-pressed={state.tile?.board === i && state.tile.index === j}
+                  onClick={() => dispatch({type:'inspectTile',board:i,index:j})}>{v}</button> : <span key={j} />)}
+              </span>
               <div className="ak-group">
                 <span className="ak-group__label">h =</span>
                 <div className="ak-row" style={{ gap: 4 }}>
@@ -48,6 +53,9 @@ function ScoreRound({ state, dispatch, autoPlaying }: LevelViewProps<I02State, I
           );
         })}
       </div>
+      {state.tile && <span role="status" data-testid="i02-distance">
+        棋盘 {state.tile.board + 1} 的 {SCORE_BOARDS[state.tile.board][state.tile.index]} 号棋子离目标 {tileDistances(SCORE_BOARDS[state.tile.board])[state.tile.index]} 格
+      </span>}
     </>
   );
 }

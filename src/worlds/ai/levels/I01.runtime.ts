@@ -76,6 +76,12 @@ export function manualTree(s: I01State, mode: BlindStrategy): SearchTree {
   return replayExpansions(I01_START, picks, mode === 'dfs' ? { depthLimit: MANUAL_DFS_LIMIT } : {}) as SearchTree;
 }
 
+/** For DFS, each new sibling batch sits on the old stack in generation order. */
+export function frontier(tree: SearchTree, mode: BlindStrategy): number[] {
+  const open = tree.open();
+  return mode === 'bfs' ? open : open.sort((a,b) => tree.nodes[b].bornAt - tree.nodes[a].bornAt || a - b);
+}
+
 /** The engine's own expansion order for the hand rounds. */
 export function referenceOrder(mode: BlindStrategy): readonly number[] {
   return mode === 'bfs'

@@ -12,6 +12,7 @@ import {
   RUN_BUDGET,
   STRATEGIES,
   STRATEGY_ZH,
+  frontier,
   manualTree,
   referenceOrder,
   runOf,
@@ -32,9 +33,7 @@ function OpenList({ state, dispatch, autoPlaying, mode }: LevelViewProps<I01Stat
   const picks = mode === 'bfs' ? state.bfsPicks : state.dfsPicks;
   const need = mode === 'bfs' ? BFS_PICKS : DFS_PICKS;
   const dev = firstDeviation(picks, referenceOrder(mode));
-  const open = tree.open();
-  // show the container in its real order: queue oldest first, stack newest first
-  const shown = mode === 'bfs' ? open : [...open].reverse();
+  const shown = frontier(tree, mode);
   return (
     <>
       <p className="ak-q">

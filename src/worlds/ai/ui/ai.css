@@ -368,3 +368,11 @@
     filter: none;
   }
 }
+
+.ak-board button.ak-board__cell {
+  border: 1px solid var(--line);
+  padding: 0;
+  cursor: pointer;
+}
+.ak-board button.ak-board__cell:is(:hover, [aria-pressed=true]) { border-color: var(--green); color: var(--green); }
+.ak-board button.ak-board__cell:disabled { opacity: 0.6; cursor: default; }

@@ -1,8 +1,6 @@
 import { LevelTools } from './LevelTools.tsx';
 import { motionReduced } from '../transition/runtime.ts';
-import { useFrame } from '@react-three/fiber';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import * as THREE from 'three';
 import { useAutoSolveRunner, type AutoSolveSpeed } from '../autoSolve.ts';
 import { LESSON_BY_ID, WORLD_BY_ID, getLevelLoader, getMissingPrerequisites, getNextLesson, warmLesson } from '../catalog.ts';
 import type { GradeResult, LessonMeta, LevelModule, LevelPhase, ResolvedQuality } from '../contracts.ts';
@@ -12,7 +10,7 @@ import { fromEvent, lessonRoute, navigate } from '../router.ts';
 import { autoDraftKey, useWorkspace } from '../store.ts';
 import { Stage } from '../three/Surface.tsx';
 import { sfx } from '../audio/sfx.ts';
-import { Burst, COLORS, ChipBlock, DieFloor, Label, PulseRing, glowColor } from '../three/primitives.tsx';
+import { Burst, COLORS, ChipBlock, DieFloor, Label, PulseRing } from '../three/primitives.tsx';
 import { Button, ChipPanel, Segmented, Tabs, toast } from '../ui/kit.tsx';
 
 const DRAFT_PREFIX = 'v3:';
@@ -526,39 +524,13 @@ function GradeCard({ grade }: { grade: GradeResult }) {
   );
 }
 
-/** Pass celebration on the stage: three shock rings, a spark fountain and a column of light. */
+/** Stay near the floor so the result remains visible from every lesson camera. */
 function Celebration({ trigger, color }: { trigger: unknown; color: string }) {
-  const beam = useRef<THREE.Mesh>(null);
-  const t = useRef(0);
-  useFrame((_, dt) => {
-    t.current += dt;
-    const m = beam.current;
-    if (!m) return;
-    const k = Math.min(1, t.current / 0.35);
-    const fade = Math.max(0, 1 - Math.max(0, t.current - 0.6) / 1.6);
-    m.scale.set(0.2 + k * 1.2, k * 1.0 + 0.001, 0.2 + k * 1.2);
-    (m.material as THREE.MeshBasicMaterial).opacity = 0.55 * fade;
-    m.visible = fade > 0;
-  });
   return (
     <group>
-      <PulseRing position={[0, 0.05, 0]} color={COLORS.gold} radius={6} trigger={trigger} />
-      <DelayedRing delay={0.18} radius={9} color={color} trigger={trigger} />
-      <DelayedRing delay={0.36} radius={13} color={COLORS.gold} trigger={trigger} />
-      <Burst position={[0, 0.4, 0]} color={COLORS.gold} trigger={trigger} count={90} speed={7} size={0.09} life={1.6} gravity={5} />
-      <Burst position={[0, 0.4, 0]} color={color} trigger={trigger} count={60} speed={5} size={0.07} life={1.3} gravity={4} />
-      <mesh ref={beam} position={[0, 7, 0]}>
-        <cylinderGeometry args={[0.6, 1.4, 14, 32, 1, true]} />
-        <meshBasicMaterial
-          color={glowColor(COLORS.gold, 1.6)}
-          transparent
-          opacity={0}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-          blending={THREE.AdditiveBlending}
-          toneMapped={false}
-        />
-      </mesh>
+      <PulseRing position={[0, 0.05, 0]} color={COLORS.gold} radius={4} trigger={trigger} />
+      <DelayedRing delay={0.16} radius={6} color={color} trigger={trigger} />
+      <Burst position={[0, 0.18, 0]} color={COLORS.gold} trigger={trigger} count={32} speed={4.5} size={0.052} life={0.85} gravity={7} />
     </group>
   );
 }

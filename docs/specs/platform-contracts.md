@@ -1,8 +1,16 @@
 # 平台共享契约与存档规格（`src/platform/`）
 
-> **状态**：Stage 0 冻结契约。Wave 1 / Wave 2 所有子工作台必须严格按本规格与 [src/platform/contracts.ts](../../src/platform/contracts.ts) 对接，禁止擅自修改字段名或语义。
+## 当前契约 · v6
 
----
+以 [contracts.ts](../../src/platform/contracts.ts)、[课程聚合](../../src/platform/challenges.ts)和[存储实现](../../src/platform/storage.ts)为准。下方旧规格保留供查阅早期导入格式。
+
+- 路由 `#/`、`#/atlas` 与 `#/play/{maze,pixel,memory,cpu,source,gates}` 属于地图层。原 `#/w/<world>/<lesson>` 逐项保留。按路由读写浏览器历史。
+- 课程存档仍用 `cs-workshop:workspace:v2`。读取 v1 走原有迁移。ChallengeMeta.stepIds 按原 ID 派生地图、当前阶段与独立完成数。70 项正式挑战中三个含双阶段，只有每步来源均为 user 才计入。解锁和已验证检查点沿用原始记录，auto 与 demo 分别标记。世界地图对实际进入的阶段查前置条件。
+- `drafts['v3:<id>']` 存放本阶段内容，`auto:v3:<id>` 标注演示，`manual:v3:<id>` 暂存玩家原稿。演示中的编辑保留来源，返回个人草稿重挂编辑器并清空副本撤销历史。旧档无标记的原稿无法反推来源。L02 经可选 inheritDraft 接收独立完成的 L01 组件。
+- 迷宫用独立键 `cs-workshop:maze:v1`。以初始位置、颜色和全部输入重放，同步恢复步数和选中地址。记录与浏览器偏好均不进入课程 JSON。演示、搜索和自由实验不生成课程完成记录。
+- 注册入口的 loadMaze 与 loadAdder 按需加载。PixelWrite 由执行期 STR 产生，保留三拍寄存器、实际 PC、显存地址、颜色前后值、源码位置、语法节点和地址 ADD 操作数。四组 L04 复算只读这些操作数，改 Cin 不会写回 VM。
+
+## 历史版本 · v1
 
 ## 1. 核心 TypeScript 类型契约
 
@@ -105,6 +113,6 @@ export interface TrackWorkbenchProps {
   - `activeView ∈ {'home', 'logic', 'risc', 'compiler', 'neural'}`
   - `activeLessons` 四个键对应合法已注册 ID 且属于对应阶段
   - `completions` 仅接受已知 `lessonId`、`origin ∈ {'user', 'demo', 'auto'}`、非负有限整数 `hintsUsed`、合法非空 `completedAt`
-  - v5 保留 `drafts['v3:<lessonId>']` 的原始关卡数据。演示产生的草稿在同一更新中附加 `drafts['auto:v3:<lessonId>'] = true`，恢复后直接提交仍记为 `auto`。重来或派发玩家动作会清除此标记。缺少标记的历史草稿按原逻辑恢复，不推断旧答案来源。
+  - v5 保留 `drafts['v3:<lessonId>']` 的原始关卡数据。演示产生的草稿在同一更新中附加 `drafts['auto:v3:<lessonId>'] = true`，恢复后直接提交仍记为 `auto`。当时重来或派发玩家动作会清除此标记。v6 的来源规则以上方为准。缺少标记的历史草稿按原逻辑恢复，不推断旧答案来源。
   - `drafts` 与 `customLibraries` 必须为普通对象（非数组/非 `null`）
 - 校验失败必须返回 `{ ok: false, error: string }`，严禁覆盖当前有效存档。

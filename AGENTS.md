@@ -4,7 +4,7 @@
 
 ## 1. 项目定位与参考边界
 
-- **本仓库**：`/Users/chenhongxuan/Downloads/计算机科学基础/my-workshop/`，清华大学《计算机科学基础》v5「深入硅片」交互工坊（8 世界、73 关 + 8 沙盒，3D 主舞台 + 2D 精操作，全本地真实仿真）。
+- **本仓库**：`/Users/chenhongxuan/Downloads/计算机科学基础/my-workshop/`，清华大学《计算机科学基础》v6「像素之下」交互工坊（8 世界、70 个挑战、73 个检查点 + 8 沙盒，3D 主舞台 + 2D 精操作，全本地真实仿真）。
 - **只读参考仓库**：`../logic-workshop/`，**严禁修改其中任何文件**；仅可只读借鉴门级仿真内核与教学设计。
 - **v2 历史计划**：[docs/antigravity/implementation_plan.md](./docs/antigravity/implementation_plan.md)（v3 计划与进度见 [docs/BOARD.md](./docs/BOARD.md)）。
 
@@ -16,8 +16,8 @@
 |---|---|---|---|
 | `src/platform/` | 契约、目录、存档 v2、路由、store、UI 套件、关卡运行器、壳层页面 | 外部库、`src/platform/**`、`src/worlds/registry.ts` | 任何 `src/worlds/<id>/**` 内部文件 |
 | `src/platform/three/` | Stage 画布、画质分档、共享 3D 原语 | 同上 | 同上 |
-| `src/platform/{transition,audio,map}/` | 转场导演与光幕、WebAudio 声音与偏好、首页电子群与换幕时钟 | 同上 | 同上 |
-| `src/worlds/registry.ts` | 8 个世界的唯一注册入口（meta + lessons + 懒加载 levels） | 各世界 `meta.ts` / `index.ts` | — |
+| `src/platform/{console,transition,audio,map}/` | 游戏机会话、镜头与场景衔接、WebAudio 声音与偏好、首页电子群与换幕时钟 | 同上 | 同上 |
+| `src/worlds/registry.ts` | 8 个世界的唯一注册入口（meta、lessons、懒加载 levels、迷宫与电路实验） | 各世界 `meta.ts` / `index.ts` | — |
 | `src/worlds/<id>/engine/` | 纯 TS 引擎（可单测） | 本世界 engine / levels 数据；`compiler`、`os` 可读 `src/worlds/cpu/engine` | React、three、`@react-three/*`、zustand、motion、CodeMirror、`src/platform/**`、ui、scenes |
 | `src/worlds/<id>/levels/` | `LevelModule`：状态 reducer、判题、autoSolve 动作脚本 | 本世界、`src/platform/{contracts,ui,three,level}`、`src/platform/audio/sfx.ts` | 其他世界（同上例外）、`src/platform/shell/**` |
 | `src/worlds/<id>/{ui,scenes}/` | 2D 浮层组件 / R3F 场景 | 同 levels | 同 levels |

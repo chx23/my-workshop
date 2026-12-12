@@ -1,0 +1,152 @@
+[
+  {
+    "page": "cover",
+    "width": 1280,
+    "height": 800,
+    "issues": []
+  },
+  {
+    "page": "cover",
+    "width": 1440,
+    "height": 900,
+    "issues": []
+  },
+  {
+    "page": "cover",
+    "width": 1920,
+    "height": 1080,
+    "issues": []
+  },
+  {
+    "page": "cover",
+    "width": 2560,
+    "height": 1440,
+    "issues": []
+  },
+  {
+    "page": "cover",
+    "width": 3840,
+    "height": 2160,
+    "issues": []
+  },
+  {
+    "page": "game",
+    "width": 1280,
+    "height": 800,
+    "issues": []
+  },
+  {
+    "page": "game",
+    "width": 1440,
+    "height": 900,
+    "issues": []
+  },
+  {
+    "page": "game",
+    "width": 1920,
+    "height": 1080,
+    "issues": []
+  },
+  {
+    "page": "game",
+    "width": 2560,
+    "height": 1440,
+    "issues": []
+  },
+  {
+    "page": "game",
+    "width": 3840,
+    "height": 2160,
+    "issues": []
+  },
+  {
+    "page": "source",
+    "width": 1280,
+    "height": 800,
+    "issues": []
+  },
+  {
+    "page": "source",
+    "width": 1440,
+    "height": 900,
+    "issues": []
+  },
+  {
+    "page": "source",
+    "width": 1920,
+    "height": 1080,
+    "issues": []
+  },
+  {
+    "page": "source",
+    "width": 2560,
+    "height": 1440,
+    "issues": []
+  },
+  {
+    "page": "source",
+    "width": 3840,
+    "height": 2160,
+    "issues": []
+  },
+  {
+    "page": "map",
+    "width": 1280,
+    "height": 800,
+    "issues": []
+  },
+  {
+    "page": "map",
+    "width": 1440,
+    "height": 900,
+    "issues": []
+  },
+  {
+    "page": "map",
+    "width": 1920,
+    "height": 1080,
+    "issues": []
+  },
+  {
+    "page": "map",
+    "width": 2560,
+    "height": 1440,
+    "issues": []
+  },
+  {
+    "page": "map",
+    "width": 3840,
+    "height": 2160,
+    "issues": []
+  },
+  {
+    "page": "lesson",
+    "width": 1280,
+    "height": 800,
+    "issues": []
+  },
+  {
+    "page": "lesson",
+    "width": 1440,
+    "height": 900,
+    "issues": []
+  },
+  {
+    "page": "lesson",
+    "width": 1920,
+    "height": 1080,
+    "issues": []
+  },
+  {
+    "page": "lesson",
+    "width": 2560,
+    "height": 1440,
+    "issues": []
+  },
+  {
+    "page": "lesson",
+    "width": 3840,
+    "height": 2160,
+    "issues": []
+  }
+]

@@ -1,0 +1,28 @@
+{
+  "health": {
+    "ok": true,
+    "build": "20261212T093307Z-af5999b9",
+    "source": "af5999b935e2fc711520f799b2afa7cff370d3a7"
+  },
+  "sha256": {
+    "index.html": "fd3e3fcb45b5bd79040ce22fcd2a64d81a09487c2aaf19dedef3f27671c0041c",
+    "favicon.svg": "e59b34790f7280dd7bc3511178ade0d24ef85848ec1143f2c15919a5f9080762",
+    "assets/index-BRPMWoWi.js": "f0da2cca52bda2ec3078aaabb2e3d8eac3239807fe0e1dda69a293d8e2371a07",
+    "assets/vendor-three-C4MYbGQj.js": "5a3d22d9c3ee886b8876333f4b95f5a7c88f5ac74f8a8896ac1efa0ead222e8f",
+    "assets/index-Dnp3oIlM.css": "a16d9ba7d3e6d8d2a66274543e9670a4985e568243ff064aaedd39c9df902ccc",
+    "assets/Guide-DK9tFCD9.js": "2d802cb5614bc213d2d0ea0af5013ff1a293c48631fc985ad42f9f1be29b2194",
+    "assets/noto-sans-sc-100-wght-normal-DluiXYzi.woff2": "2c5ddf9cdfad73afb5235e06bc8ed3b5c627849200d673978148700c78f84160",
+    "assets/C01.level-Cdovm8Kz.js": "08f0e54512605fb601058d4cc337ec28468a6fec81f8e4590d359512426e1561",
+    "assets/worker-worker-ByGJlSXI.js": "e2fae636d0febc83ec799b68f92ad712b71281b7621a2105ce39969dc3487717",
+    "assets/jetbrains-mono-latin-wght-normal-B9CIFXIH.woff2": "18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e",
+    "assets/D01.level-BkZRuN-d.js": "874e51590e53b1d079bb639fab65d39a8e5ac54fb6a00c8347905b0ec0686bf6",
+    "assets/N04.level-_LTmr28w.js": "88fdaeb53b793b0647fd010b381e958322cb99d876a5849d4c83fc2ddf0bb7a8",
+    "assets/maze-F8Sp2TfX.js": "48b907e5b4e035c818e78d0b8dc562e8d0275b061aecedeeb1764acb723379a7",
+    "assets/score-ZLs3qxji.js": "53766e4b101ea65fcb2e8446bee674c6c594cd366d8b7a8a4f0ab19c4dd35412",
+    "assets/pixelProbe-CBqJU9VR.js": "952b724acc21553274f238c7bf46513e0bf37df77e6ddec99ebf6f21e257d84e",
+    "assets/AtlasPage-Cp2Glm6R.js": "7ddb13f64cc78fbd811509b53554220513422b3bf4e4c2a41828a6c4ce7fb0bb",
+    "assets/machine-hN_btDuo.js": "4a9d1187e8c32a8ac594391fde1895d1e41a7f3f59858e7b97e58f89e8b8456e",
+    "assets/pipeline-DDIiG_hx.js": "e332dd65acfddb08673f86fd0651072752c36598724fa1fe10aeff9fa7c8b533",
+    "assets/assembler-DtbpN5EP.js": "b3f89ab71ba39b8a5ec10af4d6c08777be0c85035f5f13b0eb3e8629cb2a03a7"
+  }
+}

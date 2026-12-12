@@ -63,9 +63,15 @@ function WorldBlock({
   const depth = d * DIE_UNIT - 0.36;
   const baseH = 0.32 + progress * 0.5;
   const group = useRef<THREE.Group>(null);
+  const contact = useRef<THREE.MeshStandardMaterial>(null);
+  const clock = useRef(0);
   useFrame((_, dt) => {
     const g = group.current;
     if (!g) return;
+    if (!still) clock.current = act === 'power' ? clock.current + Math.min(dt, 0.06) : 0;
+    const beat = THREE.MathUtils.smoothstep(clock.current - order * 0.24, 0.8, 1.2);
+    const drive = still || act !== 'power' ? 1 : beat;
+    if (contact.current) contact.current.emissiveIntensity = drive * (act === 'night' ? progress : hovered || featured ? 2.4 : 0.75);
     // layers act: blocks float apart in a staggered stack, revealing the routing below
     const lift = act === 'layers' || act === 'micro' ? 1.2 + (order % 4) * 0.55 + Math.floor(order / 4) * 0.3 : 0;
     const targetY = lift + (hovered ? 0.45 : 0);
@@ -110,6 +116,10 @@ function WorldBlock({
         onPointerOut={() => onHover(null)}
       >
         <group position={[0, baseH / 2, 0]}>
+          <mesh position={[0, 0.16, -depth / 2 + 0.15]}>
+            <boxGeometry args={[width - 0.8, 0.09, 0.085]} />
+            <meshStandardMaterial ref={contact} color={COLORS.oxide} emissive={color} emissiveIntensity={0} />
+          </mesh>
           <MicroCells w={width} d={depth} seed={order} high={high} />
           <InstancedCells cells={pads} size={pads[0]?.cell ?? 0.6} emissive={unlocked ? 0.9 : 0.1} />
         </group>
@@ -170,7 +180,7 @@ function RoutingLayer({ on }: { on: boolean }) {
   const mat = useRef<THREE.MeshBasicMaterial>(null);
   useFrame((_, dt) => {
     const m = mat.current;
-    if (m) m.opacity += ((on ? 0.9 : 0) - m.opacity) * Math.min(1, dt * 1.2);
+    if (m) m.opacity += ((on ? 0.9 : 0) - m.opacity) * (stageBridge.motionReduced() ? 1 : Math.min(1, dt * 1.2));
   });
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
@@ -213,7 +223,15 @@ export function WaferMap({
   onHover: (id: WorldId | null) => void;
   onOpen: (id: WorldId, e: ThreeEvent<MouseEvent>) => void;
 }) {
-  const byId = useMemo(() => Object.fromEntries(worlds.map((w) => [w.id, w])) as Record<WorldId, WorldMeta>, [worlds]);
+  const rails = useMemo(() => {
+    const byId = Object.fromEntries(worlds.map((w) => [w.id, w])) as Record<WorldId, WorldMeta>;
+    return RAILS.map(([a, b]) => {
+      const pa = worldCenter(byId[a], 1.35),
+        pb = worldCenter(byId[b], 1.35);
+      const points: V3[] = [pa, [pa[0], 1.35, pb[2]], pb];
+      return { a, b, points };
+    });
+  }, [worlds]);
   const root = useRef<THREE.Group>(null);
   useFrame((state) => {
     if (root.current) root.current.position.y = still ? 0 : Math.sin(state.clock.elapsedTime * 0.5) * 0.08;
@@ -242,15 +260,12 @@ export function WaferMap({
           onOpen={onOpen}
         />
       ))}
-      {RAILS.map(([a, b]) => {
+      {rails.map(({ a, b, points }) => {
         const active = flood || (!night && (isWorldUnlocked(b, completions, unlockMode) || featured === a || featured === b));
-        const pa = worldCenter(byId[a], 1.35);
-        const pb = worldCenter(byId[b], 1.35);
-        const mid: V3 = [pa[0], 1.35, pb[2]];
         return (
           <FlowPath
             key={`${a}-${b}`}
-            points={[pa, mid, pb]}
+            points={points}
             color={active ? (hovered ? COLORS.cyan : COLORS.gold) : '#917755'}
             active={active && !still}
             radius={flood ? 0.05 : 0.035}

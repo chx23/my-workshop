@@ -415,7 +415,7 @@ export function FlowPath({
   const t0 = useRef(0);
   useFrame((_, dt) => {
     if (stageBridge.motionReduced()) dt = 0;
-    activeT.current += ((active ? 1 : 0) - activeT.current) * Math.min(1, dt * 6);
+    activeT.current += ((active ? 1 : 0) - activeT.current) * (dt === 0 ? 1 : Math.min(1, dt * 6));
     mat.uniforms.uActive.value = activeT.current;
     mat.uniforms.uTime.value += dt * speed;
     t0.current = (t0.current + dt * 0.45 * speed) % 1;

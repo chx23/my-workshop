@@ -8,12 +8,14 @@ interface WorkspaceStore {
   setUnlockMode(mode: UnlockMode): void;
   setQuality(mode: QualityMode): void;
   complete(record: CompletionRecord): void;
-  saveDraft(key: string, value: unknown): void;
+  saveDraft(key: string, value: unknown, fromAuto: boolean): void;
   markIntroSeen(lessonId: string): void;
   setActive(world: WorldId, lessonId: string): void;
   replace(ws: UnifiedWorkspace): void;
   resetProgress(): void;
 }
+
+export const autoDraftKey = (key: string) => 'auto:' + key;
 
 const touch = (ws: UnifiedWorkspace, patch: Partial<UnifiedWorkspace>): UnifiedWorkspace => ({
   ...ws,
@@ -27,7 +29,15 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => ({
   setUnlockMode: (unlockMode) => set({ ws: touch(get().ws, { unlockMode }) }),
   setQuality: (quality) => set({ ws: touch(get().ws, { quality }) }),
   complete: (record) => set({ ws: touch(get().ws, { completions: mergeCompletion(get().ws.completions, record) }) }),
-  saveDraft: (key, value) => set({ ws: touch(get().ws, { drafts: { ...get().ws.drafts, [key]: value } }) }),
+  saveDraft: (key, value, fromAuto) => {
+    // Keep the original per-level payload readable by earlier players. Save its
+    // provenance in the same atomic workspace update, including on pagehide.
+    const ws = get().ws;
+    const drafts = { ...ws.drafts, [key]: value };
+    if (fromAuto) drafts[autoDraftKey(key)] = true;
+    else delete drafts[autoDraftKey(key)];
+    set({ ws: touch(ws, { drafts }) });
+  },
   markIntroSeen: (lessonId) => set({ ws: touch(get().ws, { introsSeen: { ...get().ws.introsSeen, [lessonId]: true } }) }),
   setActive: (world, lessonId) => {
     if (get().ws.activeLessons[world] === lessonId) return;

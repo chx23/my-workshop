@@ -26,7 +26,17 @@ function ChipMark() {
 
 function SpeakerIcon({ on }: { on: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      aria-hidden
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" fillOpacity="0.15" />
       {on ? (
         <>
@@ -76,11 +86,15 @@ export function TopBar({ route }: { route: Route }) {
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menuOpen) return;
-    const outside=(e:PointerEvent)=>{ if(!menuRef.current?.contains(e.target as Node)) setMenuOpen(false); };
-    const escape=(e:KeyboardEvent)=>{ if(e.key==='Escape') setMenuOpen(false); };
+    const outside = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
     document.addEventListener('pointerdown', outside);
     document.addEventListener('keydown', escape);
-    return ()=>{
+    return () => {
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('keydown', escape);
     };
@@ -115,7 +129,12 @@ export function TopBar({ route }: { route: Route }) {
 
   return (
     <header className="topbar">
-      <button type="button" className="topbar__brand" onClick={(e) => navigate({ name: 'map' }, fromEvent(e))} aria-label="CS Workshop：回到芯片地图">
+      <button
+        type="button"
+        className="topbar__brand"
+        onClick={(e) => navigate({ name: 'map' }, fromEvent(e))}
+        aria-label="CS Workshop：回到芯片地图"
+      >
         <ChipMark />
         <span>CS Workshop</span>
       </button>
@@ -175,7 +194,14 @@ export function TopBar({ route }: { route: Route }) {
           <SpeakerIcon on={sound} />
         </button>
         <div className="topbar__menu" ref={menuRef}>
-          <Button size="sm" variant="quiet" aria-expanded={menuOpen} aria-haspopup="menu" data-testid="settings-menu-btn" onClick={() => setMenuOpen((v) => !v)}>
+          <Button
+            size="sm"
+            variant="quiet"
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            data-testid="settings-menu-btn"
+            onClick={() => setMenuOpen((v) => !v)}
+          >
             设置
           </Button>
           {menuOpen ? (
@@ -211,7 +237,16 @@ export function TopBar({ route }: { route: Route }) {
               <button type="button" role="menuitem" className="topbar__item" onClick={() => fileRef.current?.click()}>
                 导入存档
               </button>
-              <button type="button" role="menuitem" className="topbar__item topbar__item--danger" data-testid="reset-progress-btn" onClick={() => {setMenuOpen(false);setConfirmReset(true);}}>
+              <button
+                type="button"
+                role="menuitem"
+                className="topbar__item topbar__item--danger"
+                data-testid="reset-progress-btn"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setConfirmReset(true);
+                }}
+              >
                 清空进度
               </button>
             </div>

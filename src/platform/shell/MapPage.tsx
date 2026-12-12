@@ -62,7 +62,10 @@ function HomeCamera({
     return () => controls.removeEventListener('control', pause);
   }, [pose, controls, takeOver]);
   useFrame(({ pointer }, dt) => {
-    if (!active || !controls) return;
+    if (!active || !controls) {
+      if (controls) pose.elapsed = Math.max(4, pose.elapsed);
+      return;
+    }
     const t = (pose.elapsed += Math.min(dt, 0.05));
     const { eye, target, next } = pose;
     controls.getPosition(eye, false);
@@ -71,10 +74,10 @@ function HomeCamera({
     const close = act === 'micro';
     const orbit = 0.52 + Math.sin(t * 0.143) * 0.21 + pointer.x * 0.064;
     const pitch = (act === 'layers' ? 0.41 : act === 'night' ? 0.84 : 0.65) + Math.sin(t * 0.19) * 0.095 + pointer.y * 0.025;
-    const distance = close ? 23 : act === 'flood' ? 46 : act === 'layers' ? 60 : 54;
+    const distance = close ? 23 : act === 'flood' ? 46 : act === 'layers' ? 61 : 57;
     const tx = close ? x * 0.85 - 5 : -10.5;
     const tz = close ? z * 0.8 + 2 : 4.8;
-    const ty = close ? 0 : -4;
+    const ty = close ? 0 : -5.4;
     // Follow the front edge bond wire to its landing pad, then pull out to the die.
     const intro = MathUtils.smootherstep(t, 0.42, 2.9);
     const k = t < 3 ? 1 : 1 - Math.exp(-Math.min(dt, 0.06) * 1.85);
@@ -117,15 +120,16 @@ export function MapPage({ quality }: { quality: ResolvedQuality }) {
   const ws = useWorkspace((s) => s.ws);
   const [hovered, setHovered] = useState<WorldId | null>(null);
   const [paused, setPaused] = useState(false);
-  const [manual, setManual] = useState(false);
+  const [manual, setManual] = useState<'layers' | 'seal' | null>(null);
   const takeOver = useCallback(() => setPaused(true), []);
   const [pour, setPour] = useState<WorldId | null>(null);
   const transitionIdle = useTransitionState((s) => s.phase === 'idle');
   const still = motionReduced();
-  const moment = useHomeClock(still, paused || manual || !!hovered);
-  const act = manual ? 'layers' : moment.act;
+  const moment = useHomeClock(still, paused || !!hovered);
+  const act = manual ?? moment.act;
+  const expanded = act === 'layers' || act === 'micro';
   const reset = () => {
-    setManual(false);
+    setManual('seal');
     setPaused(true);
     useStageCamera.getState().focus(CAMERA.position, CAMERA.target);
   };
@@ -158,7 +162,7 @@ export function MapPage({ quality }: { quality: ResolvedQuality }) {
   }, [moment.shapeIndex, hovered]);
 
   return (
-    <main className="page page--map" data-testid="map-page" data-act={act} data-paused={paused || manual || still} data-shape={swarmShape}>
+    <main className="page page--map" data-testid="map-page" data-act={act} data-paused={paused || still} data-shape={swarmShape}>
       <Stage
         quality={quality}
         camera={CAMERA}
@@ -191,12 +195,7 @@ export function MapPage({ quality }: { quality: ResolvedQuality }) {
           rotation={[-0.43, 0.03, 0]}
           scale={0.42}
         />
-        <HomeCamera
-          active={!still && !manual && !paused && !pour && !hovered && transitionIdle}
-          act={act}
-          featured={featured}
-          takeOver={takeOver}
-        />
+        <HomeCamera active={!still && !paused && !pour && !hovered && transitionIdle} act={act} featured={featured} takeOver={takeOver} />
       </Stage>
 
       <section className="map-hero" aria-labelledby="map-title">
@@ -232,24 +231,26 @@ export function MapPage({ quality }: { quality: ResolvedQuality }) {
           type="button"
           disabled={still}
           onClick={() => {
-            setPaused(!paused && !manual);
-            setManual(false);
+            setPaused(!paused);
+            setManual(null);
           }}
         >
-          {still ? '动效已减弱' : paused || manual ? '▶ 继续巡视' : 'Ⅱ 暂停巡视'}
+          {still ? '动效已减弱' : paused ? '▶ 继续巡视' : 'Ⅱ 暂停巡视'}
         </button>
         <button
           type="button"
-          aria-pressed={manual}
+          aria-pressed={expanded}
           onClick={() => {
             sfx('relay');
-            setManual(!manual);
-            setPaused(true);
-            if (!manual) useStageCamera.getState().focus([14, 24, 53], CAMERA.target);
-            else reset();
+            if (expanded) reset();
+            else {
+              setManual('layers');
+              setPaused(true);
+              useStageCamera.getState().focus([14, 24, 53], CAMERA.target);
+            }
           }}
         >
-          {manual ? '重新组装' : '拆解芯片'}
+          {expanded ? '重新组装' : '拆解芯片'}
         </button>
         <button type="button" onClick={reset}>
           视角复位
@@ -257,7 +258,7 @@ export function MapPage({ quality }: { quality: ResolvedQuality }) {
       </div>
       <div className="map-caption">
         <span className="mono">{ACT_NAMES[act]}</span>
-        {manual && !hovered ? (
+        {manual === 'layers' && !hovered ? (
           <span>金属封装、硅片、互连层和陶瓷基板</span>
         ) : featured ? (
           <span data-testid="home-feature" data-world={featured}>

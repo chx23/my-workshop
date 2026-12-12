@@ -52,7 +52,11 @@ const tmpB = new THREE.Vector3();
 function arrivalStart(kind: ArrivalKind, camera: { position: Vec3; target: Vec3 }): THREE.Vector3 {
   const target = tmpB.set(...camera.target);
   const offset = tmpA.set(...camera.position).sub(target);
-  if (kind === 'dive') return offset.multiplyScalar(1.55).add(target).add(new THREE.Vector3(0, 1.5, 0));
+  if (kind === 'dive')
+    return offset
+      .multiplyScalar(1.55)
+      .add(target)
+      .add(new THREE.Vector3(0, 1.5, 0));
   if (kind === 'back') return offset.multiplyScalar(0.55).add(target);
   if (kind === 'slide') {
     const side = new THREE.Vector3().crossVectors(offset, new THREE.Vector3(0, 1, 0)).normalize();
@@ -181,7 +185,7 @@ function FirstFrame({ navId }: { navId: number }) {
   return null;
 }
 
-function Renderer({ high, liveShadows }: { high: boolean; liveShadows: boolean }) {
+function Renderer({ high, liveShadows, id }: { high: boolean; liveShadows: boolean; id: number }) {
   const { gl } = useThree();
   useEffect(() => {
     gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -192,7 +196,7 @@ function Renderer({ high, liveShadows }: { high: boolean; liveShadows: boolean }
   // frozen shadows: render the map a few more frames (scene settling), then stop updating it
   useEffect(() => {
     gl.shadowMap.autoUpdate = liveShadows;
-    if (liveShadows) return;
+    if (!high || liveShadows) return;
     let n = 0;
     let raf = 0;
     const tick = () => {
@@ -201,7 +205,7 @@ function Renderer({ high, liveShadows }: { high: boolean; liveShadows: boolean }
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [gl, liveShadows]);
+  }, [gl, high, liveShadows, id]);
   return null;
 }
 
@@ -240,6 +244,10 @@ function useDoubleClickFocus(camera: { position: Vec3; target: Vec3 }) {
   };
 }
 
+function pixelBudget() {
+  return Math.min(window.devicePixelRatio || 1, 2, Math.max(1, Math.sqrt((3840 * 2160) / (innerWidth * innerHeight))));
+}
+
 export interface StageProps {
   readonly quality: ResolvedQuality;
   readonly camera: { readonly position: Vec3; readonly target: Vec3 };
@@ -265,7 +273,8 @@ export interface StageProps {
  * mapping, damped orbit camera with scripted intro shots, and bloom on the high tier.
  */
 export function Surface({
-  id, navId,
+  id,
+  navId,
   quality,
   camera,
   intro,
@@ -287,7 +296,13 @@ export function Surface({
   useLayoutEffect(() => setTier(high, fx === 'lite'), [setTier, high, fx]);
   const level = useFx((s) => s.level);
   const flags = useFxFlags();
-  const maxDpr = typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+  // Limit the backing buffer to one UHD screen even on a 4K logical desktop at 2×.
+  const [maxDpr, setMaxDpr] = useState(pixelBudget);
+  useEffect(() => {
+    const resize = () => setMaxDpr(pixelBudget());
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
   const dpr = high ? (flags.fullDpr ? maxDpr : Math.min(maxDpr, 1.25)) : Math.min(maxDpr, 1.25);
   const focus = useDoubleClickFocus(camera);
   const blur = high && flags.focusBlur && (cinematic || introActive);
@@ -297,6 +312,8 @@ export function Surface({
     document.addEventListener('visibilitychange', sync);
     return () => document.removeEventListener('visibilitychange', sync);
   }, []);
+  // Keep the camera instance and the postprocessing passes across routes.
+  const [lens] = useState(() => ({ position: [...camera.position] as [number, number, number], fov: 42, near: 0.1, far: 400 }));
   const reset = useRef(focus.onPointerMissed);
   reset.current = focus.onPointerMissed;
   return (
@@ -316,14 +333,14 @@ export function Surface({
         shadows={high}
         // the e2e pixel checks read the canvas back on the low tier; high skips the per-frame copy
         gl={{ antialias: !high, powerPreference: 'high-performance', preserveDrawingBuffer: !high }}
-        camera={{ position: [...camera.position], fov: 42, near: 0.1, far: 400 }}
+        camera={lens}
         onCreated={({ scene }) => {
           scene.background = new THREE.Color('#070816');
           scene.fog = new THREE.Fog('#070816', fog[0], fog[1]);
         }}
-        onPointerMissed={e => reset.current(e)}
+        onPointerMissed={(e) => reset.current(e)}
       >
-        <Renderer high={high} liveShadows={flags.liveShadows} />
+        <Renderer id={id} high={high} liveShadows={flags.liveShadows} />
         <StudioEnvironment intensity={high ? 0.6 : 0.45} />
         {high ? (
           <PerformanceMonitor
@@ -334,8 +351,8 @@ export function Surface({
             onIncline={() => useFx.getState().incline()}
           />
         ) : null}
-        <SceneWeight key={id} />
-        <fog attach="fog" args={["#070816", fog[0], fog[1]]} />
+
+        <fog attach="fog" args={['#070816', fog[0], fog[1]]} />
         <ambientLight intensity={0.16} />
         <hemisphereLight args={['#c1d3ea', '#05060c', 0.35]} />
         <directionalLight
@@ -362,6 +379,7 @@ export function Surface({
           </>
         ) : null}
         <group key={id} onDoubleClick={focus.onDoubleClick}>
+          <SceneWeight />
           <Suspense fallback={null}>
             {children}
             <FirstFrame navId={navId} />

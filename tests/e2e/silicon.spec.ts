@@ -71,6 +71,19 @@ test('an immediate reduced-motion exit and reload keep the last uncommitted swit
   await expect(page.getByTestId('d01-value')).toHaveText('5');
 });
 
+test('a completed demo survives reload without becoming a personal pass', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openApp(page, '#/w/bits/D01', seen('D01'));
+  await page.getByTestId('auto-solve-btn').click();
+  await expect(page.getByTestId('auto-solve-bar')).toHaveAttribute('data-status', 'ready_to_submit');
+  await page.reload();
+  await expect(page.getByTestId('d01-value')).toHaveText('200');
+  await page.getByTestId('submit-grade-btn').click();
+  await expect(page.getByTestId('payoff')).toContainText('演示验证通过');
+  await expect(page.getByTestId('lesson-origin-badge')).toContainText('看过演示');
+  await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key) ?? '{}').completions?.D01?.origin === 'auto', V2_KEY);
+});
+
 test('one canvas survives map, world, real D01 pass, observation, next lesson and Back', async ({ page }) => {
   test.setTimeout(60_000);
   const guards = attachErrorGuards(page);

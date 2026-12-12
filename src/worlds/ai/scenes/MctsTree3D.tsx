@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { COLORS, ChipBlock, InstancedCells, Label, glowColor, lerpColor, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
 import { winRate, type MctsState } from '../engine/search/mcts.ts';
@@ -75,6 +75,7 @@ export function MctsTree3D({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tree, pos, path]);
 
+  useEffect(() => () => edges.dispose(), [edges]);
   const rollout = showPath && tree.rollout && (tree.phase === 'backprop' || tree.phase === 'simulate') ? tree.rollout : null;
   const leaf = at(tree.cursor);
   const cursorRing = showPath ? at(tree.cursor) : null;

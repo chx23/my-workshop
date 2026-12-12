@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { glowColor } from '../../../platform/three/primitives.tsx';
 
@@ -30,6 +30,8 @@ export function Ribbon({ points, z, width, color, opacity = 0.9, glow = 0.6, dep
     return g;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deps, z, width]);
+  useEffect(() => () => geom.dispose(), [geom]);
+  useEffect(() => () => edge.dispose(), [edge]);
   return (
     <group>
       <mesh geometry={geom}>

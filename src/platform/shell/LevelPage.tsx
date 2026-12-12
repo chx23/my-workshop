@@ -9,7 +9,7 @@ import type { GradeResult, LessonMeta, LevelModule, LevelPhase, ResolvedQuality 
 import { toAutoSolveSteps } from '../level/runLevel.ts';
 import { linksFor } from '../links.ts';
 import { fromEvent, lessonRoute, navigate } from '../router.ts';
-import { useWorkspace } from '../store.ts';
+import { autoDraftKey, useWorkspace } from '../store.ts';
 import { Stage } from '../three/Surface.tsx';
 import { sfx } from '../audio/sfx.ts';
 import { Burst, COLORS, ChipBlock, DieFloor, Label, PulseRing, glowColor } from '../three/primitives.tsx';
@@ -52,7 +52,10 @@ export function LevelPage({ lessonId, quality }: { lessonId: string; quality: Re
   if (error) {
     return (
       <main className="page page--level">
-        <div className="level-loading" role="alert">关卡加载失败：{error}<Button onClick={()=>location.reload()}>重新载入</Button></div>
+        <div className="level-loading" role="alert">
+          关卡加载失败：{error}
+          <Button onClick={() => location.reload()}>重新载入</Button>
+        </div>
       </main>
     );
   }
@@ -86,17 +89,14 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   const [grade, setGrade] = useState<GradeResult | null>(null);
   const [hintsShown, setHintsShown] = useState(0);
   const [panelTab, setPanelTab] = useState<'task' | 'hints' | 'course'>('task');
-  const [collapsed,setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [payoff, setPayoff] = useState(false);
   const [replay, setReplay] = useState(0);
   const [fails, setFails] = useState(0);
-  const autoOrigin = useRef(false);
+  const autoOrigin = useRef(ws.drafts[autoDraftKey(draftKey)] === true);
   const auto = useAutoSolveRunner([lesson.id]);
   /* every lesson has a demo; a sandbox shows the button only if its module scripts one */
-  const hasDemo = useMemo(
-    () => lesson.kind === 'lesson' || module.autoSolve(module.createInitialState()).length > 0,
-    [lesson.kind, module]
-  );
+  const hasDemo = useMemo(() => lesson.kind === 'lesson' || module.autoSolve(module.createInitialState()).length > 0, [lesson.kind, module]);
   const autoPlaying = auto.status === 'running';
 
   /* dispatch: player actions mark the attempt as their own */
@@ -125,7 +125,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   const flushDraft = useCallback(() => {
     if (!pendingDraft.current || !module.serializeDraft) return;
     pendingDraft.current = false;
-    saveDraft(draftKey, module.serializeDraft(stateRef.current));
+    saveDraft(draftKey, module.serializeDraft(stateRef.current), autoOrigin.current);
   }, [module, draftKey, saveDraft]);
   useLayoutEffect(() => {
     const epoch = useWorkspace.getState().epoch;
@@ -154,14 +154,16 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   };
 
   const submit = async () => {
+    const epoch = useWorkspace.getState().epoch;
+    const origin = autoOrigin.current ? 'auto' : 'user';
     setCollapsed(false);
     setPhase('grading');
     try {
       const result = await module.grade(stateRef.current);
+      if (epoch !== useWorkspace.getState().epoch) return;
       setGrade(result);
       setPhase('result');
       if (result.passed && lesson.kind === 'lesson') {
-        const origin = autoOrigin.current && auto.status === 'ready_to_submit' ? 'auto' : 'user';
         complete({
           lessonId: lesson.id,
           completedAt: new Date().toISOString(),
@@ -220,7 +222,13 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
         重来
       </Button>
       {lesson.kind === 'lesson' ? (
-        <Button variant="primary" size="sm" data-testid="submit-grade-btn" disabled={autoPlaying || phase === 'grading' || phase === 'intro'} onClick={submit}>
+        <Button
+          variant="primary"
+          size="sm"
+          data-testid="submit-grade-btn"
+          disabled={autoPlaying || phase === 'grading' || phase === 'intro'}
+          onClick={submit}
+        >
           {phase === 'grading' ? '判题中…' : '提交判题'}
         </Button>
       ) : null}
@@ -284,79 +292,81 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
         </div>
       ) : null}
 
-      {phase!=='intro' && !payoff && <LevelTools camera={camera} collapsed={collapsed} onToggle={()=>setCollapsed(v=>!v)} workspace={module.layout==='workspace'} />}
-      <aside id="task-panel" inert={collapsed || payoff || phase==='intro'} className="level-side chip chip--strong" aria-label="任务与提示">
+      {phase !== 'intro' && !payoff && (
+        <LevelTools camera={camera} collapsed={collapsed} onToggle={() => setCollapsed((v) => !v)} workspace={module.layout === 'workspace'} />
+      )}
+      <aside id="task-panel" inert={collapsed || payoff || phase === 'intro'} className="level-side chip chip--strong" aria-label="任务与提示">
         <div className="chip__body">
-        {actions}
-        {auto.status !== 'idle' && auto.status !== 'cancelled' ? (
-          <AutoBar
-            sandbox={lesson.kind === 'sandbox'}
-            status={auto.status}
-            label={auto.stepLabel}
-            percent={auto.progressPercent}
-            speed={auto.speed}
-            paused={auto.isPaused}
-            onSpeed={auto.setSpeed}
-            onPause={auto.togglePause}
-            onStop={auto.cancel}
+          {actions}
+          {auto.status !== 'idle' && auto.status !== 'cancelled' ? (
+            <AutoBar
+              sandbox={lesson.kind === 'sandbox'}
+              status={auto.status}
+              label={auto.stepLabel}
+              percent={auto.progressPercent}
+              speed={auto.speed}
+              paused={auto.isPaused}
+              onSpeed={auto.setSpeed}
+              onPause={auto.togglePause}
+              onStop={auto.cancel}
+            />
+          ) : null}
+          {grade ? <GradeCard grade={grade} /> : null}
+          <Tabs
+            aria-label="关卡信息"
+            value={panelTab}
+            onChange={setPanelTab}
+            tabs={[
+              { value: 'task', label: '任务' },
+              { value: 'hints', label: `提示 ${hintsShown}/3`, testId: 'hints-tab' },
+              ...(module.brief.contrast ? [{ value: 'course' as const, label: '对照课本' }] : []),
+            ]}
           />
-        ) : null}
-        {grade ? <GradeCard grade={grade} /> : null}
-        <Tabs
-          aria-label="关卡信息"
-          value={panelTab}
-          onChange={setPanelTab}
-          tabs={[
-            { value: 'task', label: '任务' },
-            { value: 'hints', label: `提示 ${hintsShown}/3`, testId: 'hints-tab' },
-            ...(module.brief.contrast ? [{ value: 'course' as const, label: '对照课本' }] : []),
-          ]}
-        />
-        <div className="level-side__body">
-          {panelTab === 'task' ? (
-            <div className="stack">
-              <p className="level-goal">{module.brief.goal}</p>
-              {module.brief.steps ? (
-                <ol className="level-steps">
-                  {module.brief.steps.map((s) => (
-                    <li key={s}>{s}</li>
-                  ))}
-                </ol>
-              ) : null}
-              <CrossLinks lessonId={lesson.id} />
-            </div>
-          ) : null}
-          {panelTab === 'hints' ? (
-            <div className="stack">
-              {module.brief.hints.slice(0, hintsShown).map((h, i) => (
-                <p key={h} className="level-hint level-hint--new">
-                  <span className="faint mono">{i + 1}</span> {h}
-                </p>
-              ))}
-              {hintsShown < 3 ? (
-                <Button size="sm" onClick={() => setHintsShown((n) => n + 1)} data-testid="reveal-hint-btn">
-                  {hintsShown === 0 ? '给我一点提示' : hintsShown === 1 ? '再具体一点' : '几乎是答案了'}
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-          {panelTab === 'course' && module.brief.contrast ? (
-            <div className="stack level-contrast">
-              <div>
-                <h3>课本上</h3>
-                <p>{module.brief.contrast.course}</p>
+          <div className="level-side__body">
+            {panelTab === 'task' ? (
+              <div className="stack">
+                <p className="level-goal">{module.brief.goal}</p>
+                {module.brief.steps ? (
+                  <ol className="level-steps">
+                    {module.brief.steps.map((s) => (
+                      <li key={s}>{s}</li>
+                    ))}
+                  </ol>
+                ) : null}
+                <CrossLinks lessonId={lesson.id} />
               </div>
-              <div>
-                <h3>这一关</h3>
-                <p>{module.brief.contrast.here}</p>
+            ) : null}
+            {panelTab === 'hints' ? (
+              <div className="stack">
+                {module.brief.hints.slice(0, hintsShown).map((h, i) => (
+                  <p key={h} className="level-hint level-hint--new">
+                    <span className="faint mono">{i + 1}</span> {h}
+                  </p>
+                ))}
+                {hintsShown < 3 ? (
+                  <Button size="sm" onClick={() => setHintsShown((n) => n + 1)} data-testid="reveal-hint-btn">
+                    {hintsShown === 0 ? '给我一点提示' : hintsShown === 1 ? '再具体一点' : '几乎是答案了'}
+                  </Button>
+                ) : null}
               </div>
-            </div>
-          ) : null}
-        </div>
+            ) : null}
+            {panelTab === 'course' && module.brief.contrast ? (
+              <div className="stack level-contrast">
+                <div>
+                  <h3>课本上</h3>
+                  <p>{module.brief.contrast.course}</p>
+                </div>
+                <div>
+                  <h3>这一关</h3>
+                  <p>{module.brief.contrast.here}</p>
+                </div>
+              </div>
+            ) : null}
+          </div>
         </div>
       </aside>
 
-      <section className="level-dock" inert={phase==='intro' || payoff} aria-label="操作区">
+      <section className="level-dock" inert={phase === 'intro' || payoff} aria-label="操作区">
         <Panel {...viewProps} />
       </section>
 
@@ -365,10 +375,14 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           lesson={lesson}
           takeaway={module.brief.takeaway}
           grade={grade}
-          origin={done?.origin}
+          origin={autoOrigin.current ? 'auto' : done?.origin}
           next={next}
           onClose={() => setPayoff(false)}
-          onReplay={() => { setPayoff(false); setCollapsed(true); setReplay(n=>n+1); }}
+          onReplay={() => {
+            setPayoff(false);
+            setCollapsed(true);
+            setReplay((n) => n + 1);
+          }}
         />
       ) : null}
     </main>
@@ -422,7 +436,9 @@ function AutoBar({
   return (
     <div className="autobar" data-testid="auto-solve-bar" data-status={status}>
       <div className="autobar__row">
-        <span className="autobar__label">{ready ? (sandbox ? '演示完成，接着自己改改看' : '演示完成，点「提交判题」让引擎验证') : paused ? `已暂停：${label}` : label}</span>
+        <span className="autobar__label">
+          {ready ? (sandbox ? '演示完成，接着自己改改看' : '演示完成，点「提交判题」让引擎验证') : paused ? `已暂停：${label}` : label}
+        </span>
       </div>
       <div className="autobar__track" aria-hidden>
         <span style={{ width: `${ready ? 100 : percent}%` }} />
@@ -533,7 +549,15 @@ function Celebration({ trigger, color }: { trigger: unknown; color: string }) {
       <Burst position={[0, 0.4, 0]} color={color} trigger={trigger} count={60} speed={5} size={0.07} life={1.3} gravity={4} />
       <mesh ref={beam} position={[0, 7, 0]}>
         <cylinderGeometry args={[0.6, 1.4, 14, 32, 1, true]} />
-        <meshBasicMaterial color={glowColor(COLORS.gold, 1.6)} transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} toneMapped={false} />
+        <meshBasicMaterial
+          color={glowColor(COLORS.gold, 1.6)}
+          transparent
+          opacity={0}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+          blending={THREE.AdditiveBlending}
+          toneMapped={false}
+        />
       </mesh>
     </group>
   );
@@ -554,7 +578,8 @@ function Payoff({
   grade,
   origin,
   next,
-  onClose, onReplay,
+  onClose,
+  onReplay,
 }: {
   lesson: LessonMeta;
   takeaway: string;
@@ -573,7 +598,9 @@ function Payoff({
   return (
     <div className="payoff" role="dialog" aria-label="通关" data-testid="payoff">
       <div className="payoff__card chip chip--lg chip--strong">
-        <button className="payoff__close instrument-button" type="button" onClick={onClose} aria-label="关闭通关结果">×</button>
+        <button autoFocus className="payoff__close instrument-button" type="button" onClick={onClose} aria-label="关闭通关结果">
+          ×
+        </button>
         <p className="payoff__code mono">{lesson.id}</p>
         <h2 className="payoff__title">{origin === 'auto' ? '演示验证通过' : '通关'}</h2>
         {stars > 0 ? (
@@ -589,11 +616,21 @@ function Payoff({
         <div className="row" style={{ justifyContent: 'center' }}>
           <Button onClick={onReplay}>重新观察</Button>
           {next ? (
-            <Button variant="primary" data-testid="next-lesson-btn" onPointerEnter={()=>warmLesson(next.id)} onFocus={()=>warmLesson(next.id)} onClick={(e) => navigate(lessonRoute(next.id), fromEvent(e))}>
+            <Button
+              variant="primary"
+              data-testid="next-lesson-btn"
+              onPointerEnter={() => warmLesson(next.id)}
+              onFocus={() => warmLesson(next.id)}
+              onClick={(e) => navigate(lessonRoute(next.id), fromEvent(e))}
+            >
               下一关：{next.id} {next.title}
             </Button>
           ) : (
-            <Button variant="primary" data-testid="next-lesson-btn" onClick={(e) => navigate({ name: 'world', world: lesson.world }, fromEvent(e))}>
+            <Button
+              variant="primary"
+              data-testid="next-lesson-btn"
+              onClick={(e) => navigate({ name: 'world', world: lesson.world }, fromEvent(e))}
+            >
               回到世界地图
             </Button>
           )}
@@ -605,17 +642,45 @@ function Payoff({
 
 /* ------------------------------------------------------------------ */
 
-function PlaceholderLevel({ lesson, quality, sign, testId, children }: { lesson: LessonMeta; quality: ResolvedQuality; sign: string; testId: string; children: ReactNode }) {
+function PlaceholderLevel({
+  lesson,
+  quality,
+  sign,
+  testId,
+  children,
+}: {
+  lesson: LessonMeta;
+  quality: ResolvedQuality;
+  sign: string;
+  testId: string;
+  children: ReactNode;
+}) {
   const world = WORLD_BY_ID[lesson.world].meta;
   const color = COLORS.world[lesson.world];
-  const blocks = useMemo(() => Array.from({ length: 9 }, (_, i) => ({ x: (i % 3) - 1, z: Math.floor(i / 3) - 1, h: 0.3 + ((i * 37) % 7) / 6 })), []);
+  const blocks = useMemo(
+    () => Array.from({ length: 9 }, (_, i) => ({ x: (i % 3) - 1, z: Math.floor(i / 3) - 1, h: 0.3 + ((i * 37) % 7) / 6 })),
+    []
+  );
   return (
-    <main className="page page--level level--stage" data-testid="level-page" data-lesson={lesson.id} data-placeholder={testId} style={{ ['--accent' as string]: `var(${world.accentVar})` }}>
+    <main
+      className="page page--level level--stage"
+      data-testid="level-page"
+      data-lesson={lesson.id}
+      data-placeholder={testId}
+      style={{ ['--accent' as string]: `var(${world.accentVar})` }}
+    >
       <div className="level-stage">
         <Stage quality={quality} camera={DEFAULT_CAMERA} ariaLabel={`${lesson.title}：${sign}`} testId="level-stage">
           <DieFloor size={30} color={color} />
           {blocks.map((b, i) => (
-            <ChipBlock key={i} position={[b.x * 2.2, b.h / 2, b.z * 2.2]} size={[1.8, b.h, 1.8]} color={color} glow={0.2} opacity={testId === 'level-locked' ? 0.35 : 1} />
+            <ChipBlock
+              key={i}
+              position={[b.x * 2.2, b.h / 2, b.z * 2.2]}
+              size={[1.8, b.h, 1.8]}
+              color={color}
+              glow={0.2}
+              opacity={testId === 'level-locked' ? 0.35 : 1}
+            />
           ))}
           <Label position={[0, 2.8, 0]} tone="accent" size="lg">
             {sign}

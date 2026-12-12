@@ -16,7 +16,7 @@ export const BITS_LESSONS = buildLessons(
   'bits',
   [],
   [
-    ['D01', '比特与开关', '用一排开关拼出二进制数，感受位权', 'Ch1 p5, p45'],
+    ['D01', '比特与开关', '用一排开关拼出二进制数，感受位权', 'Ch1 p5, p45', { flagship: true }],
     ['D02', '补码之环', '原码、反码、补码、移码在同一个圆环上比较，溢出就是跨过接缝', 'Ch1 p45–52', { flagship: true }],
     ['D03', '浮点标尺', '8 位浮点 S1E3M4 能表示哪些数？截断误差从哪里来', 'Ch1 p47–53', { flagship: true }],
     ['D04', '文字与像素', 'ASCII、Unicode 与 RGB 像素都是比特', 'Ch1 p33–37'],

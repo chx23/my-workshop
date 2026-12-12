@@ -1,3 +1,5 @@
+import { stageBridge } from '../../../platform/three/stageBridge.ts';
+import { RegisterBank, RegisterLatch } from './RegisterBank.tsx';
 import { useFrame } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import type * as THREE from 'three';
@@ -60,7 +62,7 @@ export function DelayedPacket({ from, to, trigger, delay = 0, duration = 0.6, co
     if (!m) return;
     t.current += dt;
     const u = t.current / duration;
-    if (u < 0 || u > 1) {
+    if (stageBridge.motionReduced() || u < 0 || u > 1) {
       m.visible = false;
       return;
     }
@@ -176,6 +178,8 @@ export function V8MachineView({ machine: m, tick, quality, codeAddrs, watchMem, 
         {aluActive && d ? d.op : 'ALU'}
       </Label>
 
+      <RegisterBank x={REG_X0} dx={REG_DX} z={REG_Z} />
+      <RegisterBank x={REG_X0} dx={REG_DX} z={REG_Z + REG_DZ} />
       {Array.from({ length: 16 }, (_, r) => {
         const v = m ? m.regs[r] : 0;
         const h = pillarHeight(v);
@@ -183,7 +187,7 @@ export function V8MachineView({ machine: m, tick, quality, codeAddrs, watchMem, 
         const isW = writeReg === r && t?.phase === 'EXECUTE';
         const isR = readRegs.includes(r);
         return (
-          <group key={r}>
+          <RegisterLatch key={r} written={isW} trigger={tick}>
             <ChipBlock
               position={[x, h / 2, z]}
               size={[0.44, h, 0.44]}
@@ -191,10 +195,10 @@ export function V8MachineView({ machine: m, tick, quality, codeAddrs, watchMem, 
               glow={isW ? 1 : isR ? 0.6 : 0.12}
               onClick={onPickReg ? (e) => (e.stopPropagation(), onPickReg(r)) : undefined}
             />
-            <Label position={[x, h + 0.3, z]} tone={isW ? 'gold' : isR ? 'cyan' : v !== 0 ? 'default' : 'dim'} size="sm">
+            <Label position={[x, h + 0.3 + (r % 2) * 0.55, z]} tone={isW ? 'gold' : isR ? 'cyan' : v !== 0 ? 'default' : 'dim'} size="sm">
               R{r.toString(16).toUpperCase()} {hex2(v)}
             </Label>
-          </group>
+          </RegisterLatch>
         );
       })}
       <Label position={[REG_X0 + 3.5 * REG_DX, 0.05, REG_Z + REG_DZ + 0.75]} tone="dim" size="sm">

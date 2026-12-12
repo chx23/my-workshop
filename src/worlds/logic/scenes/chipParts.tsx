@@ -207,8 +207,14 @@ export function ChipPackage({ centre, size, body, tone, glow, etch, etchSub, sho
               : undefined
           }
         >
-          <meshPhysicalMaterial ref={bodyMat} color={body} emissive={toneColour} emissiveIntensity={0.05} metalness={0.15} roughness={0.42} clearcoat={0.8} clearcoatRoughness={0.22} envMapIntensity={0.9} />
+          <meshPhysicalMaterial ref={bodyMat} color={body} emissive={toneColour} emissiveIntensity={0.05} metalness={major ? 0.62 : 0.25} roughness={major ? 0.27 : 0.54} clearcoat={0.67} clearcoatRoughness={0.32} envMapIntensity={0.9} />
         </RoundedBox>
+        {major ? (
+          <mesh position={[0, -size[1] * 0.36, 0]}>
+            <boxGeometry args={[size[0] + 0.035, 0.048, size[2] + 0.035]} />
+            <meshStandardMaterial metalness={0.84} roughness={0.3} color={COLORS.ink2} />
+          </mesh>
+        ) : null}
         {tex ? (
           <mesh position={[0, top, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
             <planeGeometry args={[size[0] * 0.9, size[2] * 0.9]} />

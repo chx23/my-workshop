@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
-import { ChipBlock, COLORS, DieFloor, GlowLine, glowColor, InstancedCells, Label, lerpColor, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
+import { ChipBlock, COLORS, DieFloor, FlowPath, GlowLine, glowColor, InstancedCells, Label, lerpColor, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
 import { sfx } from '../../../platform/audio/sfx.ts';
 import { stageBridge } from '../../../platform/three/stageBridge.ts';
 import { bubblesInEx, PIPE_STAGES, stageAt, type PipelineResult, type PipeStage } from '../engine/pipeline.ts';
@@ -28,6 +28,7 @@ const rowZ = (c: number) => 0.1 - (c - 1) * DZ;
 const STAGE_INDEX: Record<PipeStage, number> = { IF: 0, ID: 1, EX: 2, MEM: 3, WB: 4 };
 const STAGE_NAMES = ['取指', '译码', '执行', '访存', '写回'];
 const LINE_Z = 1.75;
+const BYPASS: V3[] = [[laneX(3), 1.23, LINE_Z], [laneX(3), 1.6, LINE_Z], [laneX(2), 1.6, LINE_Z], [laneX(2), 1.23, LINE_Z]];
 const BELT_Y = 0.12;
 const SLIDER_Y = BELT_Y + 0.24;
 
@@ -89,12 +90,17 @@ function Belt({ cycle }: { cycle: number }) {
 
 /* ---------------- stations ---------------- */
 
-function Station({ s, color, level, passT }: { s: number; color: string; level: number; passT: RefObject<number> }) {
+function Station({ s, color, level, stalled, passT }: { s: number; color: string; level: number; stalled: boolean; passT: RefObject<number> }) {
   const lamp = useRef<THREE.MeshStandardMaterial>(null);
+  const clamp = useRef<THREE.Group>(null);
   const tint = useMemo(() => new THREE.Color(), []);
   useFrame((_, dt) => {
     const m = lamp.current;
     if (!m) return;
+    if (clamp.current) {
+      const height = stalled ? 0.6 : 0.96;
+      clamp.current.position.y = stageBridge.motionReduced() ? height : damp(clamp.current.position.y, height, 19, dt);
+    }
     tint.set(color);
     m.emissive.lerp(tint, 1 - Math.exp(-10 * dt));
     let goal = level;
@@ -112,6 +118,18 @@ function Station({ s, color, level, passT }: { s: number; color: string; level: 
   const x = laneX(s);
   return (
     <group position={[x, 0, LINE_Z]}>
+      <group ref={clamp} position={[0, 0.96, 0]}>
+        {[-0.47, 0.47].map((side) => (
+          <mesh key={side} position={[side, 0.24, 0.13]}>
+            <cylinderGeometry args={[0.057, 0.057, 0.54, 12]} />
+            <meshStandardMaterial metalness={0.88} roughness={0.24} color={COLORS.ink} />
+          </mesh>
+        ))}
+        <mesh position={[0, 0, 0.13]}>
+          <boxGeometry args={[1.15, 0.09, 0.24]} />
+          <meshStandardMaterial metalness={0.78} roughness={0.28} color={COLORS.ink2} emissive={color} emissiveIntensity={stalled ? 0.75 : 0.04} />
+        </mesh>
+      </group>
       {[-0.66, 0.66].map((dx) => (
         <mesh key={dx} position={[dx, 0.55, 0]}>
           <boxGeometry args={[0.09, 1.1, 0.09]} />
@@ -162,7 +180,7 @@ function Slider({ i, slot, text, passT }: { i: number; slot: LineSlot; text: str
     sz.current = reduced ? size : damp(sz.current, size, 10, dt);
     const s = Math.max(0.0001, shown.current * sz.current);
     grp.scale.set(s, s, s);
-    const pulse = slot.stalled ? 0.6 + 0.4 * Math.sin(state.clock.elapsedTime * 5) : 0;
+    const pulse = slot.stalled && !reduced ? 0.6 + 0.4 * Math.sin(state.clock.elapsedTime * 5) : 0;
     m.emissive.copy(colors.base).lerp(colors.stall, slot.stalled ? 0.75 : 0);
     const t = passT.current;
     m.emissiveIntensity = (slot.stalled ? 0.5 + pulse * 0.6 : 0.42) + (t >= 0 && t < 2 ? (1 - t / 2) * 0.8 : 0);
@@ -334,9 +352,17 @@ export function PipelineScene({ state, dispatch, phase, autoPlaying, grade }: Le
 
       {/* assembly line */}
       <Belt cycle={now} />
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[BELT_X0 + BELT_LEN / 2, BELT_Y + 0.03, LINE_Z + side * 0.45]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.052, 0.052, BELT_LEN, 12]} />
+          <meshStandardMaterial color={COLORS.ink2} metalness={0.9} roughness={0.23} />
+        </mesh>
+      ))}
+      <FlowPath points={BYPASS}
+        color={COLORS.gold} active={state.forwarding && sched.rows.some((row) => row.ex === now && row.hazards.some((h) => h.via === 'forward-mem'))} radius={0.04} packets={2} />
       {PIPE_STAGES.map((st, s) => {
         const lamp = stationLamp(slots, gaps, s);
-        return <Station key={st} s={s} color={lamp.color} level={lamp.level} passT={passT} />;
+        return <Station key={st} s={s} color={lamp.color} level={lamp.level} stalled={slots.some((slot) => slot.station === s && slot.stalled)} passT={passT} />;
       })}
       {sched.rows.map((row, i) => (
         <Slider key={i} i={i} slot={slots[i]} text={row.instr.text.split(',')[0].trim()} passT={passT} />

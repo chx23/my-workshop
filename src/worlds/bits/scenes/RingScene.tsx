@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { sfx } from '../../../platform/audio/sfx.ts';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { ChipBlock, COLORS, DieFloor, GlowLine, Label, PulseRing, glowColor, lerpColor, type V3 } from '../../../platform/three/primitives.tsx';
-import { prefersReducedMotion } from '../../../platform/three/quality.ts';
 import { ENCODING_NAMES, decodeInt, rangeOf, toBits, type IntEncoding } from '../engine/integers.ts';
 import { D02_BITS, D02_ROUNDS, fmt4, fmtSigned, patternOf, sumOf, type D02Action, type D02State } from '../levels/D02.runtime.ts';
 import { motionReduced, useFollowCamera, useOnChange, usePlaneDrag } from './stageKit.tsx';
@@ -60,7 +59,7 @@ function Marker({ state }: { state: D02State }) {
   const ref = useRef<THREE.Group>(null);
   const round = D02_ROUNDS[state.round];
   const anim = useRef<{ from: number; steps: number; t: number } | null>(null);
-  const reduced = prefersReducedMotion();
+  const reduced = motionReduced();
   const add = round.kind === 'add' ? round : null;
   const start = add ? patternOf('twosComplement', add.a) : 0;
   const end = add ? sumOf(add).pattern : 0;
@@ -326,6 +325,56 @@ function RingFx({ view, pick, dragging, passed, crack, columns, onCrack }: RingF
   );
 }
 
+/** The index arm takes the shorter route across the two's complement wrap. */
+function Dial({ slot, overflow }: { slot: number | null; overflow: boolean }) {
+  const hand = useRef<THREE.Group>(null);
+  const marks = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const matrix = new THREE.Matrix4();
+    for (let i = 0; i < SIZE * 8; i++) {
+      const angle = angleOf(i / 8);
+      matrix.makeScale(i % 8 ? 0.024 : 0.055, 0.035, i % 8 ? 0.095 : 0.24);
+      matrix.premultiply(new THREE.Matrix4().makeRotationY(-angle));
+      matrix.setPosition(...ringPoint(angle, R - 0.81, 0.072));
+      marks.current?.setMatrixAt(i, matrix);
+    }
+    if (marks.current) marks.current.instanceMatrix.needsUpdate = true;
+  }, []);
+  useFrame((_, dt) => {
+    const g = hand.current;
+    if (!g || slot === null) return;
+    const diff = -angleOf(slot) - g.rotation.y;
+    g.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * (motionReduced() ? 1 : 1 - Math.exp(-16 * dt));
+  });
+  const color = overflow ? COLORS.coral : COLORS.gold;
+  return (
+    <group>
+      <instancedMesh ref={marks} args={[undefined, undefined, SIZE * 8]}>
+        <boxGeometry />
+        <meshStandardMaterial color={COLORS.ink} metalness={0.74} roughness={0.28} />
+      </instancedMesh>
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0.065, 0]}>
+        <torusGeometry args={[R - 1.02, 0.055, 8, 96]} />
+        <meshStandardMaterial color={COLORS.ink2} roughness={0.21} metalness={0.87} />
+      </mesh>
+      <group ref={hand} visible={slot !== null}>
+        <mesh position={[0, 0.15, -1.75]}>
+          <boxGeometry args={[0.075, 0.06, 3.5]} />
+          <meshStandardMaterial color={color} metalness={0.72} emissive={color} emissiveIntensity={0.45} />
+        </mesh>
+        <mesh position={[0, 0.15, -3.36]} rotation={[-Math.PI / 2, 0, 0]}>
+          <coneGeometry args={[0.17, 0.4, 4]} />
+          <meshBasicMaterial color={color} toneMapped={false} />
+        </mesh>
+      </group>
+      <mesh position={[0, 0.14, 0]}>
+        <cylinderGeometry args={[0.21, 0.27, 0.25, 12]} />
+        <meshStandardMaterial color={COLORS.ink} metalness={0.85} roughness={0.26} />
+      </mesh>
+    </group>
+  );
+}
+
 export function RingScene({ state, dispatch, autoPlaying, phase, grade }: LevelViewProps<D02State, D02Action>) {
   const round = D02_ROUNDS[state.round];
   const view = state.view;
@@ -390,6 +439,7 @@ export function RingScene({ state, dispatch, autoPlaying, phase, grade }: LevelV
   return (
     <group>
       <DieFloor size={36} color={COLORS.world.bits} />
+      <Dial slot={add ? (walked ? sum!.pattern : patternOf('twosComplement', add.a)) : pick} overflow={Boolean(walked && sum?.overflow)} />
       <group onPointerDown={grab}>
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]} onPointerOver={() => interactive && (document.body.style.cursor = 'grab')} onPointerOut={() => (document.body.style.cursor = '')}>
           <ringGeometry args={[R - 1.0, R + 0.95, 64]} />

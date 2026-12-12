@@ -41,7 +41,7 @@ export function D05Panel({ state, dispatch, autoPlaying, grade }: LevelViewProps
       {puzzle && sum ? (
         <>
           <p className="bk-q">
-            每次挑<strong>权重最小的两棵</strong>合并成一棵，直到只剩一棵树。重的一边记 0，轻的一边记 1。可以点场景里的方块，也可以点下面的子树。
+            每次挑<strong>权重最小的两棵</strong>合并成一棵，直到只剩一棵树。重的一边记 0，轻的一边记 1。把两棵子树拖到一起，或依次点选它们。
           </p>
           <div className="bk-cards">
             {roots.map((r, i) => (

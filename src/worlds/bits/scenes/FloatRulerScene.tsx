@@ -111,6 +111,29 @@ function Rails({ picked }: { picked: number | null }) {
   return (
     <group>
       <ChipBlock position={[0, 0.04, 0]} size={[15.2 * MAIN_SCALE + 0.4, 0.08, 0.7]} color={COLORS.oxide2} />
+      {[0, ZOOM_Z].map((z) => {
+        const half = z === 0 ? MAIN_HALF : ZOOM_SCALE / 2 + 0.3;
+        return (
+          <group key={z} position={[0, 0, z]}>
+            {[-1, 1].map((sign) => (
+              <group key={sign}>
+                <mesh position={[0, 0.075, sign * 0.34]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[0.052, 0.052, 2 * half, 10]} />
+                  <meshStandardMaterial metalness={0.86} color={COLORS.ink} roughness={0.26} />
+                </mesh>
+                <mesh position={[sign * half, 0.15, 0]}>
+                  <boxGeometry args={[0.15, 0.3, 0.83]} />
+                  <meshStandardMaterial color={COLORS.ink3} metalness={0.68} roughness={0.37} />
+                </mesh>
+                <mesh position={[sign * half, 0.313, 0]}>
+                  <boxGeometry args={[0.06, 0.026, 0.61]} />
+                  <meshBasicMaterial color={COLORS.coral} toneMapped={false} />
+                </mesh>
+              </group>
+            ))}
+          </group>
+        );
+      })}
       <DensityGlow xs={MAIN_XS} x0={-MAIN_HALF} x1={MAIN_HALF} z={0} depth={0.62} />
       <InstancedCells cells={main} size={0.1} emissive={0.9} />
       <ChipBlock position={[zoomX(0.5), 0.04, ZOOM_Z]} size={[ZOOM_SCALE + 0.6, 0.08, 0.7]} color={COLORS.oxide2} />
@@ -216,7 +239,7 @@ function ByteTiles({ pattern, position, onToggle }: { pattern: number; position:
 /* ---------------- cursor carriage, pass sweep ---------------- */
 
 /** Level framing (D03.level.tsx uses it too). */
-export const D03_CAMERA = { position: [1.5, 11, 11.5], target: [1.5, -1.9, -1.8] } as const;
+export const D03_CAMERA = { position: [2.7, 11.5, 12.2], target: [2.7, -1.9, -1.8] } as const;
 const CENTRE: V3 = [0, 0.3, -1.6];
 
 /** Glass saddle riding the rail at the picked value; damped so a drag glides from tick to tick. */
@@ -265,9 +288,15 @@ function Cursor({ value, show, dragging }: { value: number; show: boolean; dragg
       <mesh material={mats.line} position={[0, 0.42, 0]}>
         <boxGeometry args={[0.022, 0.7, 1]} />
       </mesh>
-      <mesh material={mats.grip} position={[0, 0.8, 0]}>
-        <boxGeometry args={[0.3, 0.07, 0.5]} />
+      <mesh position={[0, 0.81, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.12, 0.12, 0.68, 12]} />
+        <meshStandardMaterial metalness={0.85} color={COLORS.ink} roughness={0.25} />
       </mesh>
+      {[-0.24, 0, 0.24].map((dz) => (
+        <mesh key={dz} material={mats.grip} position={[0, 0.81, dz]}>
+          <torusGeometry args={[0.12, 0.016, 5, 14]} />
+        </mesh>
+      ))}
     </>
   );
   return (

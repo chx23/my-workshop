@@ -6,6 +6,7 @@ import { ChipBlock, COLORS, DieFloor, InstancedCells, Label, PulseRing, glowColo
 import { COURSE_RLE_IMAGE, huffmanCodes, rleEncode, type HuffTree } from '../engine/compression.ts';
 import { D05_PUZZLES, RLE_ROUND, summarizeForest, type D05Action, type D05State } from '../levels/D05.runtime.ts';
 import { motionReduced, useFollowCamera, useOnChange } from './stageKit.tsx';
+import { useForestDrag } from './useForestDrag.tsx';
 import { damp, springStep } from './stageMath.ts';
 
 /*
@@ -90,6 +91,7 @@ function Forest({ roots, selected, total, onPick, codes, tick, flowing, onMerged
   const layout = useMemo(() => layoutForest(roots), [roots]);
   const anim = useRef(new Map<number, { p: THREE.Vector3; v: THREE.Vector3 }>());
   const nodeRefs = useRef(new Map<number, THREE.Group>());
+  const drag = useForestDrag(roots, nodeRefs, selected, onPick);
   const edgeRefs = useRef(new Map<number, THREE.Mesh>());
   const edgeGlow = useRef(new Map<number, number>());
   const dots = useRef<THREE.InstancedMesh>(null);
@@ -222,9 +224,9 @@ function Forest({ roots, selected, total, onPick, codes, tick, flowing, onMerged
         const leaf = n.tree.kind === 'leaf' ? n.tree : null;
         const size = 0.42 + 0.5 * Math.sqrt(n.tree.weight / total);
         const isSel = selected === n.id;
-        const color = isSel ? COLORS.gold : leaf ? lerpColor(COLORS.world.bits, COLORS.ink, 0.1) : COLORS.cyan;
+        const color = drag.target === n.id ? COLORS.green : isSel ? COLORS.gold : leaf ? lerpColor(COLORS.world.bits, COLORS.ink, 0.1) : COLORS.cyan;
         return (
-          <group key={n.id} ref={(g) => (g ? nodeRefs.current.set(n.id, g) : nodeRefs.current.delete(n.id))}>
+          <group key={n.id} onPointerDown={onPick ? (e) => drag.start(e, n.id) : undefined} ref={(g) => (g ? nodeRefs.current.set(n.id, g) : nodeRefs.current.delete(n.id))}>
             <ChipBlock
               position={[0, 0, 0]}
               size={[size, size * (leaf ? 0.8 : 0.6), size]}
@@ -234,7 +236,7 @@ function Forest({ roots, selected, total, onPick, codes, tick, flowing, onMerged
                 onPick
                   ? (e) => {
                       e.stopPropagation();
-                      onPick(n.id);
+                      if (!drag.moved.current) onPick(n.id);
                     }
                   : undefined
               }
@@ -267,6 +269,7 @@ function Forest({ roots, selected, total, onPick, codes, tick, flowing, onMerged
           </mesh>
         ),
       )}
+      {drag.preview}
       <instancedMesh ref={dots} args={[dotRes.geo, dotRes.mat, 32]} frustumCulled={false} />
       {roots.length === 1 && !quiet ? <PulseRing position={[0, 0.04, 0]} color={COLORS.green} radius={3.4} trigger={tick} /> : null}
       {flowing ? <PulseRing position={[layout[layout.length - 1]?.pos[0] ?? 0, 0.04, 0]} color={COLORS.gold} radius={2.6} trigger={flowing} /> : null}
@@ -383,7 +386,7 @@ export function HuffmanScene({ state, dispatch, autoPlaying, phase, grade }: Lev
             codes={roots.length === 1 ? huffmanCodes(roots[0]) : null}
             tick={state.tick}
             flowing={passed && roots.length === 1}
-            onPick={autoPlaying ? undefined : (id) => dispatch({ type: 'pick', id })}
+            onPick={autoPlaying || phase === 'intro' || phase === 'grading' ? undefined : (id) => dispatch({ type: 'pick', id })}
             onMerged={(pos, complete) => cam.follow(complete ? [pos[0], 1.4, 0] : pos, 0.5, complete ? 1 : 0.86)}
           />
           <Label position={[0, 0.05, 1.7]} tone={sum?.done ? 'green' : 'dim'} size="md">
@@ -392,7 +395,7 @@ export function HuffmanScene({ state, dispatch, autoPlaying, phase, grade }: Lev
                 ? `平均码长 ${((sum.cost as number) / 100).toFixed(2)} 位，定长要 2 位`
                 : `${puzzle.message} 编码后 ${sum.cost} 位，定长 3 位要 ${sum.fixedBits} 位`
               : state.selected === null
-                ? '点一棵子树，再点另一棵，把它们合并'
+                ? '把一棵子树拖到另一棵上，或依次点选两棵'
                 : '再点一棵，和选中的合并'}
           </Label>
         </>

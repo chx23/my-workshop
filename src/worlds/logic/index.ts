@@ -18,3 +18,5 @@ export const levels: Readonly<Record<string, LevelLoader>> = {
   L14: () => import('./levels/L14.level.tsx').then((m) => m.default),
   'S-LOGIC': () => import('./levels/S-LOGIC.level.tsx').then((m) => m.default),
 };
+
+export const loadAdder = () => import('./levels/pixelProbe.ts');

@@ -27,3 +27,6 @@ export const WORLD_MODULES: readonly WorldModule[] = [
   { meta: AI_WORLD, lessons: AI_LESSONS, levels: aiLevels },
   { meta: THEORY_WORLD, lessons: THEORY_LESSONS, levels: theoryLevels },
 ];
+
+export { loadMaze, type Direction, type MazeFrame, type PixelWrite } from './compiler/index.ts';
+export { loadAdder } from './logic/index.ts';

@@ -11,3 +11,6 @@ export const levels: Readonly<Record<string, LevelLoader>> = {
   C07: () => import('./levels/C07.level.tsx').then((m) => m.default),
   'S-COMPILER': () => import('./levels/S-COMPILER.level.tsx').then((m) => m.default),
 };
+
+export type { MazeFrame, Direction, PixelWrite } from './engine/maze.ts';
+export const loadMaze = () => import('./engine/maze.ts');

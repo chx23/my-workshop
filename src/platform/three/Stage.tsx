@@ -10,7 +10,8 @@ import { placeCaptions } from './labels.ts';
 import { Dust, Nebula } from './backdrop.tsx';
 import { StudioEnvironment } from './env.tsx';
 import { useFx, useFxFlags } from './fxStore.ts';
-import { stageBridge, type ArrivalKind } from './stageBridge.ts';
+import { stageBridge } from './stageBridge.ts';
+import { Flight } from './Flight.tsx';
 import './stage.css';
 
 type Vec3 = readonly [number, number, number];
@@ -39,142 +40,140 @@ export const useStageCamera = create<StageCameraStore>((set, get) => ({
     if (!c) return;
     set({ introEpoch: get().introEpoch + 1 });
     const smooth = !stageBridge.motionReduced();
-    c.smoothTime = 0.45;
+    c.smoothTime = 0.18;
     void c.moveTo(point[0], point[1], point[2], smooth);
     void c.dollyTo(distance ?? Math.max(4, c.distance * 0.55), smooth);
   },
 }));
 
-const tmpA = new THREE.Vector3();
-const tmpB = new THREE.Vector3();
+type Lens = { position: Vec3; target: Vec3 };
 
-/** Pose the arrival move starts from, continuing the direction of the leave move. */
-function arrivalStart(kind: ArrivalKind, camera: { position: Vec3; target: Vec3 }): THREE.Vector3 {
-  const target = tmpB.set(...camera.target);
-  const offset = tmpA.set(...camera.position).sub(target);
-  if (kind === 'dive')
-    return offset
-      .multiplyScalar(1.55)
-      .add(target)
-      .add(new THREE.Vector3(0, 1.5, 0));
-  if (kind === 'back') return offset.multiplyScalar(0.55).add(target);
-  if (kind === 'slide') {
-    const side = new THREE.Vector3().crossVectors(offset, new THREE.Vector3(0, 1, 0)).normalize();
-    return offset.add(target).addScaledVector(side, offset.length() * 0.45);
-  }
-  return offset.multiplyScalar(1.15).add(target);
+function poseOf(c: CameraControls): Lens {
+  return {
+    position: c.getPosition(new THREE.Vector3(), false).toArray(),
+    target: c.getTarget(new THREE.Vector3(), false).toArray(),
+  };
 }
 
 function CameraRig({
-  camera,
-  intro,
-  introActive,
-  onIntroDone,
-  navId,
-}: {
-  camera: { position: Vec3; target: Vec3 };
-  intro?: readonly IntroShot[];
-  introActive: boolean;
-  onIntroDone?: () => void;
-  navId: number;
-}) {
+  camera, intro, introActive, onIntroDone, navId,
+}: Pick<StageProps, 'camera' | 'intro' | 'introActive' | 'onIntroDone'> & { navId: number }) {
   const ref = useRef<CameraControls>(null);
   const done = useRef(onIntroDone);
   done.current = onIntroDone;
-  const firstRun = useRef(true);
+  const previous = useRef(-1);
+  const active = useRef('');
+  const saved = useRef(new Map<string, Lens>());
+  const departure = useRef<Lens | null>(null);
+  const started = useRef(0);
+  const moved = useRef(false);
+  const [[eye, target, goal, point]] = useState(() => Array.from({ length: 4 }, () => new THREE.Vector3()));
 
-  useEffect(() => {
-    const c = ref.current;
-    if (!c) return;
+  useLayoutEffect(() => {
+    const c = ref.current!;
     useStageCamera.setState({ controls: c });
-    // r3f unmounts asynchronously: only clear the store if it still points at this rig
+    const take = () => {
+      if (stageBridge.transfer().phase !== 'idle') {
+        const lens = poseOf(c);
+        void c.setLookAt(...lens.position, ...lens.target, false);
+        departure.current = null;
+        stageBridge.interrupt();
+      }
+      moved.current = true;
+    };
+    c.addEventListener('control', take);
+    const unsubscribe = stageBridge.onLeave((kind, at) => {
+      useStageCamera.setState({ introEpoch: useStageCamera.getState().introEpoch + 1 });
+      const pose = departure.current ?? poseOf(c);
+      departure.current = pose;
+      if (moved.current && active.current) saved.current.set(active.current, pose);
+      c.smoothTime = 0.14;
+      const direction = new THREE.Vector3(...pose.position).sub(new THREE.Vector3(...pose.target));
+      const dest = new THREE.Vector3(...pose.target);
+      if (kind === 'dive') {
+        if (at) dest.lerp(new THREE.Vector3(...at), .86);
+        direction.multiplyScalar(at ? .53 : .76);
+      } else if (kind === 'back') {
+        direction.multiplyScalar(1.28);
+      } else {
+        const side = new THREE.Vector3().crossVectors(direction, c.camera.up);
+        dest.addScaledVector(side, -.32);
+      }
+      direction.add(dest);
+      void c.setLookAt(...direction.toArray(), ...dest.toArray(), true);
+    });
     return () => {
+      c.removeEventListener('control', take);
+      unsubscribe();
       if (useStageCamera.getState().controls === c) useStageCamera.setState({ controls: null });
     };
   }, []);
 
-  /* leave beat: the current stage dives / slides / pulls back while the veil closes */
-  useEffect(
-    () =>
-      stageBridge.onLeave((kind, at) => {
-        const c = ref.current;
-        if (!c || stageBridge.motionReduced()) return;
-        useStageCamera.setState({ introEpoch: useStageCamera.getState().introEpoch + 1 });
-        c.enabled = false;
-        c.smoothTime = 0.17;
-        if (kind === 'dive') {
-          if (at) void c.moveTo(at[0], at[1], at[2], true);
-          void c.dollyTo(Math.max(1.5, c.distance * (at ? 0.25 : 0.4)), true);
-        } else if (kind === 'back') {
-          void c.dollyTo(c.distance * 1.9, true);
-          void c.rotate(0, -0.18, true);
-        } else {
-          void c.truck(c.distance * 0.7, 0, true);
-        }
-      }),
-    []
-  );
-
-  useEffect(() => {
-    const c = ref.current;
-    if (!c) return;
-    let cancelled = false;
-    const epoch = useStageCamera.getState().introEpoch;
-    const aborted = () => cancelled || useStageCamera.getState().introEpoch !== epoch;
+  useLayoutEffect(() => {
+    const c = ref.current!;
+    const initial = previous.current < 0;
+    const changed = previous.current !== navId;
+    if (changed) {
+      if (moved.current && active.current && !departure.current) saved.current.set(active.current, poseOf(c));
+      active.current = window.location.hash.startsWith('#/w/') ? window.location.hash : '';
+      departure.current = null;
+      moved.current = false;
+      previous.current = navId;
+      started.current = performance.now();
+      c.enabled = !introActive;
+    }
+    const arrival = changed ? stageBridge.consumeArrival(navId) : null;
     const reduced = stageBridge.motionReduced();
-    const firstMount = firstRun.current;
-    const arrival = firstRun.current ? stageBridge.consumeArrival(navId) : null;
-    firstRun.current = false;
-    const run = async () => {
-      if (introActive && intro && intro.length > 0 && !reduced) {
-        const [first, ...rest] = intro;
-        await c.setLookAt(...first.position, ...first.target, false);
-        for (const shot of [first, ...rest]) {
-          if (aborted()) break;
-          c.smoothTime = Math.max(0.25, shot.durationMs / 4000);
+    const snapshot = changed ? saved.current.get(active.current) : undefined;
+    const end = snapshot ?? camera;
+    let cancelled = false;
+    if (introActive && !reduced && intro?.length) {
+      const epoch = useStageCamera.getState().introEpoch;
+      const play = async () => {
+        for (const shot of intro) {
+          if (cancelled || useStageCamera.getState().introEpoch !== epoch) return;
+          c.smoothTime = Math.max(.18, shot.durationMs / 4000);
           await c.setLookAt(...shot.position, ...shot.target, true);
-          await new Promise((r) => setTimeout(r, Math.max(0, shot.durationMs * 0.35)));
         }
-        if (aborted()) return;
-        c.smoothTime = 0.6;
-        await c.setLookAt(...camera.position, ...camera.target, true);
-        if (!cancelled) done.current?.();
-      } else if (arrival && !reduced) {
-        const from = arrivalStart(arrival, camera);
-        await c.setLookAt(from.x, from.y, from.z, ...camera.target, false);
-        c.smoothTime = arrival === 'pop' ? 0.11 : 0.19;
-        await c.setLookAt(...camera.position, ...camera.target, true);
-        c.smoothTime = 0.35;
-        if (introActive && !cancelled) done.current?.();
-      } else {
-        c.smoothTime = 0.25;
-        await c.setLookAt(...camera.position, ...camera.target, !firstMount && !introActive && !reduced);
-        if (introActive && !cancelled) done.current?.();
-      }
-    };
-    void run();
-    return () => {
-      cancelled = true;
-    };
-    // camera tuple identity changes per render; key on its values
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [introActive, intro, camera.position.join(','), camera.target.join(',')]);
+        if (!cancelled && useStageCamera.getState().introEpoch === epoch) done.current?.();
+      };
+      void play();
+    } else {
+      // The same damped orbit survives across worlds. A new destination only
+      // changes the end state; velocity and current viewpoint are retained.
+      c.smoothTime = changed ? (arrival === 'pop' ? .067 : .086) : .17;
+      void c.setLookAt(...end.position, ...end.target, !initial && !reduced);
+      c.normalizeRotations();
+      if (initial || reduced) c.update(0);
+      if (introActive) done.current?.();
+    }
+    return () => { cancelled = true; };
+  }, [navId, introActive, intro, camera.position.join(','), camera.target.join(',')]);
 
-  return (
-    <CameraControls
-      ref={ref}
-      makeDefault
-      minDistance={1.5}
-      maxDistance={80}
-      maxPolarAngle={Math.PI * 0.49}
-      smoothTime={0.35}
-      draggingSmoothTime={0.12}
-      enabled={!introActive}
-    />
-  );
+  useFrame(() => {
+    const c = ref.current!;
+    const transfer = stageBridge.transfer();
+    if (transfer.phase === 'idle' && departure.current) {
+      const savedPose = departure.current;
+      departure.current = null;
+      void c.setLookAt(...savedPose.position, ...savedPose.target, !stageBridge.motionReduced());
+    }
+    if (transfer.phase !== 'in' || transfer.navId !== navId || performance.now() - started.current < 232) return;
+    c.getPosition(eye, false);
+    c.getTarget(target, false);
+    c.getPosition(goal, true);
+    c.getTarget(point, true);
+    const epsilon = Math.max(.02, goal.distanceTo(point) * .012);
+    if (eye.distanceTo(goal) <= epsilon && target.distanceTo(point) <= epsilon) {
+      stageBridge.settled(navId);
+      c.smoothTime = .17;
+    }
+  });
+  return <CameraControls ref={ref} makeDefault minDistance={1.5} maxDistance={80}
+    maxPolarAngle={Math.PI * .49} smoothTime={.17} draggingSmoothTime={.072} enabled={!introActive} />;
 }
 
-/** Reports the first rendered frames to the transition director (the veil opens on it). */
+/** Start the final movement once the new scene has rendered a frame. */
 function FirstFrame({ navId }: { navId: number }) {
   const frames = useRef(0);
   useFrame(({ size }) => {
@@ -191,7 +190,7 @@ function Renderer({ high, liveShadows, id }: { high: boolean; liveShadows: boole
     gl.toneMapping = THREE.ACESFilmicToneMapping;
     gl.toneMappingExposure = 1.05;
     gl.shadowMap.enabled = high;
-    gl.shadowMap.type = THREE.PCFSoftShadowMap;
+    gl.shadowMap.type = THREE.PCFShadowMap;
   }, [gl, high]);
   // frozen shadows: render the map a few more frames (scene settling), then stop updating it
   useEffect(() => {
@@ -384,8 +383,9 @@ export function Surface({
             {children}
             <FirstFrame navId={navId} />
           </Suspense>
-          <CameraRig camera={camera} intro={intro} introActive={introActive} onIntroDone={onIntroDone} navId={navId} />
         </group>
+        <CameraRig camera={camera} intro={intro} introActive={introActive} onIntroDone={onIntroDone} navId={navId} />
+        <Flight navId={navId} />
         {high && glow > 0 ? (
           <EffectComposer multisampling={2}>
             <Bloom mipmapBlur luminanceThreshold={0.54} luminanceSmoothing={0.25} intensity={0.55 * glow} radius={0.75} />

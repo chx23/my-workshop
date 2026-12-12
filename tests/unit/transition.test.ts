@@ -9,7 +9,7 @@ const R02: Route = { name: 'level', world: 'cpu', lessonId: 'R02' };
 const L01: Route = { name: 'level', world: 'logic', lessonId: 'L01' };
 
 /** Fake clock + a hash that the director writes and the test "delivers" as a route change. */
-function rig(reduced = false) {
+function rig(reduced = false, load?: (r: Route) => Promise<unknown>) {
   let now = 0;
   let timers: { at: number; fn: () => void; id: number }[] = [];
   let nextId = 1;
@@ -33,7 +33,7 @@ function rig(reduced = false) {
     reducedMotion: () => reduced,
     accentFor: (r) => (r.name === 'map' ? 'gold' : r.world),
     titleFor: (r) => r.name,
-    preload: (r) => preloaded.push(r),
+    preload: (r) => { preloaded.push(r); return load?.(r); },
     onBeat: (phase, kind) => beats.push(`${phase}:${kind}`),
   });
   const advance = (ms: number) => {
@@ -81,11 +81,13 @@ describe('transition director', () => {
     r.d.stageReady(navId);
     expect(r.phase()).toBe('in');
     r.advance(IN_MS);
+    expect(r.phase()).toBe('in'); // a timer alone cannot tell that the lens has arrived
+    r.d.stageSettled(navId);
     expect(r.phase()).toBe('idle');
     expect(r.beats).toEqual(['out:dive', 'hold:dive', 'in:dive', 'idle:dive']);
   });
 
-  it('opens the veil after HOLD_MAX_MS when the new stage never reports', () => {
+  it('releases a pending arrival after HOLD_MAX_MS when the new stage never reports', () => {
     r.d.go(CPU);
     r.advance(OUT_MS);
     expect(r.phase()).toBe('hold');
@@ -93,6 +95,8 @@ describe('transition director', () => {
     expect(r.phase()).toBe('hold');
     r.advance(1);
     expect(r.phase()).toBe('in');
+    r.advance(IN_MS + HOLD_MAX_MS);
+    expect(r.phase()).toBe('idle');
   });
 
   it('ignores readiness from a stage mounted before the navigation (the old page)', () => {
@@ -126,6 +130,47 @@ describe('transition director', () => {
     expect(r.written).toEqual([R01]);
   });
 
+  it('ignores stale preload completion and cancels a reversal before changing history', async () => {
+    let ready!: () => void;
+    const slow = new Promise<void>((resolve) => { ready = resolve; });
+    const q = rig(false, async (route) => { if (route === L01) await slow; });
+    q.d.routeChanged(MAP);
+    q.d.go(L01);
+    q.advance(OUT_MS + 100);
+    expect(q.written).toEqual([]);
+    q.d.go(CPU, { at: [5, 6, 7] });
+    expect(q.d.store.getState().at).toEqual([5, 6, 7]);
+    await Promise.resolve();
+    q.advance(1);
+    expect(q.written).toEqual([CPU]);
+    ready();
+    await slow;
+    await Promise.resolve();
+    q.advance(2500);
+    expect(q.written).toEqual([CPU]);
+    q.d.go(R01);
+    q.d.go(CPU);
+    await Promise.resolve();
+    q.advance(500);
+    expect(q.written).toEqual([CPU]);
+    expect(q.phase()).toBe('idle');
+  });
+
+  it('lets manual camera control take over and only settles the active arrival', () => {
+    r.d.go(CPU);
+    r.d.interrupt();
+    r.advance(OUT_MS);
+    expect(r.written).toEqual([]);
+    r.d.go(CPU);
+    r.advance(OUT_MS);
+    const id = r.d.store.getState().navId;
+    r.d.stageReady(id);
+    r.d.stageSettled(id - 1);
+    expect(r.phase()).toBe('in');
+    r.d.stageSettled(id);
+    expect(r.phase()).toBe('idle');
+  });
+
   it('navigating to the current route does nothing', () => {
     r.d.go(MAP);
     expect(r.phase()).toBe('idle');
@@ -139,6 +184,8 @@ describe('transition director', () => {
     const navId = r.d.store.getState().navId;
     expect(r.d.consumeArrival(navId)).toBe('pop');
     r.advance(POP_IN_MS);
+    expect(r.phase()).toBe('in');
+    r.d.stageSettled(navId);
     expect(r.phase()).toBe('idle');
   });
 

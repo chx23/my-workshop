@@ -25,13 +25,13 @@ export const director = createDirector({
   reducedMotion: motionReduced,
   accentFor: (route: Route) => (route.name === 'map' ? 'var(--gold)' : `var(--w-${route.world})`),
   titleFor: (route: Route) => {
-    if (route.name === 'map') return '芯片地图';
+    if (route.name === 'map') return '像素之下';
     if (route.name === 'world') return WORLD_BY_ID[route.world].meta.title;
     const l = LESSON_BY_ID[route.lessonId];
     return l ? `${l.kind === 'sandbox' ? '沙盒' : l.id}  ${l.title}` : '';
   },
   preload: (route) => {
-    if (route.name === 'level') void getLevelLoader(route.lessonId)?.().catch(() => undefined);
+    if (route.name === 'level') return getLevelLoader(route.lessonId)?.();
   },
   onBeat: (phase, kind) => beatListeners.forEach((fn) => fn(phase, kind)),
 });
@@ -51,6 +51,9 @@ export function useTransitionState<T>(select: (s: DirectorState) => T): T {
 installStageBridge({
   currentNavId: () => director.store.getState().navId,
   ready: (navId) => director.stageReady(navId),
+  settled: (navId) => director.stageSettled(navId),
+  interrupt: () => director.interrupt(),
+  transfer: () => director.store.getState(),
   consumeArrival: (navId) => director.consumeArrival(navId),
   onLeave: (fn) =>
     onTransitionBeat((phase, kind) => {

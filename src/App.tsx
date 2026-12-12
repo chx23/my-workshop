@@ -9,7 +9,7 @@ import { WorldPage } from './platform/shell/WorldPage.tsx';
 import { startWorkspacePersistence, useWorkspace } from './platform/store.ts';
 import { hasWebGL, resolveQuality, prefersReducedMotion } from './platform/three/quality.ts';
 import { StageHost } from './platform/three/Surface.tsx';
-import { Veil } from './platform/transition/Veil.tsx';
+import { TravelStatus } from './platform/transition/TravelStatus.tsx';
 import { onTransitionBeat, setMotionOff, useTransitionState } from './platform/transition/runtime.ts';
 import { ToastHost, installGlassLight } from './platform/ui/kit.tsx';
 import './platform/shell/shell.css';
@@ -61,7 +61,7 @@ export function App() {
           <LevelPage key={route.lessonId} lessonId={route.lessonId} quality={quality} />
         )}
       </StageHost>
-      <Veil />
+      <TravelStatus />
       <ToastHost />
     </div>
   );

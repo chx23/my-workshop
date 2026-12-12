@@ -11,6 +11,10 @@ export interface StageBridge {
   currentNavId(): number;
   /** The Stage mounted with `navId` has rendered its first frames. */
   ready(navId: number): void;
+  settled(navId: number): void;
+  interrupt(): void;
+  transfer(): { phase: 'idle' | 'out' | 'hold' | 'in'; kind: ArrivalKind; navId: number;
+    at: Vec3 | null; origin: { readonly x: number; readonly y: number } | null };
   /** Arrival move owed to the Stage mounted with `navId` (returned once). */
   consumeArrival(navId: number): ArrivalKind | null;
   /** Subscribe to the leave beat: the current Stage plays its exit camera move. */
@@ -22,6 +26,9 @@ export interface StageBridge {
 const inert: StageBridge = {
   currentNavId: () => 0,
   ready: () => undefined,
+  settled: () => undefined,
+  interrupt: () => undefined,
+  transfer: () => ({ phase: 'idle', kind: 'dive', navId: 0, at: null, origin: null }),
   consumeArrival: () => null,
   onLeave: () => () => undefined,
   motionReduced: () => false,

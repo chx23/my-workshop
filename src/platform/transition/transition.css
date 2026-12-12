@@ -1,276 +1,48 @@
-/* ================= page transition veil ================= */
-@property --veil-r {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: 0px;
-}
-@property --veil-h {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: -30vmax;
-}
-
-.veil {
-  --veil-accent: var(--gold);
+.travel-contact {
   position: fixed;
-  inset: 0; /* the top bar (z 30) stays above the curtain as the one constant across pages */
-  z-index: 25;
   pointer-events: none;
-  display: none;
-  contain: strict;
-}
-.veil:not([data-phase='idle']) {
-  display: block;
-}
-/* swallow stray clicks only while leaving */
-.veil[data-phase='out'], .veil[data-phase='hold'] {
-  pointer-events: auto;
-}
-
-.veil__iris {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(circle at var(--ox) var(--oy), color-mix(in srgb, var(--veil-accent) 38%, transparent) 0, transparent 34vmax),
-    radial-gradient(ellipse at 50% 120%, color-mix(in srgb, var(--veil-accent) 14%, transparent), transparent 70%),
-    var(--wafer);
-  clip-path: circle(var(--veil-r) at var(--ox) var(--oy));
-  -webkit-mask-image: radial-gradient(circle at 50% 52%, transparent var(--veil-h), #000 calc(var(--veil-h) + 22vmax));
-  mask-image: radial-gradient(circle at 50% 52%, transparent var(--veil-h), #000 calc(var(--veil-h) + 22vmax));
-}
-
-/* die-grid etched into the curtain */
-.veil__grid {
-  position: absolute;
-  inset: 0;
-  opacity: 0.5;
-  background:
-    repeating-linear-gradient(0deg, color-mix(in srgb, var(--veil-accent) 10%, transparent) 0 1px, transparent 1px 48px),
-    repeating-linear-gradient(90deg, color-mix(in srgb, var(--veil-accent) 10%, transparent) 0 1px, transparent 1px 48px);
-  -webkit-mask-image: radial-gradient(circle at var(--ox) var(--oy), #000, transparent 60vmax);
-  mask-image: radial-gradient(circle at var(--ox) var(--oy), #000, transparent 60vmax);
-}
-
-/* warp streaks radiating from the origin */
-.veil__streaks {
-  position: absolute;
-  inset: 0;
-  transform-origin: var(--ox) var(--oy);
-  background: repeating-conic-gradient(
-    from 0deg at var(--ox) var(--oy),
-    color-mix(in srgb, var(--veil-accent) 55%, transparent) 0deg 0.35deg,
-    transparent 0.35deg 4.6deg
-  );
-  -webkit-mask-image: radial-gradient(circle at var(--ox) var(--oy), transparent 4vmax, #000 14vmax, transparent 70vmax);
-  mask-image: radial-gradient(circle at var(--ox) var(--oy), transparent 4vmax, #000 14vmax, transparent 70vmax);
-  opacity: 0;
-  mix-blend-mode: screen;
-}
-
-/* a ring of light at the origin */
-.veil__core {
-  position: absolute;
-  left: var(--ox);
-  top: var(--oy);
-  width: 18vmax;
-  height: 18vmax;
-  margin: -9vmax 0 0 -9vmax;
+  z-index: 31;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--veil-accent) 70%, transparent),
-    0 0 60px 10px color-mix(in srgb, var(--veil-accent) 35%, transparent),
-    inset 0 0 40px color-mix(in srgb, var(--veil-accent) 40%, transparent);
-  opacity: 0;
-  transform: scale(0.2);
+  border: 1px solid;
+  translate: -50% -50%;
+  animation: contact 210ms var(--ease-out) both;
 }
-
-.veil__title {
+@keyframes contact { from { scale: .35; } to { scale: 2.2; opacity: 0; } }
+.travel-loading, .app .level-loading[aria-live] {
   position: absolute;
+  z-index: 26;
   left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  font-size: var(--t-xl);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  white-space: pre;
-  color: transparent;
-  background: linear-gradient(100deg, var(--ink-3) 30%, var(--ink) 48%, var(--veil-accent) 52%, var(--ink-3) 70%) 0 0 / 300% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  opacity: 0;
+  bottom: 9%;
+  translate: -50%;
+  height: auto;
+  padding: .6em 1.4em;
+  background: var(--film);
+  border-radius: var(--r-sm);
+  font-size: var(--t-sm);
+  color: var(--ink);
+  pointer-events: none;
+  animation: waiting 150ms 300ms var(--ease-out) backwards;
 }
-
-/* Same-world transfers trace a lateral band, matching the camera truck. */
-.veil[data-kind='slide'] .veil__iris {clip-path:none; mask-image:none;}
-.veil[data-kind='slide'] :is(.veil__core,.veil__streaks) {display:none;}
-.veil[data-kind='slide'][data-phase='out'] .veil__iris {
-  animation: travel-in 260ms var(--ease-io) both;
-}
-.veil[data-kind='slide'][data-phase='in'] .veil__iris {
-  animation: travel-out 410ms var(--ease-out) both;
-}
-@keyframes travel-in {from {transform:translateX(100%)}}
-@keyframes travel-out {to {transform:translateX(-100%)}}
-/* ---- beats ---- */
-.veil[data-phase='out'] .veil__iris {
-  animation: veil-close 260ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
-}
-.veil[data-phase='out'] .veil__streaks {
-  animation: veil-streaks 260ms ease-in forwards;
-}
-.veil[data-phase='out'] .veil__core {
-  animation: veil-core 260ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
-}
-.veil[data-phase='hold'] .veil__iris {
-  --veil-r: 160vmax;
-}
-.veil[data-phase='hold'] .veil__title {
-  animation:
-    veil-title-in 200ms 300ms var(--ease-out) forwards,
-    veil-shimmer 1.4s linear infinite;
-}
-.veil[data-phase='in'] .veil__iris {
-  --veil-r: 160vmax;
-  animation: veil-open 410ms cubic-bezier(0.33, 0, 0.12, 1) forwards;
-}
-.veil[data-phase='in'][data-kind='pop'] .veil__iris {
-  animation: veil-open 230ms cubic-bezier(0.33, 0, 0.12, 1) forwards;
-  opacity: 0.85;
-}
-
-@keyframes veil-close {
-  from {
-    --veil-r: 0px;
-  }
-  to {
-    --veil-r: 160vmax;
-  }
-}
-@keyframes veil-open {
-  from {
-    --veil-h: -30vmax;
-  }
-  to {
-    --veil-h: 150vmax;
-  }
-}
-@keyframes veil-streaks {
-  0% {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-  60% {
-    opacity: 0.36;
-  }
-  100% {
-    opacity: 0.25;
-    transform: scale(1.5);
-  }
-}
-@keyframes veil-core {
-  0% {
-    opacity: 0;
-    transform: scale(0.2);
-  }
-  35% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: scale(3.2);
-  }
-}
-@keyframes veil-title-in {
-  from {
-    opacity: 0;
-    letter-spacing: 0.24em;
-  }
-  to {
-    opacity: 1;
-    letter-spacing: 0.04em;
-  }
-}
-@keyframes veil-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -50% 0;
-  }
-}
-
-/* ================= panels leave with the old page ================= */
-.app[data-transition='out'] :is(.map-hero, .map-index, .map-controls, .map-caption, .world-panel, .level-hud, .level-tools, .level-side, .level-dock, .payoff) {
-  opacity: 0;
-  translate: 0 9px;
-  transition:
-    opacity 260ms var(--ease-io),
-    translate 240ms var(--ease-io);
+@keyframes waiting { from { opacity: 0; } }
+.app[data-transition='out'] :is(.map-hero, .map-controls, .world-panel, .level-hud, .level-tools, .level-side, .level-dock, .payoff) {
+  opacity: .58;
+  transition: opacity 140ms var(--ease-io);
 }
 .app[data-transition='out'] .stage canvas ~ div {
   opacity: 0;
-  transition: opacity 140ms linear;
+  transition: opacity 125ms linear;
 }
-
-/* ================= and the new page's panels arrive ================= */
-@keyframes panel-in {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 18px, 0) scale(0.985);
-  }
+@keyframes dock {
+  from { opacity: 0; translate: var(--dock-x,0) var(--dock-y,7px); }
 }
-@keyframes panel-in-side {
-  from {
-    opacity: 0;
-    transform: translate3d(24px, 0, 0);
-  }
+.map-hero > *, .map-index, .world-panel, .level-hud,
+.page--level:not([data-phase='intro']) :is(.level-side,.level-dock) {
+  animation: dock 240ms var(--ease-out) backwards;
 }
-@keyframes panel-in-left {
-  from {
-    opacity: 0;
-    transform: translate3d(-24px, 0, 0);
-  }
-}
-.map-hero > * {
-  animation: panel-in 380ms var(--ease-out) backwards;
-  animation-delay: calc(20ms + var(--i, 0) * 35ms);
-}
-.map-index {
-  animation: panel-in 380ms 90ms var(--ease-out) backwards;
-}
-.world-panel {
-  animation: panel-in-left 380ms 140ms var(--ease-out) backwards;
-}
-.level-hud {
-  animation: panel-in 350ms 100ms var(--ease-out) backwards;
-}
-.page--level:not([data-phase='intro']) .level-side {
-  animation: panel-in-side 380ms 60ms var(--ease-out) backwards;
-}
-.page--level:not([data-phase='intro']) .level-dock {
-  animation: panel-in 380ms 80ms var(--ease-out) backwards;
-}
-.page--level.level--workspace:not([data-phase='intro']) .level-dock {
-  animation-name: panel-in-left;
-}
-/* entrances wait behind the closed veil and start when it opens */
-.app[data-transition='hold'] :is(.map-hero > *, .map-index, .world-panel, .level-hud, .level-side, .level-dock) {
-  animation-play-state: paused;
-}
-.map-hero > :nth-child(2) {
-  --i: 1;
-}
-.map-hero > :nth-child(3) {
-  --i: 2;
-}
-.map-hero > :nth-child(4) {
-  --i: 3;
-}
-.map-hero > :nth-child(n + 5) {
-  --i: 4;
-}
-
-/* in-app "reduced motion" switch mirrors the OS setting */
+.world-panel, .level--workspace .level-dock { --dock-x: -15px; --dock-y: 0; }
+.level-side { --dock-x: 15px; --dock-y: 0; }
 .app[data-motion='reduced'] *,
 .app[data-motion='reduced'] *::before,
 .app[data-motion='reduced'] *::after {

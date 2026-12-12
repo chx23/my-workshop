@@ -3,6 +3,7 @@ import type { Prefs } from './prefs.ts';
 import type { score } from './score.ts';
 export type { SoundName, VoiceOptions };
 
+const MIX_GAIN = 1.9;
 const QUIET_GAP: Partial<Record<SoundName, number>> = {
   hover: 0.13, pluck: 0.065, tick: 0.044, whoosh: 0.16, arrive: 0.16, swell: 1.7, wall: 0.10,
 };
@@ -36,7 +37,7 @@ export class SoundEngine {
     if (!AC) return;
     const ctx = this.ctx = new AC();
     this.master = ctx.createGain();
-    this.master.gain.value = 0.86;
+    this.master.gain.value = 0;
     this.music = ctx.createGain();
     this.effects = ctx.createGain();
     this.duck = ctx.createGain();
@@ -78,7 +79,7 @@ export class SoundEngine {
     if (audible && ctx.state === 'suspended') void ctx.resume();
     this.music.gain.setTargetAtTime(this.prefs.music / 100, ctx.currentTime, 0.025);
     this.effects.gain.setTargetAtTime(this.prefs.effects / 100, ctx.currentTime, 0.025);
-    this.master.gain.setTargetAtTime(audible ? 0.86 : 0, ctx.currentTime, audible ? 0.09 : 0.016);
+    this.master.gain.setTargetAtTime(audible ? MIX_GAIN : 0, ctx.currentTime, audible ? 0.09 : 0.016);
     if (!audible) {
       this.sleepTimer = window.setTimeout(() => {
         if (ctx.state === 'running') void ctx.suspend();

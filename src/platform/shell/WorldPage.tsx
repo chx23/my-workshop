@@ -2,7 +2,7 @@ import { useDepthWheel, enterByWheel } from '../transition/useDepthWheel.ts';
 import { positionFor } from '../map/WorldMachines.tsx';
 import { WorldIcon } from './WorldIcon.tsx';
 import { useMemo, useState } from 'react';
-import { WORLD_BY_ID, getMissingPrerequisites, getResumeLesson, warmLesson, getLevelLoader } from '../catalog.ts';
+import { LESSON_BY_ID, WORLD_BY_ID, getMissingPrerequisites, getResumeLesson, warmLesson, getLevelLoader } from '../catalog.ts';
 import { challenges, challengeProgress, nodeRecords, continueAt, challengeByStep } from '../challenges.ts';
 import { isLessonUnlocked, type ResolvedQuality, type WorldId } from '../contracts.ts';
 import { WorldScene } from '../map/WorldScene.tsx';
@@ -19,6 +19,7 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
   const nodes = useMemo(() => challenges.filter((item) => item.world === world), [world]);
   const records = useMemo(() => nodeRecords(ws), [ws]);
   const entry = (id: string) => continueAt(challengeByStep[id], ws);
+  const canOpen = (id: string) => isLessonUnlocked(LESSON_BY_ID[entry(id)], ws.completions, ws.unlockMode);
   const resume = challengeByStep[getResumeLesson(world, ws.completions, ws.unlockMode).id];
   const preview = (id: string | null) => {
     setHovered(id);
@@ -26,9 +27,8 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
   };
 
   const open = (id: string, opts?: NavigateOptions) => {
-    const lesson = mod.lessons.find((l) => l.id === id);
-    if (!lesson) return;
-    if (!isLessonUnlocked(lesson, ws.completions, ws.unlockMode)) {
+    const lesson = LESSON_BY_ID[entry(id)];
+    if (!canOpen(id)) {
       const missing = getMissingPrerequisites(lesson, ws.completions).map((l) => `${l.id} ${l.title}`);
       toast(`这一关需要先完成：${missing.join('、')}`, 'info', {
         label: '全部解锁',
@@ -44,7 +44,7 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
 
   useDepthWheel((deeper) => {
     if (deeper && hovered) {
-      if (isLessonUnlocked(challengeByStep[hovered], ws.completions, ws.unlockMode)) enterByWheel(entry(hovered));
+      if (canOpen(hovered)) enterByWheel(entry(hovered));
       open(hovered);
     } else if (!deeper) navigate({ name: 'map' });
   }, !!hovered);
@@ -61,7 +61,7 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
           world={mod.meta}
           lessons={nodes}
           completions={records}
-          unlockMode={ws.unlockMode}
+          canOpen={canOpen}
           currentId={resume?.id ?? null}
           hovered={hovered}
           onHover={preview}
@@ -102,8 +102,8 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
           <ol className="world-panel__list" data-testid={`lesson-rail-${world}`}>
             {nodes.map((l) => {
               const done = records[l.id];
-              const unlocked = isLessonUnlocked(l, ws.completions, ws.unlockMode);
-              const ready = Boolean(getLevelLoader(l.id));
+              const unlocked = canOpen(l.id);
+              const ready = Boolean(getLevelLoader(entry(l.id)));
               return (
                 <li key={l.id}>
                   <button

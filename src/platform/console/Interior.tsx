@@ -252,7 +252,7 @@ export function Interior(props: InteriorProps) {
       <pointLight position={[6, height(level) + 4, -4]} intensity={56} color="#ffc886" distance={14} />
       {level >= 1 && level < 5 && write && <FlowPath points={signal} active speed={1.25} radius={0.024} color={COLORS.gold} />}
       <Layer index={0} depth={level} open={open}>
-        <Housing move={props.move} dir={props.dir} take={props.take} inspect={props.inspect} reset={props.back} />
+        <Housing active={level === 0} move={props.move} dir={props.dir} take={props.take} inspect={props.inspect} reset={props.back} />
         <group position={[0, 0.94, 0]}>
           <Display frame={frame} colors={colors} focus={focus} memory={false} pick={level === 0 ? props.pick : undefined} search={search} />
         </group>

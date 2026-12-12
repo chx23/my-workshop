@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import * as T from 'three';
 import type { Direction, MazeFrame } from '../../worlds/registry.ts';
 import { useBenchDrag } from '../three/useBenchDrag.ts';
-import { COLORS, FlowPath, InstancedCells, type V3 } from '../three/primitives.tsx';
+import { COLORS, FlowPath, InstancedCells, Label, type V3 } from '../three/primitives.tsx';
 import { Parts, STEEL, GOLD, GRAPHITE, MicroCells } from '../map/Hardware.tsx';
 import { circuitTexture } from '../three/textures.ts';
 import type { Snapshot } from './search.ts';
@@ -183,15 +183,22 @@ export function Display({
         <meshBasicMaterial color={COLORS.ink} toneMapped={false} />
       </mesh>
       {!memory && <Ring p={center(15, 0.1)} r={0.317} w={0.031} color={COLORS.green} lit />}
+      {search &&
+        !search.found &&
+        search.queue.map(({ cell }, rank) => (
+          <Label key={cell} position={center(cell, 0.58)} tone="gold">
+            {rank + 1}
+          </Label>
+        ))}
       {points && <InstancedCells cells={points} emissive={3} />}
       {path && path.length > 1 && <FlowPath points={path} radius={0.048} color={search?.found ? COLORS.green : COLORS.gold} active />}
     </group>
   );
 }
 
-function Stick({ move, take, dir }: { move: (d: Direction) => void; take: () => void; dir: Direction | null }) {
+function Stick({ move, take, dir, active }: { active: boolean; move: (d: Direction) => void; take: () => void; dir: Direction | null }) {
   const stem = useRef<T.Group>(null);
-  const begin = useBenchDrag(true);
+  const begin = useBenchDrag(active);
   const lean = useRef({ x: 0, z: 0 });
   function down(e: ThreeEvent<PointerEvent>) {
     if (e.button !== 0) return;
@@ -220,8 +227,8 @@ function Stick({ move, take, dir }: { move: (d: Direction) => void; take: () => 
   return (
     <group
       position={[-5.35, 0.61, 0.35]}
-      onPointerDown={down}
-      onPointerOver={() => (document.body.style.cursor = 'grab')}
+      onPointerDown={active ? down : undefined}
+      onPointerOver={active ? () => (document.body.style.cursor = 'grab') : undefined}
       onPointerOut={() => (document.body.style.cursor = '')}
     >
       <Knob p={[0, 0, 0]} r={1.18} h={0.16} color={black} />
@@ -260,12 +267,14 @@ for (const x of [-5.36, 5.36]) {
 for (let i = 0; i < 44; i++) ribs.push([[(i - 21.5) * 0.23, -0.13, 4.431], [0.135, 0.16, 0.02], i % 9 === 0 ? GOLD : GRAPHITE]);
 for (const [x, z] of screws) ribs.push([[x, 0.655, z], [0.182, 0.016, 0.037], black, 0.8]);
 export function Housing({
+  active,
   move,
   take,
   dir,
   inspect,
   reset,
 }: {
+  active: boolean;
   move: (d: Direction) => void;
   take: () => void;
   dir: Direction | null;
@@ -288,7 +297,7 @@ export function Housing({
       <Ink text="CS  /  16" w={2.75} p={[-5.38, 0.627, -2.39]} color={COLORS.ink} />
       <Ink text="PX—06" w={2.92} p={[5.34, 0.627, -2.39]} />
       <Ink text="MATRIX   16 × 16" w={3.01} p={[0, 0.624, 4.112]} />
-      <Stick move={move} dir={dir} take={take} />
+      <Stick active={active} move={move} dir={dir} take={take} />
       {(
         [
           [-0.66, 5.82, amber, inspect],
@@ -298,12 +307,38 @@ export function Housing({
         <group
           key={x}
           position={[x, 0.62, z]}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (e.delta < 5) run();
+          onPointerDown={
+            active
+              ? (e) => {
+                  e.stopPropagation();
+                  e.eventObject.position.y = 0.52;
+                }
+              : undefined
+          }
+          onPointerUp={(e) => {
+            e.eventObject.position.y = 0.62;
           }}
-          onPointerOver={() => (document.body.style.cursor = 'pointer')}
-          onPointerOut={() => (document.body.style.cursor = '')}
+          onClick={
+            !active
+              ? undefined
+              : (e) => {
+                  e.stopPropagation();
+                  if (e.delta < 5) run();
+                }
+          }
+          onPointerOver={
+            active
+              ? (e) => {
+                  document.body.style.cursor = 'pointer';
+                  e.eventObject.scale.setScalar(1.045);
+                }
+              : undefined
+          }
+          onPointerOut={(e) => {
+            document.body.style.cursor = '';
+            e.eventObject.scale.setScalar(1);
+            e.eventObject.position.y = 0.62;
+          }}
         >
           <Knob p={[0, 0, 0]} r={0.756} h={0.09} color={black} />
           <Ring p={[0, 0.066, 0]} r={0.655} w={0.046} color={STEEL} />

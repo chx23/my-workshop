@@ -143,3 +143,42 @@ test('wheel over a real map node drills into the lesson and reverses back', asyn
   await expect(page).toHaveURL(/#\/w\/bits$/);
   await expectNoErrors(guards);
 });
+
+test('returning from R04 demo isolates CodeMirror undo history from the personal editor', async ({ page }) => {
+  await openApp(page, '#/w/cpu/R04', { key: V2_KEY, value: demoWorkspace() });
+  const editor = page.getByTestId('asm-editor').locator('.cm-content');
+  const original = await editor.innerText();
+  await page.getByTestId('auto-solve-btn').click();
+  await page.getByTestId('auto-solve-speed-4').click();
+  await expect(page.getByTestId('asm-out')).toHaveText('50', { timeout: 30000 });
+  expect(await editor.innerText()).not.toEqual(original);
+  await page.getByTestId('reset-level-btn').click();
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+z');
+  expect(await editor.innerText()).toEqual(original);
+  await page.getByTestId('submit-grade-btn').click();
+  await expect(page.getByTestId('submission-banner')).toContainText('通过 0 / 4');
+});
+
+test('sparse legacy progress opens the unlocked second step in guided mode', async ({ page }) => {
+  const completions = { L01: { lessonId: 'L01', origin: 'user', completedAt: '2026-12-01T00:00:00.000Z', hintsUsed: 0 } };
+  await openApp(page, '#/w/logic', { key: V2_KEY, value: demoWorkspace({ completions, unlockMode: 'guided' }) });
+  const item = page.getByTestId('rail-lesson-L01');
+  await expect(item).toHaveAttribute('data-locked', 'false');
+  await item.click();
+  await expect(page.getByTestId('level-page')).toHaveAttribute('data-lesson', 'L02');
+  await expect(page.getByTestId('topbar-progress-badge')).toContainText('0/70');
+});
+
+test('automatic movement invalidates an earlier colour undo even after browser Back', async ({ page }) => {
+  await openApp(page, '#/play/maze');
+  await page.getByTestId('dive').click();
+  await page.getByRole('button', { name: '颜色 9', exact: true }).click();
+  await page.goBack();
+  await page.getByText('自动寻路').click();
+  await expect(page.getByTestId('maze-position')).toContainText('1 步', { timeout: 16000 });
+  await page.getByTestId('dive').click();
+  await expect(page.getByText('恢复进入实验前的颜色')).toBeDisabled();
+  await page.getByText('返回游戏', { exact: true }).click();
+  await expect(page.getByTestId('maze-position')).not.toContainText('0 步');
+});

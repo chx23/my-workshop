@@ -38,8 +38,8 @@ describe('Homework 8 on the console', () => {
     // Adjacency transcribed as cell IDs in the exercise traversal order.
     const adjacent = [
       [4], [2, 5], [1, 3, 6], [2, 7],
-      [0, 8], [1, 6, 9], [5, 2], [3, 11],
-      [4, 9], [8, 5, 13], [11, 14], [10, 7, 15],
+      [0, 8], [1, 6, 9], [5, 2, 10], [3, 11],
+      [4, 9], [8, 5, 13], [6, 11, 14], [10, 7, 15],
       [13], [12, 9, 14], [13, 10], [11],
     ];
     for (const [cell, edges] of adjacent.entries()) {

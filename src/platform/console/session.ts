@@ -23,7 +23,6 @@ export function restore(machine: Machine, raw: string | null): Session {
     !digit(s.steps, Number.MAX_SAFE_INTEGER) ||
     !digit(s.focus, 255) ||
     !Array.isArray(s.inputs) ||
-    s.inputs.length > 128 ||
     !s.inputs.every(valid)
   )
     throw Error('迷宫存档中的坐标、颜色或操作记录无效');
@@ -33,11 +32,10 @@ export function restore(machine: Machine, raw: string | null): Session {
 export function advance(machine: Machine, session: Session, input: Input): Session {
   const prev = session.frame;
   const frame = step(machine, prev, input);
-  const rebase = session.inputs.length >= 128;
   return {
-    start: rebase ? prev.cell : session.start,
-    color: rebase ? prev.color : session.color,
-    inputs: rebase ? [input] : [...session.inputs, input],
+    start: session.start,
+    color: session.color,
+    inputs: [...session.inputs, input],
     focus: indexOfPlayer(frame),
     frame,
     steps: session.steps + Number(frame.cell !== prev.cell),

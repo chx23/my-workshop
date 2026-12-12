@@ -13,8 +13,19 @@ it('traces the handout queue and both scoring regimes, replaying each path in Mi
       expect(path.discovered).toEqual([0, 4, 8, 9, 5, 13, 1, 6, 12, 14, 2, 10, 3, 11, 7, 15]);
       expect(path.expanded).toHaveLength(14);
     }
-    if (strategy === 'greedy') expect([path.discovered.length, path.expanded.length]).toEqual([12, 8]);
+    if (strategy === 'greedy') {
+      expect(path.discovered).toEqual([0, 4, 8, 9, 5, 13, 12, 14, 10, 6, 11, 7, 15]);
+      expect(path.expanded).toHaveLength(8);
+    }
   }
+});
+it('restores the entire history of a long game, including writes outside the latest turn', async () => {
+  const m = await loadMaze();
+  let s = advance(m, start(m), 'up');
+  for (let i = 0; i < 128; i++) s = advance(m, s, 'left');
+  const { frame, ...log } = s;
+  expect(restore(m, JSON.stringify(log)).frame.last).toEqual(frame.last);
+  expect(frame.last[0xd2]?.before).toBe(5);
 });
 it('replays only logged inputs, including black, blocked and same-color writes', async () => {
   const m = await loadMaze();

@@ -102,15 +102,18 @@ function Patrol({ active, stop }: { active: boolean; stop: () => void }) {
     c.getTarget(target, false);
     const t = (scratch.t += Math.min(0.06, dt));
     const w = 1 - Math.exp(-dt * 2.7);
+    // Every close-up returns to the wide frame before the next motion.
+    const sweep = Math.max(0, Math.sin((t * Math.PI) / 10 - 1.65)) ** 4;
+    const focus = Math.cos((t * Math.PI) / 20 - 1.61) * -4.75 * sweep;
     eye.lerp(
       goal.set(
-        4.35 + Math.sin(t * 0.29) * 1.85 + pointer.x * 0.45,
-        14.9 + Math.sin(t * 0.34) * 0.84,
-        11.35 + Math.cos(t * 0.29) * 0.68 + pointer.y * 0.4
+        4.35 + Math.sin(t * 0.29) * 1.85 + pointer.x * 0.45 + focus,
+        14.9 + Math.sin(t * 0.34) * 0.84 - sweep * 4.6,
+        11.35 + Math.cos(t * 0.29) * 0.68 + pointer.y * 0.4 - sweep * 3.35
       ),
       w
     );
-    target.lerp(goal.set(-0.08 + 0.22 * Math.sin(t * 0.48), 0.68, 0.15), w);
+    target.lerp(goal.set(focus - 0.08 + 0.22 * Math.sin(t * 0.48), 0.68, 0.15), w);
     void c.setLookAt(eye.x, eye.y, eye.z, target.x, target.y, target.z, false);
   });
   return null;
@@ -171,7 +174,6 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
       return;
     }
 
-    if (d === 0 && depth > 0) setPrior(undefined);
     if (d !== depth) sfx(d === 4 ? 'compile' : 'signal', { pitch: d < depth ? 0.8 : 1.08 });
     goDepth(d);
   }
@@ -190,6 +192,7 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
     else if (i === session.focus && depth < 3 && (depth < 2 || frame.last[i])) go(depth + 1);
   }
   const play = (d: Direction) => {
+    setPrior(undefined);
     const next = advance(machine, current!, d);
     save(next);
     setDir(d);
@@ -200,7 +203,6 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
   const move = (d: Direction) => {
     take();
     stop();
-    setPrior(undefined);
     if (depth !== 0) goDepth(0);
     play(d);
   };
@@ -264,9 +266,9 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
       setReplay({ ...replay, walked: replay.walked + 1, running: replay.running && replay.walked + 1 < snapshot.active.path.length });
     } else setReplay({ ...replay, cursor: replay.cursor + 1 });
   };
-  const latest = useRef({ move, go, onStep, take });
+  const latest = useRef({ move, go, onStep });
   useLayoutEffect(() => {
-    latest.current = { move, go, onStep, take };
+    latest.current = { move, go, onStep };
   });
   useEffect(() => {
     if (!replay?.running || depth !== 0) return;
@@ -353,7 +355,7 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
           step={step}
           toggle={toggle}
           inspect={() => (depth < 1 ? pick(focus) : go(depth + 1))}
-          back={() => go(depth <= 0 ? -1 : depth - 1)}
+          back={() => (home ? (take(), expand(!exploded)) : go(depth - 1))}
         />
         <Patrol active={auto && !exploded} stop={take} />
         {home && (

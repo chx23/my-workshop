@@ -92,6 +92,7 @@ function Algorithm({
         <div className="frontier" aria-live="polite">
           <div>
             已发现 {snapshot.discovered.length} 格　展开 {snapshot.expanded.length} 格
+            {!snapshot.found && <small>　金色数字表示当前队列顺序</small>}
           </div>
           <div className="queue">
             {snapshot.found ? '路径' : '候选'}　{snapshot.active.path.map((d) => arrows[d]).join(' ') || '起点'}
@@ -250,7 +251,7 @@ export function Readout(props: Props) {
           <div className="formula mono" data-testid="source-call">
             L{write.line}　{write.code}
           </div>
-          <pre className="code-slice">
+          <pre tabIndex={0} role="region" aria-label="本次写入的源码" className="code-slice">
             {machine.source
               .split('\n')
               .slice(Math.max(0, write.line - 4), write.line + 2)

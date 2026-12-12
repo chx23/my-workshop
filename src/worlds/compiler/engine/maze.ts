@@ -14,7 +14,7 @@ export type Direction = (typeof directions)[number];
 // Homework 8 uses one-based (row, column), starting at the lower left. Each
 // passage appears exactly once here. Mini-C stores right + 2 * up per cell.
 const horizontal = [[2, 3], [2], [1, 3], [1, 2]];
-const vertical = [[1, 2, 3, 4], [1, 2, 4], [2, 3, 4], []];
+const vertical = [[1, 2, 3, 4], [1, 2, 3, 4], [2, 3, 4], []];
 const openings = Array.from({ length: 16 }, (_, cell) => {
   const row = cell >> 2;
   const col = (cell % 4) + 1;

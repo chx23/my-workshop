@@ -1,8 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import type { CompletionRecord, LessonMeta, UnlockMode, WorldMeta } from '../contracts.ts';
-import { isLessonUnlocked } from '../contracts.ts';
+import type { CompletionRecord, LessonMeta, WorldMeta } from '../contracts.ts';
 import { COLORS, ChipBlock, DieFloor, FlowPath, Label, PulseRing, type V3 } from '../three/primitives.tsx';
 
 import { positionFor, Machine, nodesFor } from './WorldMachines.tsx';
@@ -101,7 +100,7 @@ export function WorldScene({
   world,
   lessons,
   completions,
-  unlockMode,
+  canOpen,
   currentId,
   hovered,
   onHover,
@@ -110,7 +109,7 @@ export function WorldScene({
   world: WorldMeta;
   lessons: readonly LessonMeta[];
   completions: Readonly<Record<string, CompletionRecord>>;
-  unlockMode: UnlockMode;
+  canOpen: (id: string) => boolean;
   currentId: string | null;
   hovered: string | null;
   onHover: (id: string | null) => void;
@@ -153,7 +152,7 @@ export function WorldScene({
           done={Boolean(completions[l.id])}
           world={world.id}
           demo={Boolean(completions[l.id] && completions[l.id].origin !== 'user')}
-          unlocked={isLessonUnlocked(l, completions, unlockMode)}
+          unlocked={canOpen(l.id)}
           current={currentId === l.id}
           hovered={hovered === l.id}
           onHover={onHover}

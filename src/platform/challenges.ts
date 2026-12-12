@@ -40,5 +40,5 @@ export function nodeRecords(ws: UnifiedWorkspace) {
 }
 export function continueAt(item: ChallengeMeta, ws: UnifiedWorkspace) {
   const available = item.stepIds.filter((id) => isLessonUnlocked(LESSON_BY_ID[id], ws.completions, ws.unlockMode));
-  return available.find((id) => !ws.completions[id]) ?? available.find((id) => ws.completions[id].origin !== 'user') ?? item.id;
+  return available.find((id) => !ws.completions[id]) ?? available.find((id) => ws.completions[id].origin !== 'user') ?? available[0] ?? item.id;
 }

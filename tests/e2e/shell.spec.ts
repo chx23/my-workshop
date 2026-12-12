@@ -14,7 +14,7 @@ import { useLocalChrome } from './helpers.ts';
 useLocalChrome();
 
 test.describe('v3 shell', () => {
-  test('map renders the 3D wafer and lists all eight worlds', async ({ page }) => {
+  test('map renders the 3D console and lists all eight worlds', async ({ page }) => {
     const guards = attachErrorGuards(page);
     await openApp(page);
     await expect(page.getByTestId('map-page')).toBeVisible();

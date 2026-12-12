@@ -392,7 +392,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
       </aside>
 
       <section className="level-dock" inert={phase === 'intro' || payoff} aria-label="操作区">
-        <Panel {...viewProps} />
+        <Panel key={autoOrigin.current ? 'demo' : 'personal'} {...viewProps} />
       </section>
 
       {payoff ? (

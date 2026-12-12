@@ -8,6 +8,7 @@ export function TokenOrbs({
   spacing,
   query,
   hot,
+  stagger = false,
   onPick,
   size = 0.42,
   colors,
@@ -17,6 +18,7 @@ export function TokenOrbs({
   spacing: number;
   query: number | null;
   hot?: number | null;
+  stagger?: boolean;
   onPick?: (i: number) => void;
   size?: number;
   colors?: readonly string[];
@@ -44,7 +46,7 @@ export function TokenOrbs({
               <sphereGeometry args={[size, 28, 28]} />
               <meshStandardMaterial color={c} emissive={c} emissiveIntensity={i === query ? 1 : 0.5} />
             </mesh>
-            <Label position={[p[0], p[1] - size - 0.45, p[2]]} size="md" tone={i === query ? 'gold' : 'default'} onClick={onPick ? () => onPick(i) : undefined}>
+            <Label position={[p[0], p[1] - size - (stagger ? 0.25 + (i % 2) * 0.47 : 0.45), p[2]]} size={stagger ? 'sm' : 'md'} tone={i === query ? 'gold' : 'default'} onClick={onPick ? () => onPick(i) : undefined}>
               {t}
             </Label>
           </group>

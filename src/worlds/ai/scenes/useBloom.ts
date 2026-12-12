@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
-import { prefersReducedMotion } from '../../../platform/three/quality.ts';
+import { stageBridge } from '../../../platform/three/stageBridge.ts';
 
 /**
  * Counts from 0 up to `total` over about `durationMs` every time `key` changes, so a result can
@@ -11,7 +11,7 @@ export function useBloom(total: number, key: unknown, durationMs = 2600): number
   const t = useRef(1);
   const last = useRef(total);
   useEffect(() => {
-    if (prefersReducedMotion()) {
+    if (stageBridge.motionReduced()) {
       t.current = 1;
       setShown(total);
       return;
@@ -27,7 +27,7 @@ export function useBloom(total: number, key: unknown, durationMs = 2600): number
   const acc = useRef(0);
   useFrame((_, dt) => {
     if (t.current >= 1) return;
-    t.current = Math.min(1, t.current + (dt * 1000) / durationMs);
+    t.current = stageBridge.motionReduced() ? 1 : Math.min(1, t.current + (dt * 1000) / durationMs);
     acc.current += dt;
     const next = Math.round(total * t.current);
     if ((acc.current > 0.08 || t.current >= 1) && next !== last.current) {

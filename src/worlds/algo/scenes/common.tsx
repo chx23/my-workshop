@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { prefersReducedMotion } from '../../../platform/three/quality.ts';
+import { stageBridge } from '../../../platform/three/stageBridge.ts';
 import type { V3 } from '../../../platform/three/primitives.tsx';
 
 /**
@@ -16,7 +16,7 @@ export function Glide({ to, speed = 7, scale = 1, children }: { to: V3; speed?: 
   useFrame((_, dt) => {
     const g = ref.current;
     if (!g) return;
-    if (first.current || prefersReducedMotion()) {
+    if (first.current || stageBridge.motionReduced()) {
       first.current = false;
       g.position.copy(target.current);
       g.scale.setScalar(scale);
@@ -44,7 +44,7 @@ export function useReplayClock(trigger: unknown, end: number): number {
       first.current = false;
       return;
     }
-    if (prefersReducedMotion()) return;
+    if (stageBridge.motionReduced()) return;
     start.current = performance.now();
     last.current = 0;
     setT(0);
@@ -52,7 +52,7 @@ export function useReplayClock(trigger: unknown, end: number): number {
   useFrame(() => {
     if (start.current === null) return;
     const e = (performance.now() - start.current) / 1000;
-    if (e >= end) {
+    if (stageBridge.motionReduced() || e >= end) {
       start.current = null;
       setT(end);
     } else if (e - last.current > 1 / 30) {

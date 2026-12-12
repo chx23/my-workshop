@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
-import { ChipBlock, COLORS, DieFloor, glowColor, GlowLine, Label, PulseRing, type V3 } from '../../../platform/three/primitives.tsx';
+import { ChipBlock, COLORS, DieFloor, glowColor, GlowLine, InstancedCells, Label, PulseRing, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
 import { useFxFlags } from '../../../platform/three/fxStore.ts';
 import { useStageCamera } from '../../../platform/three/Stage.tsx';
 import { stageBridge } from '../../../platform/three/stageBridge.ts';
@@ -200,6 +200,41 @@ function nextForkOf(prog: { code: readonly { op: string; v?: string }[] }, pc: n
   return ins && (ins.op === 'acquire' || ins.op === 'release') && ins.v ? ins.v : null;
 }
 
+/** Two copper tracks per seat terminate at the corresponding left and right resource. */
+function SeatSocket({ index, owners, active, blocked, high }: {
+  index: number; owners: readonly [number, number]; active: boolean; blocked: boolean; high: boolean;
+}) {
+  const pads = useMemo(() => {
+    const out: CellSpec[] = [];
+    for (let side = 0; side < 2; side++) {
+      const x = side ? 0.32 : -0.32;
+      const color = owners[side] === index ? COLORS.gold : owners[side] < 0 ? COLORS.ink3 : COLORS.oxide2;
+      out.push({ position: [x, 0.05, 0.55], scale: [0.09, 0.06, 1.72], color });
+      out.push({ position: [x, 0.09, 0.73], scale: [0.32, 0.09, 0.22], color });
+      if (high) {
+        for (let i = 0; i < 6; i++) {
+          out.push({ position: [side ? 0.62 : -0.62, 0.07, (i - 2.5) * 0.16], scale: [0.31, 0.1, 0.06], color: COLORS.ink2 });
+        }
+      }
+    }
+    return out;
+  }, [index, owners[0], owners[1], high]);
+  return (
+    <group position={polar(SEAT_R, angleOf(index), 0)} rotation-y={-angleOf(index)}>
+      <mesh position-y={0.025}>
+        <cylinderGeometry args={[0.84, 0.9, 0.05, 12]} />
+        <meshStandardMaterial color={COLORS.oxide2} metalness={0.75} roughness={0.24} />
+      </mesh>
+      <mesh position-y={0.065} rotation-x={-Math.PI / 2}>
+        <torusGeometry args={[0.81, 0.035, 6, high ? 64 : 24]} />
+        <meshStandardMaterial color={COLORS.ink2} metalness={0.8} roughness={0.23}
+          emissive={blocked ? COLORS.coral : active ? COLORS.gold : COLORS.ink3} emissiveIntensity={blocked || active ? 1.1 : 0.18} />
+      </mesh>
+      <InstancedCells size={1} cells={pads} emissive={0.5} />
+    </group>
+  );
+}
+
 export function DiningScene({ state, dispatch, autoPlaying, phase, grade }: LevelViewProps<O07State, O07Action>) {
   const { strategy, schedule, run } = activeRun(state);
   const sys = systemOf(strategy);
@@ -224,6 +259,11 @@ export function DiningScene({ state, dispatch, autoPlaying, phase, grade }: Leve
   }, [passed]);
   useFrame((_, dt) => {
     if (!passed || show.current === N || show.current < 0) return;
+    if (stageBridge.motionReduced()) {
+      show.current = N;
+      setTurn(-1);
+      return;
+    }
     clock.current += dt;
     if (clock.current >= TURN_S) {
       clock.current -= TURN_S;
@@ -250,6 +290,7 @@ export function DiningScene({ state, dispatch, autoPlaying, phase, grade }: Leve
     if (passed) useStageCamera.getState().focus(HOME_CAM.position, HOME_CAM.target);
   }, [passed]);
 
+  const owners = FORKS.map((v, k) => turn >= 0 ? (k === turn || k === (turn + 1) % N ? turn : -1) : s.vars[v] - 1);
   const hoverFork = hover !== null && canAct && canStep(sys, s, hover) && !isDone(sys, s, hover) ? nextForkOf(sys.programs[hover], s.pcs[hover]) : null;
   const eating = sys.programs.map((prog, i) => !isDone(sys, s, i) && prog.code[s.pcs[i]]?.op === 'noop');
 
@@ -287,6 +328,7 @@ export function DiningScene({ state, dispatch, autoPlaying, phase, grade }: Leve
         const movable = canAct && canStep(sys, s, i);
         return (
           <group key={i}>
+            <SeatSocket index={i} owners={[owners[i], owners[(i + 1) % N]]} active={isEating} blocked={blocked} high={shadows} />
             <ChipBlock
               position={pos}
               size={[1.1, 0.9, 1.1]}
@@ -311,7 +353,7 @@ export function DiningScene({ state, dispatch, autoPlaying, phase, grade }: Leve
 
       {FORKS.map((v, k) => {
         // During the pass show the eater holds both of his chopsticks; otherwise the real holder.
-        const owner = turn >= 0 ? (k === turn || k === (turn + 1) % N ? turn : -1) : s.vars[v] - 1;
+        const owner = owners[k];
         const held = owner >= 0;
         const a = forkAngle(k);
         const tint = turn >= 0 ? (held ? 'held' : 'free') : inCycle.has(v) ? 'cycle' : hoverFork === v ? 'hint' : held ? 'held' : 'free';

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
-import { COLORS, DieFloor, Label } from '../../../platform/three/primitives.tsx';
+import { COLORS, DieFloor, InstancedCells, Label, type CellSpec } from '../../../platform/three/primitives.tsx';
 import { GOAL } from '../engine/search/puzzle.ts';
 import { firstDeviation } from '../engine/search/treeSearch.ts';
 import { focusRound } from '../levels/common.ts';
@@ -13,16 +13,38 @@ const TREE_ORIGIN = [-1, 4.2, 0] as const;
 const MANUAL_LAYOUT = { ringGap: 2.3, levelGap: 1.3 } as const;
 
 /** Faint rings where layers 1–3 of the tree will grow, so the empty stage shows its shape. */
-function DepthRings({ reached }: { reached: number }) {
+function DepthRings({ reached, high }: { reached: number; high: boolean }) {
+  const stops = useMemo(() => {
+    const pads: CellSpec[] = [];
+    for (const depth of [1, 2, 3]) {
+      const r = depth * MANUAL_LAYOUT.ringGap;
+      const count = depth * (high ? 24 : 8);
+      for (let i = 0; i < count; i++) {
+        const a = Math.PI * 2 * i / count;
+        const major = i % depth === 0;
+        pads.push({
+          position: [TREE_ORIGIN[0] + r * Math.sin(a), TREE_ORIGIN[1] - depth * MANUAL_LAYOUT.levelGap - 0.31, r * Math.cos(a)],
+          scale: major ? [0.14, 0.105, 0.14] : [0.07, 0.07, 0.07],
+          color: depth <= reached ? COLORS.gold : COLORS.ink3,
+        });
+      }
+    }
+    return pads;
+  }, [reached, high]);
   return (
     <group>
+      <InstancedCells cells={stops} size={1} emissive={0.6} />
       {[1, 2, 3].map((d) => {
         const r = d * MANUAL_LAYOUT.ringGap;
         const y = TREE_ORIGIN[1] - d * MANUAL_LAYOUT.levelGap - 0.32;
         const lit = d <= reached;
         return (
           <group key={d} position={[TREE_ORIGIN[0], y, TREE_ORIGIN[2]]}>
-            <mesh rotation-x={-Math.PI / 2}>
+            <mesh rotation-x={-Math.PI / 2} position-y={-0.085}>
+              <torusGeometry args={[r, 0.105, 8, high ? 144 : 56]} />
+              <meshStandardMaterial color={COLORS.ink2} roughness={0.23} metalness={0.82} />
+            </mesh>
+            <mesh rotation-x={-Math.PI / 2} position-y={0.03}>
               <ringGeometry args={[r - 0.09, r + 0.09, 96]} />
               <meshBasicMaterial color={COLORS.world.ai} transparent opacity={lit ? 0.55 : 0.22} toneMapped={false} />
             </mesh>
@@ -49,7 +71,7 @@ function ManualTree({ state, dispatch, autoPlaying, quality, mode }: LevelViewPr
   const reached = tree.nodes.reduce((m, n) => Math.max(m, n.depth), 0);
   return (
     <>
-      <DepthRings reached={reached} />
+      <DepthRings reached={reached} high={quality === 'high'} />
       <SearchTree3D
         nodes={tree.nodes}
         shownExpansions={tree.order.length}

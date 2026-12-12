@@ -2,6 +2,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { sfx } from '../../../platform/audio/sfx.ts';
+import { stageBridge } from '../../../platform/three/stageBridge.ts';
 import { useFxFlags } from '../../../platform/three/fxStore.ts';
 import { COLORS, ChipBlock, Label, lerpColor } from '../../../platform/three/primitives.tsx';
 import { BLANK } from '../engine/turing.ts';
@@ -302,7 +303,7 @@ export function TapeArm({ color, state, tone, clock, onStep }: { color: string; 
       const vel = Number.isNaN(p.x) ? 0 : (x - p.x) / dt;
       p.x = x;
       const target = Math.max(-0.3, Math.min(0.3, -vel * 0.05));
-      p.lean += (target - p.lean) * (1 - Math.exp(-dt * 8));
+      p.lean = stageBridge.motionReduced() ? 0 : p.lean + (target - p.lean) * (1 - Math.exp(-dt * 8));
       g.rotation.z = p.lean;
     }
     const flash = Math.max(etchGlow(now - clock.stepAt), salute, hoverRef.current ? 0.35 : 0);
@@ -345,6 +346,16 @@ export function TapeArm({ color, state, tone, clock, onStep }: { color: string; 
           点一下：走一步
         </Label>
       ) : null}
+      {[-1, 1].map((side) => (
+        <group key={side} position={[SHOULDER[0] + side * 0.25, RAIL_Y, SHOULDER[2] + 0.21]}>
+          <mesh material={metal} rotation-x={Math.PI / 2}>
+            <cylinderGeometry args={[0.1, 0.11, 0.14, 16]} />
+          </mesh>
+          <mesh material={dark} rotation-x={Math.PI / 2} position-z={0.08}>
+            <cylinderGeometry args={[0.052, 0.052, 0.04, 6]} />
+          </mesh>
+        </group>
+      ))}
       <group ref={lean} position={[SHOULDER[0], SHOULDER[1], SHOULDER[2]]}>
         <mesh material={dark} position={[0, 0.14, 0]} castShadow={shadows}>
           <cylinderGeometry args={[0.09, 0.13, 0.2, 16]} />

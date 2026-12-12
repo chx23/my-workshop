@@ -50,13 +50,16 @@ export interface O04State {
   readonly first: readonly (string | null)[];
   readonly raced: readonly boolean[];
   readonly raceTick: number;
+  /** Optional timeline inspection, separate from the scored prediction. */
+  readonly inspect?: { policy: RaceKind; time: number };
 }
 
 export type O04Action =
   | { readonly type: 'selectRound'; readonly index: number }
   | { readonly type: 'pick'; readonly policy: RaceKind }
   | { readonly type: 'setAnswer'; readonly text: string }
-  | { readonly type: 'race' };
+  | { readonly type: 'race' }
+  | { readonly type: 'inspect'; readonly policy: RaceKind; readonly time: number };
 
 const isKind = (v: unknown): v is RaceKind => RACE_KINDS.includes(v as RaceKind);
 const isStr = (v: unknown): v is string => typeof v === 'string' && v.length <= 20;
@@ -88,10 +91,21 @@ export function prediction(s: O04State, round: number): string | null {
   return parseAnswer(s.answer) === null ? null : s.answer.trim();
 }
 
+export function queueAt(run: SimResult, time: number) {
+  const active = run.segments.find(seg => seg.start <= time && time < seg.end)?.pid;
+  // Workloads in this lesson have one CPU burst per process and no I/O.
+  const waiting = run.procs.filter(p => p.arrival <= time && time < p.finish && p.id !== active)
+    .sort((a, b) => run.segments.findIndex(s => s.pid === a.id && s.end > time) - run.segments.findIndex(s => s.pid === b.id && s.end > time));
+  return { active, waiting: waiting.map(p => p.id) };
+}
+
 export function reduceO04(s: O04State, a: O04Action): O04State {
   switch (a.type) {
     case 'selectRound':
-      return isIntIn(a.index, 0, N - 1) ? { ...s, round: a.index } : s;
+      return isIntIn(a.index, 0, N - 1) ? { ...s, round: a.index, inspect: undefined } : s;
+    case 'inspect':
+      if (!s.raced[s.round] || !isKind(a.policy) || !isIntIn(a.time, 0, raceOf(WORKLOADS[s.round])[a.policy].makespan)) return s;
+      return { ...s, inspect: { policy: a.policy, time: a.time } };
     case 'pick':
       return s.round < 2 && isKind(a.policy) ? { ...s, picks: setAt(s.picks, s.round, a.policy) } : s;
     case 'setAnswer':
@@ -99,7 +113,7 @@ export function reduceO04(s: O04State, a: O04Action): O04State {
     case 'race': {
       const p = prediction(s, s.round);
       if (p === null) return s;
-      return { ...s, raced: setAt(s.raced, s.round, true), first: s.first[s.round] === null ? setAt(s.first, s.round, p) : s.first, raceTick: s.raceTick + 1 };
+      return { ...s, raced: setAt(s.raced, s.round, true), first: s.first[s.round] === null ? setAt(s.first, s.round, p) : s.first, inspect: undefined, raceTick: s.raceTick + 1 };
     }
     default:
       return s;

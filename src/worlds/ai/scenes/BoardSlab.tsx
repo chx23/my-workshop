@@ -9,6 +9,8 @@ export function BoardSlab({
   tone = 'default',
   marks,
   cell = 0.78,
+  inspect,
+  selected,
 }: {
   board: Board;
   position: V3;
@@ -17,6 +19,8 @@ export function BoardSlab({
   /** Optional small number per cell (e.g. Manhattan distance of that tile). */
   marks?: readonly number[];
   cell?: number;
+  inspect?: (index:number) => void;
+  selected?: number;
 }) {
   return (
     <group position={[...position]}>
@@ -27,7 +31,9 @@ export function BoardSlab({
         const home = v === i + 1;
         return (
           <group key={i}>
-            <ChipBlock position={[x, 0, z]} size={[cell * 0.9, 0.22, cell * 0.9]} color={home ? COLORS.gold : COLORS.cyan} glow={home ? 0.32 : 0.22} />
+            <ChipBlock position={[x, 0, z]} size={[cell * 0.9, 0.22, cell * 0.9]}
+              color={i === selected ? COLORS.green : home ? COLORS.gold : COLORS.cyan} glow={selected === i ? 0.86 : home ? 0.32 : 0.22}
+              onClick={inspect ? e => { e.stopPropagation(); if(e.delta < 5) inspect(i); } : undefined} />
             <Label position={[x, 0.3, z]} size="sm" tone={home ? 'gold' : 'default'}>
               <span className="mono">
                 {v}

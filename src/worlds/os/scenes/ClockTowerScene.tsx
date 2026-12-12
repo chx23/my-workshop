@@ -5,6 +5,7 @@ import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { sfx } from '../../../platform/audio/sfx.ts';
 import { Burst, ChipBlock, COLORS, DieFloor, GlowLine, glowColor, Label, PulseRing, type V3 } from '../../../platform/three/primitives.tsx';
 import { useFxFlags } from '../../../platform/three/fxStore.ts';
+import { useBenchDrag } from '../../../platform/three/useBenchDrag.ts';
 import { useStageCamera } from '../../../platform/three/Stage.tsx';
 import { stageBridge } from '../../../platform/three/stageBridge.ts';
 import type { IoSegment, Segment, SimResult } from '../engine/scheduler.ts';
@@ -535,6 +536,37 @@ function QuantumKeys({ quantum, shown, active, dispatch }: { quantum: number; sh
   );
 }
 
+function QuantumDial({ quantum, dispatch, active }: { quantum: number; dispatch: (action: O03Action) => void; active: boolean }) {
+  const start = useBenchDrag(active);
+  const arc = Math.PI * 0.8;
+  const angle = ((quantum - TUNE.min) / (TUNE.max - TUNE.min) * 2 - 1) * arc;
+  const radius = R_OUT + 0.38;
+  return <group position-z={0.22} onPointerDown={e => {
+    let last = quantum;
+    start(e, {
+      plane: new THREE.Plane(new THREE.Vector3(0,0,1), -DIAL[2] - 0.22),
+      move(p) {
+        const angle = Math.atan2(p.x - DIAL[0], p.y - DIAL[1]);
+        const f = THREE.MathUtils.clamp((angle / arc + 1) / 2, 0, 1);
+        const q = TUNE.min + Math.round(f * (TUNE.max - TUNE.min) / TUNE.step) * TUNE.step;
+        if (q === last) return;
+        last = q;
+        sfx('tick', { pitch: 0.8 + f * 0.6 });
+        dispatch({type:'setQuantum',quantum:q});
+      },
+      finish(commit) { if (!commit && last !== quantum) dispatch({type:'setQuantum',quantum}); },
+    });
+  }}>
+    <Arc from={-arc} to={arc} inner={radius - 0.14} outer={radius + 0.14} color={COLORS.ink3} strength={0.48} />
+    <Arc from={-arc} to={angle} inner={radius - 0.1} outer={radius + 0.1} color={COLORS.green} />
+    <mesh position={[radius * Math.sin(angle),radius * Math.cos(angle),0]}>
+      <sphereGeometry args={[0.23,18,14]} />
+      <meshStandardMaterial color={COLORS.gold} metalness={0.7} roughness={0.21} emissive={COLORS.gold} emissiveIntensity={0.43}/>
+    </mesh>
+    <Label position={[0, radius + 0.42,0]} size="sm" tone="gold">拖动外环 · {quantum} ms</Label>
+  </group>;
+}
+
 export function ClockTowerScene({ state, dispatch, phase, grade, autoPlaying }: LevelViewProps<O03State, O03Action>) {
   const view = viewOf(state);
   const ids = useMemo(() => view.sim.procs.map((p) => p.id), [view.sim]);
@@ -601,6 +633,7 @@ export function ClockTowerScene({ state, dispatch, phase, grade, autoPlaying }: 
           <torusGeometry args={[bezelR, 0.09, 16, 96]} />
           <meshPhysicalMaterial color={COLORS.ink3} metalness={0.95} roughness={0.22} clearcoat={1} clearcoatRoughness={0.08} emissive={COLORS.world.os} emissiveIntensity={0.06} />
         </mesh>
+        {state.round === 3 && <QuantumDial active={!autoPlaying && phase === 'play'} quantum={state.quantum} dispatch={dispatch} />}
         <Clockwork view={view} round={state.round} ids={ids} pidIndex={pidIndex} chips={chips} readout={readout} />
         {view.io ? <IoRings io={view.sim.io} window={view.window} ids={ids} /> : null}
         {firstSwitch && state.round <= 1 ? (

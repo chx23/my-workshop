@@ -1,5 +1,5 @@
 import type { LevelViewProps } from '../../../platform/contracts.ts';
-import { ChipPanel } from '../../../platform/ui/kit.tsx';
+import { Button, ChipPanel } from '../../../platform/ui/kit.tsx';
 import { hex, readNode, traverseTrace } from '../engine/linkedList.ts';
 import { LIST_QUESTIONS, listEvents, NODE_ADDRESSES, TARGET_NAMES, traversalUnlocked, type ListAction, type ListState } from '../levels/listRuntime.ts';
 import { QuizList } from './QuizList.tsx';
@@ -24,7 +24,7 @@ export function ListPanel({ state, dispatch, autoPlaying }: LevelViewProps<ListS
   const unlocked = traversalUnlocked(state);
   const events = listEvents(state.mem);
   const ev = state.cursor > 0 ? events[state.cursor - 1] : null;
-  const names = traverseTrace(state.mem).result.names;
+  const { names, ok } = traverseTrace(state.mem).result;
   return (
     <div className="ad" data-testid="algo-panel">
       <ChipPanel className="ad__main" title="内存" actions={<span className="faint">目标：{TARGET_NAMES.join(' → ')}</span>}>
@@ -58,9 +58,11 @@ export function ListPanel({ state, dispatch, autoPlaying }: LevelViewProps<ListS
             <div className="ad__col" style={{ flex: 1, minWidth: 0 }}>
               <div className="ad__row">
                 头指针 <PointerSelect value={state.mem.head} disabled={autoPlaying} testId="list-head" label="头指针" onChange={(v) => dispatch({ type: 'head', value: v })} />
+                <Button size="sm" variant="quiet" data-testid="list-undo" disabled={autoPlaying || !state.undo.length} onClick={() => dispatch({type: 'undo'})}>撤销接线</Button>
               </div>
-              <p className="ad__status" data-tone={names.join() === TARGET_NAMES.join() ? 'ok' : undefined}>
-                现在读到：{names.join(' → ') || '（空）'}
+              <p className="faint">把青色指针或金色头指针拖到名字或 NIL。撤销保留写入次数。</p>
+              <p className="ad__status" data-tone={ok && names.join() === TARGET_NAMES.join() ? 'ok' : undefined}>
+                现在读到：{names.join(' → ') || '（空）'}{!ok && '（遇到环）'}
               </p>
               <Replay
                 cursor={unlocked ? state.cursor : 0}

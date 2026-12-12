@@ -20,6 +20,17 @@ const MAX_STEPS = 80;
 
 export const SYS0 = pcSystem(PC_CORRECT(BUFFER, ITEMS));
 
+/** A consumer removes its item at store; the later used++ is bookkeeping. */
+export function bufferSlots(sys: typeof SYS0, s: ExecState) {
+  const consumer = sys.programs[1].code;
+  const consumed = consumer.findIndex(i => i.op === 'store');
+  const recorded = consumer.findIndex(i => i.op === 'add' && i.v === 'used');
+  const first = (s.vars.used + Number(s.pcs[1] > consumed && s.pcs[1] <= recorded)) % BUFFER;
+  const count = Math.max(0, Math.min(BUFFER, s.vars.count));
+  const occupied = new Set(Array.from({ length: count }, (_, i) => (first + i) % BUFFER));
+  return { first, next: (first + count) % BUFFER, occupied };
+}
+
 /** The starting configuration of round 1: plausible values, wrong order. */
 export const START_CFG: PcConfig = { size: BUFFER, items: ITEMS, empty: BUFFER, full: 0, mutex: 1, producerOrder: 'mutexFirst' };
 

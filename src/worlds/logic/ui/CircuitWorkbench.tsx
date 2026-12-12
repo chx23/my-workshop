@@ -13,6 +13,7 @@ import {
   focusSnapshot,
   formatInputs,
   fullLibrary,
+  hasPatchBay,
   isClocked,
   liveSnapshot,
   probeOf,
@@ -22,6 +23,7 @@ import {
 } from '../levels/circuitRuntime.ts';
 import { CircuitEditor } from './CircuitEditor.tsx';
 import { nodeTitle } from './GateNode.tsx';
+import { KeyboardPatch } from './KeyboardPatch.tsx';
 import { Palette } from './Palette.tsx';
 import { TruthTable, Waveform } from './SignalViews.tsx';
 import { prefetchJudge } from '../levels/prefetchJudge.ts';
@@ -112,7 +114,7 @@ export function CircuitWorkbench({ state, dispatch, autoPlaying, grade }: LevelV
 
   const chips = useMemo<ChipEntry[]>(
     () => [
-      ...Object.entries(state.custom).map(([key, def]) => ({ key, name: def.name, from: state.levelId, given: false })),
+      ...Object.entries(state.custom).map(([key, def]) => ({ key, name: def.name, from: def.sourceLevel ?? state.levelId, given: false })),
       ...visibleChips(state.levelId),
     ],
     [state.custom, state.levelId]
@@ -137,6 +139,7 @@ export function CircuitWorkbench({ state, dispatch, autoPlaying, grade }: LevelV
       <ReactFlowProvider>
         <ChipPanel className="lg-top" bodyClassName="lg-top__body">
           <Palette circuit={state.circuit} gates={gates} chips={chips} bits={bits} showBits={showBits} onBits={setBits} disabled={autoPlaying} dispatch={dispatch} />
+          {hasPatchBay(state.levelId) && <KeyboardPatch state={state} dispatch={dispatch} disabled={autoPlaying} />}
         </ChipPanel>
 
         <ChipPanel

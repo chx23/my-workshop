@@ -20,15 +20,18 @@ export const SPRITE_PALETTE: Readonly<Record<string, Rgb>> = {
   Y: { r: 255, g: 192, b: 0 },
   K: { r: 64, g: 64, b: 64 },
 };
+// Each row-major pixel stores a two-bit index. Editing entry 11 changes only the missing tile.
+const ENTRIES = ['.', 'Y', 'K', '?'];
+const indices = SPRITE_ROWS.join('').split('').map(ch => ENTRIES.indexOf(ch));
+export const spritePalette = (fill: Rgb | null) => ENTRIES.map(ch => ch === '?' ? fill : SPRITE_PALETTE[ch]);
 export const SPRITE_SIZE = 8;
 export const MISSING_INDEX = SPRITE_ROWS.join('').indexOf('?');
 export const D04_TARGET_HEX = rgbToHex(SPRITE_PALETTE.Y);
 
 /** Sprite colours row-major; the missing pixel is filled with `fill`. */
 export function spritePixels(fill: Rgb | null): (Rgb | null)[] {
-  return SPRITE_ROWS.join('')
-    .split('')
-    .map((ch) => (ch === '?' ? fill : SPRITE_PALETTE[ch]));
+  const palette = spritePalette(fill);
+  return indices.map(index => palette[index]);
 }
 
 export const D04_ROUNDS = [

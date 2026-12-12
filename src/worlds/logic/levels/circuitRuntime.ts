@@ -209,6 +209,18 @@ export function serializeCircuitDraft(state: CircuitState): CircuitDraftV3 {
   return { v: 3, circuit: state.circuit, custom: state.custom, inputs: state.inputs };
 }
 
+export const hasPatchBay = (id: LogicLevelId) => id === 'L01' || id === 'L02' || id === 'L04';
+
+/** L02 keeps its own nodes and definitions. A previous library is shared only if the merged circuit still validates. */
+export function inheritL01(previous: unknown, current: unknown): unknown {
+  const chips = parseCircuitDraft(previous, 'L01')?.custom;
+  if (!chips || !Object.keys(chips).length) return current;
+  const here = current == null ? serializeCircuitDraft(starterState('L02')) : parseCircuitDraft(current, 'L02');
+  if (!here) return current;
+  const merged = { ...here, custom: { ...chips, ...here.custom } };
+  return parseCircuitDraft(merged, 'L02') ?? current;
+}
+
 /* ---------------- reducer ---------------- */
 
 function commit(state: CircuitState, circuit: Circuit, custom: ComponentLibrary = state.custom, fresh: readonly string[] = []): CircuitState {
@@ -240,7 +252,8 @@ export function reduceCircuit(state: CircuitState, action: CircuitAction): Circu
   switch (action.type) {
     case 'reset': {
       const fresh = starterState(state.levelId);
-      return { ...fresh, tick: state.tick };
+      const custom = state.levelId === 'L02' ? Object.fromEntries(Object.entries(state.custom).filter(([, def]) => def.sourceLevel === 'L01')) : fresh.custom;
+      return { ...fresh, custom, tick: state.tick };
     }
     case 'addNode': {
       if (c.nodes.some((n) => n.id === action.id)) return { ...state, error: '元件 ID 重复。' };

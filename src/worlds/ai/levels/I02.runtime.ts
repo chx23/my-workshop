@@ -26,6 +26,7 @@ export interface I02Config {
 
 export interface I02State {
   readonly round: number;
+  readonly tile?: { board: number; index: number };
   readonly scores: readonly (number | null)[];
   readonly heuristic: HeuristicId;
   readonly mode: EvalMode;
@@ -35,6 +36,7 @@ export interface I02State {
 
 export type I02Action =
   | { readonly type: 'selectRound'; readonly index: number }
+  | { readonly type: 'inspectTile'; readonly board: number; readonly index: number }
   | { readonly type: 'setScore'; readonly index: number; readonly value: number }
   | { readonly type: 'setHeuristic'; readonly heuristic: HeuristicId }
   | { readonly type: 'setMode'; readonly mode: EvalMode }
@@ -60,6 +62,9 @@ export function reduceI02(s: I02State, a: I02Action): I02State {
   switch (a.type) {
     case 'selectRound':
       return isIntIn(a.index, 0, 1) ? { ...s, round: a.index } : s;
+    case 'inspectTile':
+      if (!isIntIn(a.board,0,SCORE_BOARDS.length-1) || !isIntIn(a.index,0,8) || !SCORE_BOARDS[a.board][a.index]) return s;
+      return { ...s, tile: { board: a.board, index: a.index } };
     case 'setScore':
       return isIntIn(a.index, 0, SCORE_BOARDS.length - 1) && isIntIn(a.value, 0, 40) ? { ...s, scores: setAt(s.scores, a.index, a.value) } : s;
     case 'setHeuristic':

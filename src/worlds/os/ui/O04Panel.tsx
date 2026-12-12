@@ -1,8 +1,8 @@
 import type { LevelViewProps } from '../../../platform/contracts.ts';
-import { Button } from '../../../platform/ui/kit.tsx';
+import { Button, Slider } from '../../../platform/ui/kit.tsx';
 import { POLICY_NAMES } from '../engine/scheduler.ts';
 import { focusRound, num } from '../levels/common.ts';
-import { O04_ROUNDS, prediction, RACE_KINDS, raceOf, winners, WORKLOADS, type O04Action, type O04State } from '../levels/O04.runtime.ts';
+import { O04_ROUNDS, prediction, queueAt, RACE_KINDS, raceOf, winners, WORKLOADS, type O04Action, type O04State } from '../levels/O04.runtime.ts';
 import { ChoiceCards, Note, OsDock, PROC_CSS, Readout, RoundPicker } from './OsKit.tsx';
 
 export function O04Panel({ state, dispatch, autoPlaying, grade }: LevelViewProps<O04State, O04Action>) {
@@ -11,8 +11,11 @@ export function O04Panel({ state, dispatch, autoPlaying, grade }: LevelViewProps
   const raced = state.raced[state.round];
   const race = raced ? raceOf(w) : null;
   const best = raced ? winners(w) : [];
+  const policy = state.inspect?.policy ?? state.picks[state.round] ?? 'sjf';
+  const time = state.inspect?.time ?? 0;
+  const queue = race && queueAt(race[policy], time);
   return (
-    <OsDock title="调度算法赛跑" testId="os-panel" actions={<span className="faint">先预测，再开跑</span>}>
+    <OsDock title="调度算法赛跑" testId="os-panel" actions={<span className="faint">{raced ? '拖动赛道，检查 CPU 与就绪队列' : state.round < 2 ? '点击赛道预测，再开跑' : '填入平均等待时间，再开跑'}</span>}>
       <RoundPicker testId="o04-rounds" value={state.round} disabled={autoPlaying} onChange={(index) => dispatch({ type: 'selectRound', index })} rounds={O04_ROUNDS.map((r, i) => ({ label: r.label, state: failed === i ? 'fail' : state.raced[i] ? 'done' : 'todo' }))} />
       <div className="os-row os-row--top">
         <table className="os-table" data-testid="o04-jobs">
@@ -50,6 +53,15 @@ export function O04Panel({ state, dispatch, autoPlaying, grade }: LevelViewProps
               <input className="os-input" inputMode="decimal" aria-label="平均等待" placeholder="平均等待" value={state.answer} disabled={autoPlaying} data-testid="o04-answer" onChange={(e) => dispatch({ type: 'setAnswer', text: e.target.value })} />
             </>
           )}
+          {race && queue && <div className="os-row">
+            <select aria-label="检查调度策略" className="os-select" value={policy} disabled={autoPlaying}
+              onChange={e => dispatch({type:'inspect', policy:e.target.value as typeof policy, time})}>
+              {RACE_KINDS.map(k => <option key={k} value={k}>{POLICY_NAMES[k]}</option>)}
+            </select>
+            <Slider label="时刻" min={0} max={race[policy].makespan} value={time} disabled={autoPlaying}
+              testId="o04-time" onChange={time => dispatch({type:'inspect', policy, time})} />
+            <span data-testid="o04-queue">CPU {queue.active ?? '空闲'}，等待 {queue.waiting.join(' → ') || '无'}</span>
+          </div>}
           <div className="os-row">
             <Button size="sm" disabled={autoPlaying || prediction(state, state.round) === null} data-testid="o04-race" onClick={() => dispatch({ type: 'race' })}>
               {raced ? '再跑一次' : '开跑'}

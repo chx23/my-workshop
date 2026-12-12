@@ -57,7 +57,7 @@ export function O03Panel({ state, dispatch, autoPlaying, grade }: LevelViewProps
       {state.round === 3 ? (
         <>
           <p className="os-q">
-            一台旧机器切换一次要 <strong>{TUNE.switchCost} ms</strong>，3 个进程各要算 {TUNE.cpu} ms。挑一个时间片：利用率至少 <strong>{pct(TUNE.targetU, 0)}</strong>，每个进程两次轮到之间最多等 <strong>{TUNE.maxGap} ms</strong>。
+            一台旧机器切换一次要 <strong>{TUNE.switchCost} ms</strong>，3 个进程各要算 {TUNE.cpu} ms。拖动钟面外环或滑块，选一个时间片。利用率至少 <strong>{pct(TUNE.targetU, 0)}</strong>，每个进程两次轮到之间最多等 <strong>{TUNE.maxGap} ms</strong>。
           </p>
           <div className="os-row">
             <div style={{ width: 260 }}>

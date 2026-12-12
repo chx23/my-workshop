@@ -19,7 +19,7 @@ export function O06Panel({ state, dispatch, autoPlaying, grade }: LevelViewProps
       <RoundPicker testId="o06-rounds" value={state.round} disabled={autoPlaying} onChange={(index) => dispatch({ type: 'selectRound', index })} rounds={O06_ROUNDS.map((r, i) => ({ label: r.label, state: roundState(i) }))} />
       {state.round === 0 ? (
         <>
-          <p className="os-q">缓冲区 {BUFFER} 格，要做 4 项。按步推进，直到生产者在<strong>放满的缓冲区</strong>前被 P(empty) 挡住。</p>
+          <p className="os-q">缓冲区 {BUFFER} 格，要做 4 项。点击进程或将它拖到同色缓冲槽，每次执行一条指令。让生产者在<strong>放满的缓冲区</strong>前被 P(empty) 挡住。</p>
           <div className="os-row os-row--top">
             <CodeTrack sys={SYS0} state={fin} proc={0} testId="o06-code-p" />
             <CodeTrack sys={SYS0} state={fin} proc={1} testId="o06-code-c" />
@@ -53,7 +53,7 @@ export function O06Panel({ state, dispatch, autoPlaying, grade }: LevelViewProps
         </>
       ) : (
         <>
-          <p className="os-q">设定三个信号量的初值和生产者两次 P 的先后。引擎会穷举生产者、消费者所有可能的交错。</p>
+          <p className="os-q">点亮灯柱设置初值，点击底座归零。再选生产者两次 P 的顺序。引擎会穷举生产者、消费者所有可能的交错。</p>
           <div className="os-row">
             {SEM_FIELDS.map((f) => (
               <label key={f} className="os-row" style={{ gap: 6 }}>

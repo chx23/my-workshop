@@ -609,3 +609,22 @@
 .lg-prog__regs dd {
   margin: 0;
 }
+
+.lg-patch {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+}
+.lg-patch select {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: var(--t-sm);
+  background: var(--oxide);
+  color: var(--cyan);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  padding: 5px;
+}
+.lg-patch select:first-child { color: var(--gold) }

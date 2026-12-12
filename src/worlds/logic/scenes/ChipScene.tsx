@@ -1,5 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { PatchBay } from './PatchBay.tsx';
+import type { CircuitAction } from '../levels/circuitRuntime.ts';
 import type { ResolvedQuality } from '../../../platform/contracts.ts';
 import { sfx } from '../../../platform/audio/sfx.ts';
 import { ChipBlock, COLORS, DieFloor, InstancedCells, Label, PulseRing, type CellSpec, type V3 } from '../../../platform/three/primitives.tsx';
@@ -87,6 +89,7 @@ export interface ChipSceneProps {
   readonly library: ComponentLibrary;
   readonly ports: Readonly<Record<string, Signal>> | null;
   readonly selection: readonly string[];
+  readonly patch?: (action: CircuitAction) => void;
   readonly onSelect?: (id: string) => void;
   readonly wrong: readonly string[];
   readonly expected?: Readonly<Record<string, number>>;
@@ -100,7 +103,7 @@ export interface ChipSceneProps {
   readonly passShow?: PassShow | null;
 }
 
-interface Placed {
+export interface Placed {
   readonly node: CircuitNode;
   readonly ports: { inputs: Port[]; outputs: Port[] };
   readonly centre: V3;
@@ -401,13 +404,14 @@ export function ChipScene(props: ChipSceneProps) {
       </mesh>
       <BoardHardware pins={pinData.pins} hot={pinData.hot} />
       <Label position={[-1.2, 0.05, -FIT_D / 2 - 0.45]} tone="dim" size="sm">
-        输入从这里进
+        {props.patch ? '拖动金色输出到青色输入' : '输入从这里进'}
       </Label>
       <Label position={[0, 0.05, FIT_D / 2 + 0.9]} tone={status ? 'accent' : 'dim'} size="sm">
         {status ?? '输出朝向你'}{unconnected > 0 ? '，' + unconnected + ' 个输出待接线' : ''}
       </Label>
 
       <TraceNet traces={traces} states={traceStates} show={show} speed={pace.speed} />
+      {props.patch && <PatchBay placed={placed} scale={scale} circuit={circuit} ports={ports} dispatch={props.patch} />}
       <PinField pins={pinData.pins} hot={pinData.hot} />
 
       {placed.map((p) => {

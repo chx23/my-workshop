@@ -80,12 +80,14 @@ export interface ListState {
   readonly quiz: Quiz;
   readonly mem: Memory;
   readonly writes: number;
+  readonly undo: readonly Memory[];
   readonly cursor: number;
 }
 
 export type ListAction =
   | { readonly type: 'write'; readonly address: number; readonly value: number | null }
   | { readonly type: 'head'; readonly value: number | null }
+  | { readonly type: 'undo' }
   | { readonly type: 'cursor'; readonly cursor: number }
   | QuizAction;
 
@@ -95,7 +97,7 @@ export const listEvents = (mem: Memory) => traverseTrace(mem).events;
 const validTarget = (v: unknown): v is number | null => v === null || (typeof v === 'number' && NODE_ADDRESSES.includes(v));
 
 export function createListState(draft?: unknown): ListState {
-  const base: ListState = { quiz: {}, mem: INITIAL_MEMORY, writes: 0, cursor: 0 };
+  const base: ListState = { quiz: {}, mem: INITIAL_MEMORY, writes: 0, undo: [], cursor: 0 };
   if (!draft || typeof draft !== 'object') return base;
   const d = draft as Record<string, unknown>;
   let mem = INITIAL_MEMORY;
@@ -121,14 +123,19 @@ export function reduceList(state: ListState, action: ListAction): ListState {
     const quiz = reduceQuiz(state.quiz, action, LIST_QUESTIONS);
     return quiz === state.quiz ? state : { ...state, quiz };
   }
+  const change = (mem: Memory) => ({ ...state, mem, undo: [...state.undo.slice(-31), state.mem], writes: state.writes + 1, cursor: 0 });
   switch (action.type) {
+    case 'undo': {
+      const mem = state.undo.at(-1);
+      return mem ? { ...state, mem, undo: state.undo.slice(0, -1), cursor: 0 } : state;
+    }
     case 'write': {
       if (!POINTER_CELLS.has(action.address) || !inMemory(state.mem, action.address) || !validTarget(action.value)) return state;
       if (state.mem.cells[action.address - MEM_BASE] === action.value) return state;
-      return { ...state, mem: writeCell(state.mem, action.address, action.value), writes: state.writes + 1, cursor: 0 };
+      return change(writeCell(state.mem, action.address, action.value));
     }
     case 'head':
-      return validTarget(action.value) && action.value !== state.mem.head ? { ...state, mem: setHead(state.mem, action.value), writes: state.writes + 1, cursor: 0 } : state;
+      return validTarget(action.value) && action.value !== state.mem.head ? change(setHead(state.mem, action.value)) : state;
     case 'cursor': {
       if (!traversalUnlocked(state)) return state;
       const cursor = clampCursor(action.cursor, listEvents(state.mem).length);

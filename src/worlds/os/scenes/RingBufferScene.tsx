@@ -1,8 +1,10 @@
 import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { ChipBlock, COLORS, DieFloor, GlowLine, Label, PulseRing, type V3 } from '../../../platform/three/primitives.tsx';
-import { isBlocked, replay, type ExecState, type System } from '../engine/interleave.ts';
+import { sfx } from '../../../platform/audio/sfx.ts';
+import { usePatchCable } from '../../../platform/three/useBenchDrag.ts';
+import { canStep, isBlocked, replay, type ExecState, type System } from '../engine/interleave.ts';
 import { pcSystem } from '../engine/programs.ts';
-import { BUFFER, cfgKey, SEM_FIELDS, SEM_MAX, SYS0, verdictOf, type O06Action, type O06State } from '../levels/O06.runtime.ts';
+import { BUFFER, bufferSlots, cfgKey, SEM_FIELDS, SEM_MAX, SYS0, verdictOf, type O06Action, type O06State } from '../levels/O06.runtime.ts';
 import { Arc } from './common.tsx';
 
 /*
@@ -34,11 +36,28 @@ function view(state: O06State): { sys: System; s: ExecState; note: string | null
   return { sys, s: replay(sys, v.witness).final, note: v.ok ? '所有交错都正常' : v.reason, tone: v.ok ? 'green' : 'coral' };
 }
 
-export function RingBufferScene({ state }: LevelViewProps<O06State, O06Action>) {
+export function RingBufferScene({ state, dispatch, autoPlaying, phase }: LevelViewProps<O06State, O06Action>) {
   const { sys, s, note, tone } = view(state);
   const count = s.vars.count;
-  const first = s.vars.used % BUFFER;
-  const occupied = new Set(Array.from({ length: Math.max(0, Math.min(BUFFER, count)) }, (_, i) => (first + i) % BUFFER));
+  const { first, next, occupied } = bufferSlots(sys,s);
+  const active = !autoPlaying && phase === 'play';
+  const manual = active && state.round === 0;
+  const { plug, wire } = usePatchCable<{ point: V3 }>(manual);
+  const shared = next === first && canStep(sys, s, 0) && canStep(sys, s, 1);
+  const marker = (proc:number): V3 => {
+    const slot = proc === 0 ? next : first;
+    const [x, , z] = slotCenter(slot);
+    return [x + (shared ? (proc ? 0.34 : -0.34) : 0), occupied.has(slot) ? 0.64 : 0.4, z];
+  };
+  const step = (proc:number) => {
+    if (!manual || !canStep(sys,s,proc)) return;
+    dispatch({type:'step',proc});
+    sfx('relay');
+  };
+  const change = (field: typeof SEM_FIELDS[number], value: number) => {
+    sfx('tick');
+    dispatch({type:'setSem',field,value});
+  };
   const sides = [0, 1].map((p) => {
     const done = s.pcs[p] >= sys.programs[p].code.length;
     const blocked = isBlocked(sys, s, p);
@@ -53,6 +72,21 @@ export function RingBufferScene({ state }: LevelViewProps<O06State, O06Action>) 
           <Arc key={k} from={(k / BUFFER) * Math.PI * 2 + 0.06} to={((k + 1) / BUFFER) * Math.PI * 2 - 0.06} inner={R_IN} outer={R_OUT} color={occupied.has(k) ? COLORS.gold : COLORS.ink3} strength={occupied.has(k) ? 0.9 : 0.25} opacity={0.85} />
         ))}
       </group>
+      {manual && [0,1].map(proc => {
+        if (!canStep(sys,s,proc)) return null;
+        return <mesh key={proc} position={marker(proc)} onClick={e => {
+          e.stopPropagation();
+          if (e.delta < 5) step(proc);
+        }}>
+          <cylinderGeometry args={[shared ? 0.28 : 0.43, shared ? 0.3 : 0.47, 0.16, 24]} />
+          <meshStandardMaterial color={proc === 0 ? COLORS.cyan : COLORS.green} transparent opacity={0.66}
+            emissive={proc === 0 ? COLORS.cyan : COLORS.green} emissiveIntensity={0.5} />
+        </mesh>;
+      })}
+      {wire && <>
+        <GlowLine points={[wire.source,wire.tip]} color={wire.target ? COLORS.green : COLORS.gold} width={3} />
+        <Label position={[wire.tip[0],1.0,wire.tip[2]]} tone="gold">{wire.target ? '松开走一步' : '移到对应色的缓冲槽'}</Label>
+      </>}
       {[...occupied].map((k) => (
         <ChipBlock key={k} position={slotCenter(k)} size={[0.6, 0.5, 0.6]} color={COLORS.gold} glow={0.9} />
       ))}
@@ -71,7 +105,14 @@ export function RingBufferScene({ state }: LevelViewProps<O06State, O06Action>) 
         const st = sides[p];
         return (
           <group key={p}>
-            <ChipBlock position={[x, 0.45, RING[2]]} size={[1.6, 0.9, 1.6]} color={st.blocked ? COLORS.coral : c} glow={st.blocked ? 1 : st.done ? 0.15 : 0.5} />
+            <group onPointerDown={manual && canStep(sys,s,p) ? e => {
+              const point = marker(p);
+              plug(e, [x,0.44,RING[2]], [{point}], 0.79, () => dispatch({type:'step', proc:p}));
+            } : undefined}>
+              <ChipBlock position={[x, 0.45, RING[2]]} size={[1.6, 0.9, 1.6]}
+                color={st.blocked ? COLORS.coral : c} glow={st.blocked ? 1 : st.done ? 0.15 : 0.5}
+                onClick={manual && canStep(sys,s,p) ? e => { e.stopPropagation(); if (e.delta < 5) step(p); } : undefined} />
+            </group>
             <Label position={[x, 1.35, RING[2]]} tone={p === 0 ? 'cyan' : 'green'}>
               {sys.programs[p].name}
             </Label>
@@ -88,9 +129,11 @@ export function RingBufferScene({ state }: LevelViewProps<O06State, O06Action>) 
         const v = s.vars[f];
         return (
           <group key={f}>
-            <ChipBlock position={[LAMP_X[i], 0.1, LAMP_Z]} size={[1, 0.2, 1]} color={LAMP_COLOR[i]} glow={0.2} />
+            <ChipBlock position={[LAMP_X[i], 0.1, LAMP_Z]} size={[1, 0.2, 1]} color={LAMP_COLOR[i]} glow={0.2}
+              onClick={active && state.round === 1 ? e => {e.stopPropagation(); if (e.delta < 5) change(f,0);} : undefined} />
             {Array.from({ length: SEM_MAX }, (_, k) => (
-              <mesh key={k} position={[LAMP_X[i], 0.5 + k * 0.42, LAMP_Z]}>
+              <mesh key={k} position={[LAMP_X[i], 0.5 + k * 0.42, LAMP_Z]}
+                onClick={active && state.round === 1 ? e => { e.stopPropagation(); if (e.delta < 5) change(f,k+1); } : undefined}>
                 <sphereGeometry args={[0.16, 16, 16]} />
                 <meshStandardMaterial color={COLORS.oxide2} emissive={LAMP_COLOR[i]} emissiveIntensity={k < v ? 1.6 : 0.04} />
               </mesh>

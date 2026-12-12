@@ -429,7 +429,7 @@
 }
 .code .cm-editor {
   height: 100%;
-  font-size: 13px;
+  font-size: var(--t-sm);
 }
 .code .cm-editor.cm-focused {
   outline: none;

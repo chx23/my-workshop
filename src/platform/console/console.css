@@ -37,19 +37,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow: hidden;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 .console .map-controls {
   bottom: calc(var(--rail) + 16px);
-}
-.console .map-controls button {
-  font-size: var(--t-sm);
-  border-color: transparent;
-  background: transparent;
-}
-.console .map-controls button:hover {
-  color: var(--gold);
-  background: var(--oxide);
 }
 .opening,
 .readout {
@@ -74,13 +65,13 @@
 .film-sub {
   margin: clamp(15px, 2.6vh, 35px) 0 0;
   font-weight: 500;
-  font-size: clamp(18px, 1.6vw, 36px);
+  font-size: var(--t-xl);
   letter-spacing: 0.42em;
   color: var(--gold);
 }
 .film-pitch {
   margin: clamp(24px, 4.7vh, 70px) 0 clamp(24px, 4vh, 68px);
-  font-size: clamp(16px, 1.24vw, 26px);
+  font-size: var(--t-lg);
   color: var(--ink-2);
   line-height: 1.95;
   letter-spacing: 0.045em;
@@ -91,7 +82,7 @@
 .opening .btn {
   height: clamp(50px, 6.35vh, 72px);
   padding-inline: clamp(21px, 2.04vw, 42px);
-  font-size: clamp(16px, 1.25vw, 24px);
+  font-size: var(--t-lg);
   letter-spacing: 0.07em;
   border-radius: var(--r-sm);
 }
@@ -104,7 +95,7 @@
   background: none;
   border: 0;
   color: var(--ink-2);
-  font-size: clamp(13px, 0.99vw, 19px);
+  font-size: var(--t-sm);
   cursor: pointer;
 }
 .course-resume {
@@ -131,11 +122,11 @@
   overscroll-behavior: contain;
   padding: 8px 12px 8px 5px;
   line-height: 1.68;
-  font-size: clamp(15px, 1.11vw, 23px);
+  font-size: var(--t-read);
 }
 .readout h1 {
   margin: 0 0 0.56em;
-  font-size: clamp(29px, 2.6vw, 55px);
+  font-size: var(--t-2xl);
   letter-spacing: 0.04em;
   line-height: 1.27;
   font-weight: 620;
@@ -145,7 +136,7 @@
   margin: 0.82em 0;
 }
 .readout .course-tag {
-  font-size: 0.88em;
+  font-size: var(--t-sm);
   letter-spacing: 0.08em;
   color: var(--gold);
   margin: 0.4em 0 0.85em;
@@ -171,13 +162,13 @@
 }
 .status-line {
   color: var(--cyan);
-  font-size: 1.05em;
+  font-size: var(--t-read);
   font-weight: 550;
 }
 .formula,
 .trace-number {
   color: var(--cyan);
-  font-size: 1.02em;
+  font-size: var(--t-read);
 }
 .controls-pad {
   margin-block: 0.85em;
@@ -210,7 +201,7 @@
 }
 .search-lab p,
 .frontier {
-  font-size: 0.92em;
+  font-size: var(--t-md);
 }
 .frontier {
   padding-top: 0.53em;
@@ -218,7 +209,7 @@
 }
 .queue {
   font-family: var(--font-code);
-  font-size: 0.94em;
+  font-size: var(--t-md);
 }
 .frontier summary {
   cursor: pointer;
@@ -246,11 +237,11 @@
   background: transparent;
   padding: 0.8em;
   color: var(--ink-2);
-  font-size: clamp(14px, 1.2vw, 22px);
+  font-size: var(--t-md);
   font-weight: 590;
 }
 .layer-nav button .mono {
-  font-size: 0.8em;
+  font-size: var(--t-xs);
   opacity: 0.8;
 }
 .layer-nav button:hover {
@@ -268,7 +259,7 @@
   z-index: 4;
   bottom: calc(var(--rail) + 16px);
   right: 5%;
-  color: var(--ink-3);
+  color: var(--ink-2);
   font-size: var(--t-sm);
 }
 .next-depth {
@@ -313,7 +304,7 @@
 }
 .rgb-bars {
   font-family: var(--font-code);
-  font-size: 0.9em;
+  font-size: var(--t-md);
 }
 .rgb-bars div {
   display: grid;
@@ -337,7 +328,7 @@
   padding: 0.8em;
   background: var(--oxide);
   color: var(--ink-2);
-  font-size: 0.9em;
+  font-size: var(--t-sm);
   overflow: auto;
   font-family: var(--font-code);
 }

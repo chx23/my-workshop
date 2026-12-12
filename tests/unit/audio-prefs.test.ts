@@ -5,7 +5,7 @@ import { fxFlags } from '../../src/platform/three/fxStore.ts';
 
 describe('device preferences', () => {
   it('defaults to sound on and system motion', () => {
-    expect(DEFAULT_PREFS).toEqual({ sound: true, motion: 'system', music: 54, effects: 72 });
+    expect(DEFAULT_PREFS).toEqual({ sound: true, motion: 'system', music: 54, effects: 72, guide: { welcome: false, home: false, world: false, level: false } });
     expect(parsePrefs(null)).toEqual(DEFAULT_PREFS);
   });
 
@@ -58,5 +58,23 @@ describe('effect ladder', () => {
     expect(fxFlags(4, false, false, false)).toEqual({ focusBlur: false, reflections: false, shadows: false, liveShadows: false, fullDpr: false });
     expect(fxFlags(4, true, true, false).reflections).toBe(false);
     expect(fxFlags(4, true, false, true)).toMatchObject({ reflections: false, liveShadows: false });
+  });
+});
+
+describe('first-run guide preference', () => {
+  it('treats a save from before the guide existed as not yet seen, keeping its other choices', () => {
+    expect(parsePrefs('{"sound":false,"motion":"reduced","music":10,"effects":20}')).toEqual({
+      sound: false,
+      motion: 'reduced',
+      music: 10,
+      effects: 20,
+      guide: { welcome: false, home: false, world: false, level: false },
+    });
+  });
+
+  it('reads each part on its own and only accepts true', () => {
+    expect(parsePrefs('{"guide":{"welcome":true,"home":true,"world":"yes","level":1}}').guide).toEqual({ welcome: true, home: true, world: false, level: false });
+    expect(parsePrefs('{"guide":"done"}').guide).toEqual(DEFAULT_PREFS.guide);
+    expect(parsePrefs('{"guide":null}').guide).toEqual(DEFAULT_PREFS.guide);
   });
 });

@@ -33,7 +33,7 @@
 }
 .map-hero__pitch {
   color: var(--ink-2);
-  font-size: clamp(15px, 1.24vw, 22px);
+  font-size: var(--t-lg);
   line-height: 1.75;
   margin: clamp(18px, 3vh, 40px) 0 clamp(24px, 3.8vh, 52px);
 }
@@ -41,7 +41,7 @@
   pointer-events: auto;
   height: clamp(46px, 5.6vh, 64px);
   padding-inline: 28px;
-  font-size: clamp(15px, 1.2vw, 20px);
+  font-size: var(--t-lg);
 }
 .map-hero__progress {
   margin: 14px 0 0;
@@ -148,7 +148,7 @@
   grid-row: 2;
   grid-column: 1/-1;
   font-weight: 600;
-  font-size: clamp(13px, 1.07vw, 19px);
+  font-size: var(--t-md);
   white-space: nowrap;
 }
 .map-index__item[data-locked='true'] .map-index__name {
@@ -192,7 +192,7 @@
     transform: none;
   }
   .map-hero__title {
-    font-size: 34px;
+    font-size: var(--t-2xl);
   }
   .map-hero__pitch,
   .map-caption {
@@ -201,7 +201,7 @@
   .map-hero button {
     margin-top: 14px;
     height: 38px;
-    font-size: 14px;
+    font-size: var(--t-sm);
     padding-inline: 12px;
   }
   .map-hero__progress {
@@ -212,20 +212,52 @@
     justify-content: center;
   }
   .map-controls button {
-    font-size: 12px;
+    font-size: var(--t-xs);
     padding: 7px;
   }
   .map-index__item {
     padding: 2px 3px;
   }
   .map-index__name {
-    font-size: 11px;
+    font-size: var(--t-xs);
     white-space: normal;
   }
   .map-index__dot svg {
     width: 16px;
   }
   .map-index__count {
-    font-size: 11px;
+    font-size: var(--t-xs);
   }
+}
+
+/* key hints: keycap + verb pairs, never a middle-dot chain */
+.key-hints {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.key-hints > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.key-hints kbd {
+  font-family: var(--font-ui);
+  font-size: var(--t-xs);
+  line-height: 1;
+  color: var(--ink);
+  padding: 4px 7px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--oxide);
+}
+
+/* chip map: the way back sits above the title with room to breathe, sized like the other instruments */
+.map-hero .map-hero__back {
+  height: auto;
+  padding: 7px 13px;
+  font-size: var(--t-sm);
+  margin-bottom: clamp(18px, 3vh, 32px);
 }

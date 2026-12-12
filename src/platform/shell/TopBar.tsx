@@ -96,6 +96,7 @@ export function TopBar({ route }: { route: Route }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const sound = usePrefs((s) => s.sound);
   const setSound = usePrefs((s) => s.setSound);
+  const replayGuide = usePrefs((s) => s.replayGuide);
   const motion = usePrefs((s) => s.motion);
   const setMotion = usePrefs((s) => s.setMotion);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -186,13 +187,16 @@ export function TopBar({ route }: { route: Route }) {
         {world && <button type="button" className="topbar__crumb" onClick={e=>navigate({name:'map',view:'play/maze'},fromEvent(e))}>返回游戏机</button>}
         <div className="topbar__progress" data-testid="topbar-progress-badge" title="独立挑战与已验证检查点（含演示）">
           <ProgressRing percent={earned.percent} />
-          <span>独立挑战 {earned.completed}/{earned.total}</span>
-          <span className="mono topbar__count" key={progress.completed}>
-            检查点 {progress.completed}/{progress.total}
+          <span>
+            独立挑战 <span className="mono">{earned.completed}/{earned.total}</span>
+          </span>
+          <span className="topbar__count" key={progress.completed}>
+            检查点 <span className="mono">{progress.completed}/{progress.total}</span>
           </span>
         </div>
         <Segmented
           aria-label="解锁方式"
+          data-guide="topbar-mode"
           value={ws.unlockMode}
           onChange={setUnlockMode}
           options={[
@@ -252,6 +256,18 @@ export function TopBar({ route }: { route: Route }) {
               </div>
               <MixFader channel="music" />
               <MixFader channel="effects" />
+              <button
+                type="button"
+                role="menuitem"
+                className="topbar__item"
+                data-testid="replay-guide-btn"
+                onClick={() => {
+                  setMenuOpen(false);
+                  replayGuide();
+                }}
+              >
+                重新看新手引导
+              </button>
               <button type="button" role="menuitem" className="topbar__item" data-testid="export-json-btn" onClick={doExport}>
                 导出存档
               </button>

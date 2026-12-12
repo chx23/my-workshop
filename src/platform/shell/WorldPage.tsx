@@ -94,12 +94,13 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
             variant="primary"
             onClick={(e) => open(resume.id, fromEvent(e))}
             data-testid="world-resume-btn"
+            data-guide="world-start"
             onFocus={() => warmLesson(entry(resume.id))}
             onMouseEnter={() => warmLesson(entry(resume.id))}
           >
             {progress.completed === 0 ? '开始' : progress.completed === progress.total ? '再玩一遍' : '继续'}：{entry(resume.id)}
           </Button>
-          <ol className="world-panel__list" data-testid={`lesson-rail-${world}`}>
+          <ol className="world-panel__list" data-testid={`lesson-rail-${world}`} data-guide="world-list">
             {nodes.map((l) => {
               const done = records[l.id];
               const unlocked = canOpen(l.id);

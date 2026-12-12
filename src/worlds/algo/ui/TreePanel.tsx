@@ -41,7 +41,7 @@ export function TreePanel({ state, dispatch, autoPlaying }: LevelViewProps<TreeS
                   data-testid={`tree-slot-${i}`}
                   onClick={() => dispatch(state.selected ? { type: 'place', index: i } : { type: 'clear', index: i })}
                 >
-                  <span className="faint" style={{ fontSize: 10 }}>{i}</span> {l ?? '·'}
+                  <span className="faint" style={{ fontSize: "var(--t-xs)" }}>{i}</span> {l ?? '·'}
                 </button>
               );
             })}

@@ -117,7 +117,7 @@
   justify-content: space-between;
   gap: 10px;
   padding: 4px 6px 10px;
-  font-size: var(--t-xs);
+  font-size: var(--t-sm);
   border-bottom: 1px solid var(--line);
   margin-bottom: 6px;
 }
@@ -134,8 +134,17 @@
 .topbar__item:hover {
   background: rgba(160, 170, 255, 0.08);
 }
+.topbar__dropdown-group > .faint,
+.topbar__dropdown-group > span:first-child {
+  color: var(--ink-2);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .topbar__item--danger {
   color: var(--coral);
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 6px 6px;
 }
 
 /* ================= pages ================= */
@@ -289,7 +298,7 @@
 }
 .level-hud__code {
   padding: 2px 0 0;
-  font-size: 40px;
+  font-size: var(--t-2xl);
   font-weight: 700;
   line-height: 1;
   color: transparent;
@@ -302,6 +311,12 @@
   font-size: var(--t-xl);
   line-height: 1.2;
   text-shadow: 0 0 18px rgba(7, 8, 22, 1);
+}
+/* the textbook reference never breaks inside itself; when the line is full it moves down whole */
+.level-hud__ref {
+  display: inline-block;
+  white-space: nowrap;
+  margin-left: 1em;
 }
 .level-hud__sub {
   margin: 4px 0 0;
@@ -567,7 +582,7 @@
 }
 .payoff__code {
   margin: 0;
-  font-size: 52px;
+  font-size: var(--t-3xl);
   font-weight: 700;
   line-height: 1;
   color: transparent;
@@ -582,7 +597,7 @@
 }
 .payoff__stars {
   margin: 0 0 10px;
-  font-size: 28px;
+  font-size: var(--t-xl);
   letter-spacing: 6px;
 }
 .payoff__stars span {
@@ -790,7 +805,7 @@
 @keyframes loading-in { from {opacity:0} }
 .level--workspace .level-hud {flex-wrap:wrap;row-gap:4px}
 .level--workspace .level-hud__text {flex:1 0 min(100%,150px)}
-.level--workspace .level-hud__title {font-size:clamp(17px,1.55vw,26px)}
+.level--workspace .level-hud__title {font-size:var(--t-lg)}
 .dock-divider:focus-visible {outline:1px solid var(--accent)}
 
 @media(max-width:1100px) {
@@ -808,12 +823,12 @@
 }
 
 /* v6 type hierarchy */
-.topbar__brand {font-size:clamp(16px,1.27vw,22px);letter-spacing:.015em}
-.topbar__crumb,.topbar__progress {font-size:clamp(13px,.96vw,17px)}
-.topbar__count {color:var(--ink-3);font-size:.9em}
+.topbar__brand {font-size:var(--t-lg);letter-spacing:.015em}
+.topbar__crumb,.topbar__progress {font-size:var(--t-sm)}
+.topbar__count {color:var(--ink-2)}
 .world-panel__title,.level-hud__title {letter-spacing:.055em;font-weight:640}
 .level-hud__title small{font:500 var(--t-md) var(--font-code);color:var(--accent)}
-.level-goal,.level-hint,.level-steps,.level-contrast {font-size:clamp(16px,1.04vw,18px);line-height:1.72}
+.level-goal,.level-hint,.level-steps,.level-contrast {font-size:var(--t-read);line-height:1.72}
 .level-steps li + li {margin-top:.5em}
 .checkpoint-tabs {display:flex;gap:6px;flex-wrap:wrap}
 .checkpoint-tabs .btn {padding-inline:7px;font-size:var(--t-xs)}
@@ -825,3 +840,41 @@
 
 .app button:active:not(:disabled) { translate: 0 1px; filter: brightness(1.13); transition-duration: 0s; }
 .app .trace-link:disabled { color: var(--ink-3); cursor: default; }
+
+/* v6.1: inline code in task prose, empty states */
+.prose-code {
+  font-family: var(--font-code);
+  font-size: inherit;
+  white-space: nowrap;
+  color: var(--ink);
+  padding: 0 0.2em;
+  border-radius: 4px;
+  background: rgba(87, 227, 240, 0.08);
+}
+.level-empty {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  line-height: 1.7;
+}
+.level-about {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--oxide);
+}
+.level-about h3 {
+  margin: 0 0 6px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.level-about p {
+  margin: 0;
+  font-size: var(--t-read);
+  line-height: 1.6;
+}
+.level-about p + p {
+  margin-top: 6px;
+  font-size: var(--t-sm);
+}

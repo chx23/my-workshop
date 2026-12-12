@@ -119,6 +119,7 @@ export function AtlasPage({ quality }: { quality: ResolvedQuality }) {
   };
   const high = quality === 'high';
   const progress = computeTrackProgress(ALL_LESSONS, ws.completions);
+  const earned = challengeProgress(ws);
 
   // continue where the player left off: most recent completion's world, else bits
   const lastWorld = Object.values(ws.completions).sort((a, b) => b.completedAt.localeCompare(a.completedAt))[0];
@@ -187,7 +188,9 @@ export function AtlasPage({ quality }: { quality: ResolvedQuality }) {
       </Stage>
 
       <section className="map-hero" aria-labelledby="map-title">
-        <button className="instrument-button" onClick={()=>location.hash='#/'}>返回游戏机</button>
+        <button type="button" className="instrument-button map-hero__back" onClick={(e) => navigate({ name: 'map' }, fromEvent(e))}>
+          返回游戏机
+        </button>
         <h1 id="map-title" className="map-hero__title">
           把计算机
           <br />
@@ -211,7 +214,8 @@ export function AtlasPage({ quality }: { quality: ResolvedQuality }) {
           </Button>
         </div>
         <p className="map-hero__progress faint" data-testid="home-overall-progress">
-          已验证 {progress.completed} / {progress.total} 个检查点{progress.autoCompleted > 0 ? `，其中 ${progress.autoCompleted} 项看过自动演示` : ''}
+          独立挑战 <span className="mono">{earned.completed} / {earned.total}</span>　检查点 <span className="mono">{progress.completed} / {progress.total}</span>
+          {progress.autoCompleted > 0 ? `（其中 ${progress.autoCompleted} 项看过演示）` : ''}
         </p>
       </section>
 

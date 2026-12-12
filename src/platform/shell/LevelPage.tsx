@@ -237,7 +237,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   const actions = (
     <div className="level-actions" data-testid="lesson-action-header">
       {hasDemo ? (
-        <Button variant="auto" size="sm" data-testid="auto-solve-btn" disabled={autoPlaying || phase === 'intro' || phase === 'grading'} onClick={startAuto}>
+        <Button variant="auto" size="sm" data-testid="auto-solve-btn" data-guide="level-demo" disabled={autoPlaying || phase === 'intro' || phase === 'grading'} onClick={startAuto}>
           {autoOrigin.current ? '重看演示' : '看演示'}
         </Button>
       ) : null}
@@ -249,6 +249,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           variant="primary"
           size="sm"
           data-testid="submit-grade-btn"
+          data-guide="level-submit"
           disabled={autoPlaying || phase === 'grading' || phase === 'intro'}
           onClick={submit}
         >
@@ -264,11 +265,12 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
       data-testid="level-page"
       data-lesson={lesson.id}
       data-phase={phase}
+      data-auto={autoPlaying}
       data-collapsed={collapsed}
       data-passed={payoff}
       style={{ ['--accent' as string]: `var(${world.accentVar})` }}
     >
-      <div className="level-stage" data-flash={fails > 0 ? `fail-${fails % 2}` : undefined}>
+      <div className="level-stage" data-guide="level-stage" data-flash={fails > 0 ? `fail-${fails % 2}` : undefined}>
         <Stage
           quality={quality}
           camera={camera}
@@ -338,6 +340,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           ) : null}
           {grade ? <GradeCard grade={grade} /> : null}
           <Tabs
+            data-guide="level-tabs"
             aria-label="关卡信息"
             value={panelTab}
             onChange={setPanelTab}
@@ -397,7 +400,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
         </div>
       </aside>
 
-      <section className="level-dock" inert={phase === 'intro' || payoff} aria-label="操作区">
+      <section className="level-dock" data-guide="level-dock" inert={phase === 'intro' || payoff} aria-label="操作区">
         <Panel key={autoOrigin.current ? 'demo' : 'personal'} {...viewProps} />
       </section>
 

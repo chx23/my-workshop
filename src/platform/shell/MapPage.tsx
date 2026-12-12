@@ -383,7 +383,7 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
               跟随一颗像素，看见代码如何变成光。
             </p>
             <div className="row">
-              <Button variant="primary" size="lg" data-testid="hero-primary-cta" onClick={() => go(0)} data-silent>
+              <Button variant="primary" size="lg" data-testid="hero-primary-cta" data-guide="home-start" onClick={() => go(0)} data-silent>
                 <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor" aria-hidden>
                   <path d="M4 2 L18 10 L4 18Z" />
                 </svg>
@@ -410,7 +410,7 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
                 {WORLD_BY_ID[hovered].meta.pitch}
               </span>
             ) : (
-              <span className="key-hints">
+              <span className="key-hints" data-guide="home-keys">
                 <span><kbd>方向键</kbd>移动</span>
                 <span><kbd>点像素</kbd>深入</span>
               </span>
@@ -446,7 +446,7 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
               视角复位
             </button>
           </div>
-          <nav className="map-index" aria-label="世界列表">
+          <nav className="map-index" aria-label="世界列表" data-guide="home-worlds">
             <ol>
               {WORLDS.map((w) => {
                 const p = challengeProgress(ws, w.id);

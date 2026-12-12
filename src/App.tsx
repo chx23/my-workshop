@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { installSound, setSoundPlace, sfx } from './platform/audio/sfx.ts';
 import { usePrefs } from './platform/audio/prefs.ts';
+import { GuideHost } from './platform/guide/Guide.tsx';
 import { useRoute } from './platform/router.ts';
 import { LevelPage } from './platform/shell/LevelPage.tsx';
 import { MapPage } from './platform/shell/MapPage.tsx';
@@ -63,6 +64,7 @@ export function App() {
       </StageHost>
       <TravelStatus />
       <ToastHost />
+      {webgl ? <GuideHost route={route} /> : null}
     </div>
   );
 }

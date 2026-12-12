@@ -106,13 +106,21 @@ export async function expectCanvasPainted(page: Page, selector = '[data-testid$=
 }
 
 /** Starts the app with a given saved workspace (or none) and low graphics quality. */
+/** Device prefs with the first-run guide already seen, so it never covers what a test drives. */
+export const PREFS_KEY = 'cs-workshop:prefs:v1';
+export const GUIDE_SEEN = { guide: { welcome: true, home: true, world: true, level: true } };
+
 export async function openApp(page: Page, hash = '#/', seed?: { key: string; value: unknown }): Promise<void> {
-  await page.addInitScript((s) => {
-    if (sessionStorage.getItem('e2e-seeded')) return;
-    sessionStorage.setItem('e2e-seeded', '1');
-    localStorage.clear();
-    if (s) localStorage.setItem(s.key, JSON.stringify(s.value));
-  }, seed ?? null);
+  await page.addInitScript(
+    ({ s, prefs }) => {
+      if (sessionStorage.getItem('e2e-seeded')) return;
+      sessionStorage.setItem('e2e-seeded', '1');
+      localStorage.clear();
+      localStorage.setItem(prefs.key, JSON.stringify(prefs.value));
+      if (s) localStorage.setItem(s.key, JSON.stringify(s.value));
+    },
+    { s: seed ?? null, prefs: { key: PREFS_KEY, value: GUIDE_SEEN } },
+  );
   await page.goto(`/?quality=low${hash}`);
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react';
 import { create } from 'zustand';
 import './ui.css';
 
@@ -11,6 +11,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly size?: 'sm' | 'md' | 'lg';
   readonly icon?: ReactNode;
   readonly iconOnly?: boolean;
+  readonly ref?: Ref<HTMLButtonElement>;
 }
 
 export function Button({ variant = 'default', size = 'md', icon, iconOnly, className, children, type, ...rest }: ButtonProps) {
@@ -103,11 +104,13 @@ export interface SegmentedProps<T extends string | number> {
   readonly options: readonly { readonly value: T; readonly label: ReactNode; readonly testId?: string }[];
   readonly onChange: (value: T) => void;
   readonly 'aria-label': string;
+  /** Onboarding anchor (see platform/guide). */
+  readonly 'data-guide'?: string;
 }
 
 export function Segmented<T extends string | number>({ value, options, onChange, ...rest }: SegmentedProps<T>) {
   return (
-    <div className="seg" role="group" aria-label={rest['aria-label']}>
+    <div className="seg" role="group" aria-label={rest['aria-label']} data-guide={rest['data-guide']}>
       {options.map((opt) => (
         <button
           key={String(opt.value)}
@@ -184,6 +187,8 @@ export interface TabsProps<T extends string> {
   readonly tabs: readonly { readonly value: T; readonly label: ReactNode; readonly testId?: string }[];
   readonly onChange: (value: T) => void;
   readonly 'aria-label': string;
+  /** Onboarding anchor (see platform/guide). */
+  readonly 'data-guide'?: string;
 }
 
 export function Tabs<T extends string>({ value, tabs, onChange, ...rest }: TabsProps<T>) {
@@ -196,7 +201,7 @@ export function Tabs<T extends string>({ value, tabs, onChange, ...rest }: TabsP
     setInk({ x: el.offsetLeft, w: el.offsetWidth });
   }, [value, tabs]);
   return (
-    <div ref={list} className="tabs" role="tablist" aria-label={rest['aria-label']}>
+    <div ref={list} className="tabs" role="tablist" aria-label={rest['aria-label']} data-guide={rest['data-guide']}>
       {tabs.map((t) => (
         <button
           key={t.value}

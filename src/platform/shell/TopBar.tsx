@@ -96,6 +96,7 @@ export function TopBar({ route }: { route: Route }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const sound = usePrefs((s) => s.sound);
   const setSound = usePrefs((s) => s.setSound);
+  const replayGuide = usePrefs((s) => s.replayGuide);
   const motion = usePrefs((s) => s.motion);
   const setMotion = usePrefs((s) => s.setMotion);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -195,6 +196,7 @@ export function TopBar({ route }: { route: Route }) {
         </div>
         <Segmented
           aria-label="解锁方式"
+          data-guide="topbar-mode"
           value={ws.unlockMode}
           onChange={setUnlockMode}
           options={[
@@ -254,6 +256,18 @@ export function TopBar({ route }: { route: Route }) {
               </div>
               <MixFader channel="music" />
               <MixFader channel="effects" />
+              <button
+                type="button"
+                role="menuitem"
+                className="topbar__item"
+                data-testid="replay-guide-btn"
+                onClick={() => {
+                  setMenuOpen(false);
+                  replayGuide();
+                }}
+              >
+                重新看新手引导
+              </button>
               <button type="button" role="menuitem" className="topbar__item" data-testid="export-json-btn" onClick={doExport}>
                 导出存档
               </button>

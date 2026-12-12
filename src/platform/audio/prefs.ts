@@ -3,15 +3,27 @@ import { create } from 'zustand';
 /** Browser preferences never travel with exported course work. */
 export const PREFS_KEY = 'cs-workshop:prefs:v1';
 
+/** Which parts of the first-run guide this browser has already been through. */
+export type GuideKey = 'welcome' | 'home' | 'world' | 'level';
+export type GuideSeen = Readonly<Record<GuideKey, boolean>>;
+export const GUIDE_KEYS: readonly GuideKey[] = ['welcome', 'home', 'world', 'level'];
+const GUIDE_NONE: GuideSeen = { welcome: false, home: false, world: false, level: false };
+
 export interface Prefs {
   readonly sound: boolean;
   readonly motion: 'system' | 'reduced';
   readonly music: number;
   readonly effects: number;
+  readonly guide: GuideSeen;
 }
 
-export const DEFAULT_PREFS: Prefs = { sound: true, motion: 'system', music: 54, effects: 72 };
+export const DEFAULT_PREFS: Prefs = { sound: true, motion: 'system', music: 54, effects: 72, guide: GUIDE_NONE };
 const volume = (v: unknown, fallback: number) => typeof v === 'number' && v >= 0 && v <= 100 ? v : fallback;
+function guideSeen(v: unknown): GuideSeen {
+  if (!v || typeof v !== 'object') return GUIDE_NONE;
+  const r = v as Partial<Record<GuideKey, unknown>>;
+  return { welcome: r.welcome === true, home: r.home === true, world: r.world === true, level: r.level === true };
+}
 
 export function parsePrefs(raw: string | null | undefined): Prefs {
   if (!raw) return DEFAULT_PREFS;
@@ -22,6 +34,7 @@ export function parsePrefs(raw: string | null | undefined): Prefs {
       motion: v.motion === 'reduced' ? 'reduced' : 'system',
       music: volume(v.music, DEFAULT_PREFS.music),
       effects: volume(v.effects, DEFAULT_PREFS.effects),
+      guide: guideSeen(v.guide),
     };
   } catch {
     return DEFAULT_PREFS;
@@ -40,14 +53,17 @@ interface PrefsStore extends Prefs {
   setSound(on: boolean): void;
   setMotion(m: Prefs['motion']): void;
   setVolume(bus: 'music' | 'effects', gain: number): void;
+  markGuide(key: GuideKey): void;
+  /** Start the first-run guide over (settings menu). */
+  replayGuide(): void;
 }
 
 export const usePrefs = create<PrefsStore>((set, get) => {
   const update = (patch: Partial<Prefs>) => {
     set(patch);
-    const { sound, motion, music, effects } = get();
+    const { sound, motion, music, effects, guide } = get();
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify({ sound, motion, music, effects }));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ sound, motion, music, effects, guide }));
     } catch {
       // Private mode or quota. The preference still applies for this visit.
     }
@@ -57,5 +73,9 @@ export const usePrefs = create<PrefsStore>((set, get) => {
     setSound: (sound) => update({ sound }),
     setMotion: (motion) => update({ motion }),
     setVolume: (bus, gain) => update({ [bus]: volume(gain, get()[bus]) }),
+    markGuide: (key) => {
+      if (!get().guide[key]) update({ guide: { ...get().guide, [key]: true } });
+    },
+    replayGuide: () => update({ guide: GUIDE_NONE }),
   };
 });

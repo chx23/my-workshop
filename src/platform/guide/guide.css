@@ -1,0 +1,111 @@
+/* First-run guide. Layers above the top bar (30) and toasts (60), below nothing. */
+.guide-welcome p {
+  margin: 0 0 10px;
+  color: var(--ink);
+  font-size: var(--t-read);
+  line-height: 1.7;
+}
+.guide-pages {
+  display: flex;
+  gap: 6px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.guide-pages li {
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line-strong);
+  transition: background var(--dur-1), width var(--dur-1);
+}
+.guide-pages li[data-on='true'] {
+  width: 30px;
+  background: var(--gold);
+}
+.guide .modal-backdrop {
+  z-index: 90;
+}
+
+.guide-blocker {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+.guide-hole {
+  position: fixed;
+  z-index: 91;
+  border-radius: 10px;
+  outline: 2px solid var(--gold);
+  outline-offset: 0;
+  box-shadow:
+    0 0 0 200vmax rgba(3, 4, 12, 0.66),
+    0 0 24px rgba(255, 196, 70, 0.35);
+  pointer-events: none;
+  transition:
+    top var(--dur-2) var(--ease-out),
+    left var(--dur-2) var(--ease-out),
+    width var(--dur-2) var(--ease-out),
+    height var(--dur-2) var(--ease-out);
+}
+.guide-card {
+  position: fixed;
+  z-index: 92;
+  width: min(340px, calc(100vw - 20px));
+  padding: 16px 18px 14px;
+  animation: guide-in var(--dur-2) var(--ease-out) both;
+}
+.guide-card__count {
+  margin: 0 0 4px;
+  color: var(--ink-3);
+  font-size: var(--t-xs);
+}
+.guide-card__title {
+  margin: 0 0 6px;
+  font-size: var(--t-lg);
+  font-weight: 600;
+}
+.guide-card__body {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--t-md);
+  line-height: 1.65;
+}
+.guide-card__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+@keyframes guide-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+/* Reduced motion: the light jumps, the card appears, nothing slides. */
+.app[data-motion='reduced'] .guide-hole,
+.app[data-motion='reduced'] .guide-pages li {
+  transition: none;
+}
+.app[data-motion='reduced'] .guide-card {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide-hole,
+  .guide-pages li {
+    transition: none;
+  }
+  .guide-card {
+    animation: none;
+  }
+}
+.guide .modal .chip__title {
+  font-size: var(--t-xl);
+  font-weight: 600;
+  color: var(--ink);
+}
+.guide .modal {
+  width: min(500px, 100%);
+}

@@ -6,19 +6,23 @@ import { parentMap, primaryNodeForLine } from '../levels/compilerRuntime.ts';
 /**
  * Pure layout of the compiler pipeline stage (scene units, y up, camera looks toward -z):
  *
- *   asm column (x≈2.9)      AST tree grows upward from the token belt; root on top
+ *   asm column (x≈2.6)      AST tree grows upward from the token belt; root on top
  *        │                  light beams join each AST node to the instructions it produced
  *   [CPU block]            token conveyor belt at the front (z≈1.6)
  */
 
 export type V3 = readonly [number, number, number];
 
-export const TREE_X: readonly [number, number] = [-3.3, 1.2];
 export const TREE_BASE_Y = 1.2;
 export const TREE_TOP_Y = 6.4;
 export const BELT_Z = 1.7;
 export const BELT_X: readonly [number, number] = [-3.2, 1.5];
-export const ASM_X = 2.85;
+export const ASM_X = 2.575;
+/** Instruction slab width: holds `LDR R0, [FP - 18]` at the 12 px label floor on a 1280×800 stage, with margin; the posts end where the old rack did, clear of the side panel at 1280 wide. */
+export const ASM_W = 2.2;
+/** Rightmost tree-node centre: a widest node (0.78) still clears the instruction slabs by about 0.15. */
+export const TREE_RIGHT = ASM_X - ASM_W / 2 - 0.55;
+export const TREE_X: readonly [number, number] = [-3.4, TREE_RIGHT];
 export const ASM_Z = -0.6;
 export const ASM_STEP = 0.34;
 export const CPU_POS: V3 = [ASM_X, 0.5, ASM_Z];
@@ -237,7 +241,7 @@ export function buildPipelineLayout(compiled: CompileResult, root: AstNode | nul
     beams.push({
       nodeId: n.node.nodeId,
       from: n.position,
-      to: [ASM_X - 0.86, mid, ASM_Z],
+      to: [ASM_X - ASM_W / 2, mid, ASM_Z],
       lines: [e.asmStartLine, e.asmEndLine],
     });
   }

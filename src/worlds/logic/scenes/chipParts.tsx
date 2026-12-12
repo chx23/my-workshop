@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { sfx } from '../../../platform/audio/sfx.ts';
 import { useFxFlags } from '../../../platform/three/fxStore.ts';
+import { CANVAS_UI, drawWithFonts } from '../../../platform/three/canvasText.ts';
 import { COLORS, type V3 } from '../../../platform/three/primitives.tsx';
 import { stageBridge } from '../../../platform/three/stageBridge.ts';
 import { buildTraces, fillPerTrace, type PinSpec, type TraceSpec } from './chipLayout.ts';
@@ -46,42 +47,45 @@ function etchTexture(text: string, w: number, d: number, sub?: string): THREE.Ca
   canvas.height = ch;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.clearRect(0, 0, cw, ch);
-  // inset outline + pin-1 dot, like a real package top
-  ctx.strokeStyle = 'rgba(255,255,255,0.32)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(10, 10, cw - 20, ch - 20);
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.beginPath();
-  ctx.arc(26, 26, 6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.save();
-  ctx.translate(cw / 2, ch / 2);
-  if (along) ctx.rotate(-Math.PI / 2);
-  const span = (along ? ch : cw) - 44;
-  const room = (along ? cw : ch) - 30;
-  const family = '"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif';
-  let size = Math.min(room * (sub ? 0.5 : 0.62), 96);
-  ctx.font = `700 ${size}px ${family}`;
-  const width = ctx.measureText(text).width;
-  if (width > span) {
-    size = Math.max(14, (size * span) / width);
+  const family = CANVAS_UI;
+  const draw = () => {
+    ctx.clearRect(0, 0, cw, ch);
+    // inset outline + pin-1 dot, like a real package top
+    ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(10, 10, cw - 20, ch - 20);
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath();
+    ctx.arc(26, 26, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(cw / 2, ch / 2);
+    if (along) ctx.rotate(-Math.PI / 2);
+    const span = (along ? ch : cw) - 44;
+    const room = (along ? cw : ch) - 30;
+    let size = Math.min(room * (sub ? 0.5 : 0.62), 96);
     ctx.font = `700 ${size}px ${family}`;
-  }
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, 0, sub ? -size * 0.32 : 0);
-  if (sub) {
-    const small = Math.max(11, size * 0.42);
-    ctx.font = `500 ${small}px ${family}`;
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.fillText(sub, 0, size * 0.48);
-  }
-  ctx.restore();
+    const width = ctx.measureText(text).width;
+    if (width > span) {
+      size = Math.max(14, (size * span) / width);
+      ctx.font = `700 ${size}px ${family}`;
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 0, sub ? -size * 0.32 : 0);
+    if (sub) {
+      const small = Math.max(11, size * 0.42);
+      ctx.font = `500 ${small}px ${family}`;
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.fillText(sub, 0, size * 0.48);
+    }
+    ctx.restore();
+  };
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  drawWithFonts([`700 32px ${family}`, `500 32px ${family}`], text + (sub ?? ''), draw, tex);
   return tex;
 }
 

@@ -6,6 +6,7 @@ import type { Direction, MazeFrame } from '../../worlds/registry.ts';
 import { useBenchDrag } from '../three/useBenchDrag.ts';
 import { COLORS, FlowPath, InstancedCells, Label, type V3 } from '../three/primitives.tsx';
 import { Parts, STEEL, GOLD, GRAPHITE, MicroCells } from '../map/Hardware.tsx';
+import { CANVAS_CODE, drawWithFonts } from '../three/canvasText.ts';
 import { circuitTexture } from '../three/textures.ts';
 import type { Snapshot } from './search.ts';
 
@@ -73,13 +74,18 @@ export function Ink({ text, p, w, color = COLORS.ink2 }: { text: string; p: V3; 
     canvas.width = 1024;
     canvas.height = 128;
     const ctx = canvas.getContext('2d')!;
-    ctx.font = 'bold 88px monospace';
-    ctx.fillStyle = 'white';
-    ctx.textAlign = 'center';
-    ctx.fillText(text, 512, 94, 990);
+    const font = `700 88px ${CANVAS_CODE}`;
+    const draw = () => {
+      ctx.clearRect(0, 0, 1024, 128);
+      ctx.font = font;
+      ctx.fillStyle = 'white';
+      ctx.textAlign = 'center';
+      ctx.fillText(text, 512, 94, 990);
+    };
     map = new T.CanvasTexture(canvas);
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;
+    drawWithFonts([font], text, draw, map);
     decals.set(text, map);
   }
   return (

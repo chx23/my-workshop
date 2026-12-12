@@ -186,9 +186,11 @@ export function TopBar({ route }: { route: Route }) {
         {world && <button type="button" className="topbar__crumb" onClick={e=>navigate({name:'map',view:'play/maze'},fromEvent(e))}>返回游戏机</button>}
         <div className="topbar__progress" data-testid="topbar-progress-badge" title="独立挑战与已验证检查点（含演示）">
           <ProgressRing percent={earned.percent} />
-          <span>独立挑战 {earned.completed}/{earned.total}</span>
-          <span className="mono topbar__count" key={progress.completed}>
-            检查点 {progress.completed}/{progress.total}
+          <span>
+            独立挑战 <span className="mono">{earned.completed}/{earned.total}</span>
+          </span>
+          <span className="topbar__count" key={progress.completed}>
+            检查点 <span className="mono">{progress.completed}/{progress.total}</span>
           </span>
         </div>
         <Segmented

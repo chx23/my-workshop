@@ -229,3 +229,35 @@
     font-size: var(--t-xs);
   }
 }
+
+/* key hints: keycap + verb pairs, never a middle-dot chain */
+.key-hints {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.key-hints > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.key-hints kbd {
+  font-family: var(--font-ui);
+  font-size: var(--t-xs);
+  line-height: 1;
+  color: var(--ink);
+  padding: 4px 7px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--oxide);
+}
+
+/* chip map: the way back sits above the title with room to breathe, sized like the other instruments */
+.map-hero .map-hero__back {
+  height: auto;
+  padding: 7px 13px;
+  font-size: var(--t-sm);
+  margin-bottom: clamp(18px, 3vh, 32px);
+}

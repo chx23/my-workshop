@@ -13,6 +13,7 @@ import { autoDraftKey, useWorkspace } from '../store.ts';
 import { Stage } from '../three/Surface.tsx';
 import { sfx } from '../audio/sfx.ts';
 import { Burst, COLORS, ChipBlock, DieFloor, Label, PulseRing } from '../three/primitives.tsx';
+import { splitProse } from '../ui/prose.ts';
 import { Button, ChipPanel, Segmented, Tabs, toast } from '../ui/kit.tsx';
 
 const DRAFT_PREFIX = 'v3:';
@@ -292,7 +293,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           <h1 className="level-hud__title">{challenge.title}{challenge.stepIds.length>1 && <small>　{step+1}/2</small>}</h1>
           <p className="level-hud__sub">
             {lesson.subtitle}
-            <span className="faint">　{lesson.courseRef}</span>
+            <span className="level-hud__ref faint">{lesson.courseRef}</span>
           </p>
         </div>
         {done ? (
@@ -349,11 +350,11 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           <div className="level-side__body">
             {panelTab === 'task' ? (
               <div className="stack">
-                <p className="level-goal">{module.brief.goal}</p>
+                <p className="level-goal"><Prose text={module.brief.goal} /></p>
                 {module.brief.steps ? (
                   <ol className="level-steps">
                     {module.brief.steps.map((s) => (
-                      <li key={s}>{s}</li>
+                      <li key={s}><Prose text={s} /></li>
                     ))}
                   </ol>
                 ) : null}
@@ -365,9 +366,14 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
               <div className="stack">
                 {module.brief.hints.slice(0, hintsShown).map((h, i) => (
                   <p key={h} className="level-hint level-hint--new">
-                    <span className="faint mono">{i + 1}</span> {h}
+                    <span className="faint mono">{i + 1}</span> <Prose text={h} />
                   </p>
                 ))}
+                {hintsShown === 0 ? (
+                  <p className="level-empty" data-testid="hints-empty">
+                    提示分三级：先给方向，再给方法，最后几乎是答案。卡住时一级一级打开，看提示不影响通关记录。
+                  </p>
+                ) : null}
                 {hintsShown < 3 ? (
                   <Button size="sm" onClick={() => setHintsShown((n) => n + 1)} data-testid="reveal-hint-btn">
                     {hintsShown === 0 ? '给我一点提示' : hintsShown === 1 ? '再具体一点' : '几乎是答案了'}
@@ -379,11 +385,11 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
               <div className="stack level-contrast">
                 <div>
                   <h3>课本上</h3>
-                  <p>{module.brief.contrast.course}</p>
+                  <p><Prose text={module.brief.contrast.course} /></p>
                 </div>
                 <div>
                   <h3>这一关</h3>
-                  <p>{module.brief.contrast.here}</p>
+                  <p><Prose text={module.brief.contrast.here} /></p>
                 </div>
               </div>
             ) : null}
@@ -725,6 +731,11 @@ function LockedLesson({ lesson, quality, missing }: { lesson: LessonMeta; qualit
   const first = missing[0];
   return (
     <PlaceholderLevel lesson={lesson} quality={quality} sign="未解锁" testId="level-locked">
+      <div className="level-about">
+        <h3>这一关学什么</h3>
+        <p>{lesson.subtitle}</p>
+        <p className="faint">课本对照：{lesson.courseRef}</p>
+      </div>
       <p className="level-goal">先完成前面的关卡，这一关才会打开。</p>
       <ul className="level-steps" data-testid="missing-prerequisites">
         {missing.map((m) => (
@@ -740,6 +751,15 @@ function LockedLesson({ lesson, quality, missing }: { lesson: LessonMeta; qualit
         全部解锁，直接看这一关
       </Button>
     </PlaceholderLevel>
+  );
+}
+
+/** Task prose with expressions set in the code face and kept on one line (see ui/prose.ts). */
+function Prose({ text }: { text: string }) {
+  return (
+    <>
+      {splitProse(text).map((seg, i) => (seg.code ? <code key={i} className="prose-code">{seg.text}</code> : seg.text))}
+    </>
   );
 }
 

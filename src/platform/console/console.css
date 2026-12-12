@@ -37,19 +37,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow: hidden;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 .console .map-controls {
   bottom: calc(var(--rail) + 16px);
-}
-.console .map-controls button {
-  font-size: var(--t-sm);
-  border-color: transparent;
-  background: transparent;
-}
-.console .map-controls button:hover {
-  color: var(--gold);
-  background: var(--oxide);
 }
 .opening,
 .readout {
@@ -268,7 +259,7 @@
   z-index: 4;
   bottom: calc(var(--rail) + 16px);
   right: 5%;
-  color: var(--ink-3);
+  color: var(--ink-2);
   font-size: var(--t-sm);
 }
 .next-depth {

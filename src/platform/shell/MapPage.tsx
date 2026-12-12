@@ -403,14 +403,17 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
           </section>
           <div className="map-caption">
             <span data-testid="home-overall-progress">
-              独立挑战 {challenge.completed} / {challenge.total}　检查点 {progress.completed} / {progress.total}
+              独立挑战 <span className="mono">{challenge.completed} / {challenge.total}</span>　检查点 <span className="mono">{progress.completed} / {progress.total}</span>
             </span>
             {hovered ? (
               <span data-testid="home-feature" data-world={hovered}>
                 {WORLD_BY_ID[hovered].meta.pitch}
               </span>
             ) : (
-              <span>方向键移动　·　点选像素深入</span>
+              <span className="key-hints">
+                <span><kbd>方向键</kbd>移动</span>
+                <span><kbd>点像素</kbd>深入</span>
+              </span>
             )}
           </div>
           <div className="map-controls">
@@ -543,7 +546,11 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
             ))}
             <button onClick={() => useStageCamera.getState().focus(camera.position, camera.target)}>视角复位</button>
           </nav>
-          <span className="wheel-tip">向上滚动深入　向下滚动返回　Esc 退出一层</span>
+          <span className="wheel-tip key-hints">
+            <span><kbd>滚轮↑</kbd>深入</span>
+            <span><kbd>滚轮↓</kbd>返回</span>
+            <span><kbd>Esc</kbd>退出一层</span>
+          </span>
         </>
       )}
     </main>

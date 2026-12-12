@@ -117,7 +117,7 @@
   justify-content: space-between;
   gap: 10px;
   padding: 4px 6px 10px;
-  font-size: var(--t-xs);
+  font-size: var(--t-sm);
   border-bottom: 1px solid var(--line);
   margin-bottom: 6px;
 }
@@ -134,8 +134,17 @@
 .topbar__item:hover {
   background: rgba(160, 170, 255, 0.08);
 }
+.topbar__dropdown-group > .faint,
+.topbar__dropdown-group > span:first-child {
+  color: var(--ink-2);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .topbar__item--danger {
   color: var(--coral);
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 6px 6px;
 }
 
 /* ================= pages ================= */
@@ -302,6 +311,12 @@
   font-size: var(--t-xl);
   line-height: 1.2;
   text-shadow: 0 0 18px rgba(7, 8, 22, 1);
+}
+/* the textbook reference never breaks inside itself; when the line is full it moves down whole */
+.level-hud__ref {
+  display: inline-block;
+  white-space: nowrap;
+  margin-left: 1em;
 }
 .level-hud__sub {
   margin: 4px 0 0;
@@ -825,3 +840,41 @@
 
 .app button:active:not(:disabled) { translate: 0 1px; filter: brightness(1.13); transition-duration: 0s; }
 .app .trace-link:disabled { color: var(--ink-3); cursor: default; }
+
+/* v6.1: inline code in task prose, empty states */
+.prose-code {
+  font-family: var(--font-code);
+  font-size: inherit;
+  white-space: nowrap;
+  color: var(--ink);
+  padding: 0 0.2em;
+  border-radius: 4px;
+  background: rgba(87, 227, 240, 0.08);
+}
+.level-empty {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  line-height: 1.7;
+}
+.level-about {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--oxide);
+}
+.level-about h3 {
+  margin: 0 0 6px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.level-about p {
+  margin: 0;
+  font-size: var(--t-read);
+  line-height: 1.6;
+}
+.level-about p + p {
+  margin-top: 6px;
+  font-size: var(--t-sm);
+}

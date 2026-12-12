@@ -5,14 +5,20 @@ import { fxFlags } from '../../src/platform/three/fxStore.ts';
 
 describe('device preferences', () => {
   it('defaults to sound on and system motion', () => {
-    expect(DEFAULT_PREFS).toEqual({ sound: true, motion: 'system' });
+    expect(DEFAULT_PREFS).toEqual({ sound: true, motion: 'system', music: 54, effects: 72 });
     expect(parsePrefs(null)).toEqual(DEFAULT_PREFS);
   });
 
   it('keeps valid fields and repairs invalid ones', () => {
-    expect(parsePrefs('{"sound":false,"motion":"reduced"}')).toEqual({ sound: false, motion: 'reduced' });
+    expect(parsePrefs('{"sound":false,"motion":"reduced"}')).toEqual({ ...DEFAULT_PREFS, sound: false, motion: 'reduced' });
     expect(parsePrefs('{"sound":"no","motion":"wild"}')).toEqual(DEFAULT_PREFS);
-    expect(parsePrefs('{"sound":false}')).toEqual({ sound: false, motion: 'system' });
+    expect(parsePrefs('{"sound":false}')).toEqual({ ...DEFAULT_PREFS, sound: false, motion: 'system' });
+  });
+
+  it('retains independent zero volumes and rejects bad ranges without losing mute', () => {
+    expect(parsePrefs('{"sound":false,"music":0,"effects":100}')).toEqual({ ...DEFAULT_PREFS, sound: false, music: 0, effects: 100 });
+    expect(parsePrefs('{"music":101,"effects":0}')).toEqual({ ...DEFAULT_PREFS, effects: 0 });
+    expect(parsePrefs('{"music":-3,"effects":"50"}')).toEqual(DEFAULT_PREFS);
   });
 
   it('survives corrupt storage', () => {

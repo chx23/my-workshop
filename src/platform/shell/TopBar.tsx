@@ -51,6 +51,21 @@ function SpeakerIcon({ on }: { on: boolean }) {
   );
 }
 
+function MixFader({ channel }: { channel: 'music' | 'effects' }) {
+  const value = usePrefs((s) => s[channel]);
+  const setVolume = usePrefs((s) => s.setVolume);
+  const label = channel === 'music' ? '音乐' : '音效';
+  return (
+    <label className="topbar__dropdown-group">
+      <span>{label}</span>
+      <input type="range" aria-label={label + '音量'} data-testid={channel + '-volume'}
+        min={0} max={100} value={value} style={{ accentColor: 'var(--gold)' }}
+        onChange={(e) => setVolume(channel, e.currentTarget.valueAsNumber)} />
+      <span className="mono" style={{ minWidth: '4ch', textAlign: 'right' }}>{value}%</span>
+    </label>
+  );
+}
+
 function ProgressRing({ percent }: { percent: number }) {
   const r = 9;
   const c = 2 * Math.PI * r;
@@ -234,6 +249,8 @@ export function TopBar({ route }: { route: Route }) {
                   ]}
                 />
               </div>
+              <MixFader channel="music" />
+              <MixFader channel="effects" />
               <button type="button" role="menuitem" className="topbar__item" data-testid="export-json-btn" onClick={doExport}>
                 导出存档
               </button>

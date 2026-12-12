@@ -43,7 +43,7 @@ function Keys({ state, dispatch, autoPlaying }: Props) {
     <div className="th-t03">
       <section className="th-q">
         <p className="th-q__text">
-          1. 课本的两个素数 p = {P}，q = {Q}
+          1. 本关的两个素数 p = {P}，q = {Q}
         </p>
         <Field label="n = p × q" value={state.n} disabled={autoPlaying} testId="t05-n" onChange={(text) => dispatch({ type: 'field', field: 'n', text })} />
         <Field label="φ = (p−1)(q−1)" value={state.phi} disabled={autoPlaying} testId="t05-phi" onChange={(text) => dispatch({ type: 'field', field: 'phi', text })} />

@@ -79,6 +79,9 @@ test.describe('first-run guide', () => {
   test('Esc skips the whole guide, on every page', async ({ page }) => {
     await firstVisit(page, '#/');
     await expect(page.getByTestId('guide-welcome')).toBeVisible();
+    // A stray click on the dimmed backdrop does not throw the guide away.
+    await page.mouse.click(8, 400);
+    await expect(page.getByTestId('guide-welcome')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('guide-welcome')).toBeHidden();
     expect(await seenGuide(page)).toEqual(GUIDE_SEEN.guide);

@@ -36,16 +36,18 @@ export function GuideHost({ route }: { route: Route }) {
   const markGuide = usePrefs((s) => s.markGuide);
   const travelling = useTransitionState((s) => s.phase) !== 'idle';
   const page = pageOf(route);
-  const [steps, setSteps] = useState<readonly SpotStep[] | null>(null);
+  // Steps are resolved for one page visit; a tour found for another route never renders here.
+  const [found, setFound] = useState<{ key: string; steps: readonly SpotStep[] } | null>(null);
+  const routeKey = JSON.stringify(route);
+  const steps = found?.key === routeKey ? found.steps : null;
 
   const skipAll = useCallback(() => {
     for (const k of GUIDE_KEYS) markGuide(k);
-    setSteps(null);
+    setFound(null);
   }, [markGuide]);
 
-  // A tour belongs to one page: leaving the page drops it (it comes back next visit).
-  const routeKey = JSON.stringify(route);
-  useEffect(() => setSteps(null), [routeKey]);
+  // Leaving the page drops its tour (it comes back next visit); replaying the guide re-resolves it.
+  useEffect(() => setFound(null), [routeKey, guide.welcome]);
 
   const wantWelcome = !guide.welcome && page !== null && !travelling;
   const wantSpots = guide.welcome && page !== null && !guide[page] && !travelling && steps === null;
@@ -63,10 +65,10 @@ export function GuideHost({ route }: { route: Route }) {
       settledAt ||= performance.now();
       if (performance.now() - settledAt < 700) return; // let the arrival finish
       window.clearInterval(id);
-      setSteps(present);
+      setFound({ key: routeKey, steps: present });
     }, 150);
     return () => window.clearInterval(id);
-  }, [wantSpots, page]);
+  }, [wantSpots, page, routeKey]);
 
   if (wantWelcome) return <Welcome onDone={() => markGuide('welcome')} onSkip={skipAll} />;
   if (steps && page && !guide[page])
@@ -148,7 +150,8 @@ function Welcome({ onDone, onSkip }: { onDone: () => void; onSkip: () => void })
       <Modal
         testId="guide-welcome"
         title={card.title}
-        onClose={onSkip}
+        // Esc is handled by useContainKeys; a stray click on the backdrop must not skip the whole guide.
+        onClose={() => undefined}
         actions={
           <>
             <Button variant="quiet" size="sm" onClick={onSkip} data-testid="guide-skip">

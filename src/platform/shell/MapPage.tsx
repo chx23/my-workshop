@@ -412,7 +412,7 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
             ) : (
               <span className="key-hints" data-guide="home-keys">
                 <span><kbd>方向键</kbd>移动</span>
-                <span><kbd>点像素</kbd>深入</span>
+                <span><kbd>点击</kbd>像素深入</span>
               </span>
             )}
           </div>

@@ -30,7 +30,7 @@
 ## 3. 字体与排版
 
 - UI：Space Grotesk Variable，中文为打包的 Noto Sans SC Variable（思源黑体，按 unicode 分片只下载用到的字，`font-display: swap`）。代码与数值：JetBrains Mono Variable，中文同样回落到 Noto Sans SC。均经 `@fontsource-variable` 本地打包，运行时零联网，各平台中文观感一致。
-- **字号阶梯**（[theme.css](src/platform/theme.css)，1440 宽以下为精确值，更宽时按视口等比放大）：`--t-xs` 12 标签与读数、`--t-sm` 13 次要说明、`--t-md` 15 列表、`--t-read` 16 任务正文、`--t-lg` 18 小标题、`--t-xl` 24、`--t-2xl` 34 关卡编号、`--t-3xl` 56 结算编号；首页大标题单独一档。**可见文字最小 12 px**，三维标签同样适用；一页最多 7 种字号。CSS 与内联样式不得再写死 px 字号。
+- **字号阶梯**（[theme.css](src/platform/theme.css)，固定 px，不随窗口宽度变化；面板、菜单、对话框宽度固定，字号放大会挤爆它们，大屏用浏览器缩放）：`--t-xs` 12 标签与读数、`--t-sm` 13 次要说明、`--t-md` 15 列表、`--t-read` 16 任务正文、`--t-lg` 18 小标题、`--t-xl` 24、`--t-2xl` 34 关卡编号、`--t-3xl` 56 结算编号；首页大标题单独一档。**可见文字最小 12 px**，三维标签同样适用；直接印在零件上的三维标签（无底色）在 1280×800 下不得宽于零件，用 `node scripts/label-fit-probe.mjs <dev 地址> <输出目录>` 全站检查。一页最多 7 种字号。CSS 与内联样式不得再写死 px 字号。
 - 代码、地址、寄存器读数用等宽字。任务、提示与课本对照中的表达式（如 `(a + b) * c`、`[FP + 2]`）由 [prose.ts](src/platform/ui/prose.ts) 自动识别，用等宽字且不拆行；课本页码整体换行。
 - 进度全站一种写法：「独立挑战 3/70　检查点 5/73」，数字用等宽字。按键提示用键帽 `<kbd>` + 动词，不写成中点串。
 - 封面使用[原创矢量字形](src/platform/console/Title.tsx)与可访问中文标题。章节字距留白，保留关卡编号的丝印描边。

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { sfx } from '../../../platform/audio/sfx.ts';
 import { COLORS, glowColor, lerpColor } from '../../../platform/three/primitives.tsx';
+import { CANVAS_CODE, drawWithFonts } from '../../../platform/three/canvasText.ts';
 import { stageBridge } from '../../../platform/three/stageBridge.ts';
 import { useFxFlags } from '../../../platform/three/fxStore.ts';
 import type { V3 } from './pipelineLayout.ts';
@@ -123,29 +124,33 @@ function etchTexture(text: string): THREE.CanvasTexture | null {
   c.height = S;
   const g = c.getContext('2d');
   if (!g) return null;
-  g.fillStyle = '#000';
-  g.fillRect(0, 0, S, S);
-  // the cap UVs map the face rotated a quarter turn: draw a quarter turn the other way
-  g.translate(S / 2, S / 2);
-  g.rotate(-Math.PI / 2);
-  g.strokeStyle = 'rgba(255,255,255,0.32)';
-  g.lineWidth = 3;
-  g.beginPath();
-  g.arc(0, 0, S * 0.43, 0, Math.PI * 2);
-  g.stroke();
-  let size = 62;
-  g.font = `700 ${size}px "JetBrains Mono", ui-monospace, monospace`;
-  const w = g.measureText(text).width;
-  if (w > S * 0.66) {
-    size = Math.max(22, Math.floor((size * S * 0.66) / w));
-    g.font = `700 ${size}px "JetBrains Mono", ui-monospace, monospace`;
-  }
-  g.fillStyle = '#fff';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(text, 0, size * 0.04);
+  const draw = () => {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, S, S);
+    // the cap UVs map the face rotated a quarter turn: draw a quarter turn the other way
+    g.translate(S / 2, S / 2);
+    g.rotate(-Math.PI / 2);
+    g.strokeStyle = 'rgba(255,255,255,0.32)';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(0, 0, S * 0.43, 0, Math.PI * 2);
+    g.stroke();
+    let size = 62;
+    g.font = `700 ${size}px ${CANVAS_CODE}`;
+    const w = g.measureText(text).width;
+    if (w > S * 0.66) {
+      size = Math.max(22, Math.floor((size * S * 0.66) / w));
+      g.font = `700 ${size}px ${CANVAS_CODE}`;
+    }
+    g.fillStyle = '#fff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, 0, size * 0.04);
+  };
   const t = new THREE.CanvasTexture(c);
   t.anisotropy = 4;
+  drawWithFonts([`700 62px ${CANVAS_CODE}`], text, draw, t);
   return t;
 }
 

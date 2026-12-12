@@ -274,7 +274,6 @@
 .s-label.mc-asm-label {
   background: transparent;
   padding: 0;
-  font-size: var(--t-xs);
 }
 
 /* C07 grammar workbench */

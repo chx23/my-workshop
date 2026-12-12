@@ -1,4 +1,4 @@
-import { ASM_STEP, ASM_X, ASM_Z, CPU_POS, type PipelineLayout, type V3 } from './pipelineLayout.ts';
+import { ASM_STEP, ASM_W, ASM_X, ASM_Z, CPU_POS, type PipelineLayout, type V3 } from './pipelineLayout.ts';
 
 /**
  * Pure timing for the light pulses on the compiler stage (seconds after the trigger):
@@ -70,7 +70,7 @@ export function passPulses(layout: PipelineLayout): PassPlan {
   if (root && layout.asm.length > 0) {
     const top = layout.asm[0].position;
     const bottom = layout.asm[layout.asm.length - 1].position[1] - (layout.asmHidden > 0 ? ASM_STEP : 0);
-    const entry: V3 = [ASM_X - 0.9, top[1] + 0.05, ASM_Z];
+    const entry: V3 = [ASM_X - ASM_W / 2 - 0.05, top[1] + 0.05, ASM_Z];
     out.push({ from: root.position, to: entry, start: t, duration: 0.5, kind: 'code' });
     t += 0.5;
     out.push({ from: entry, to: [ASM_X, bottom - 0.2, ASM_Z + 0.2], start: t, duration: 0.5, kind: 'code' });

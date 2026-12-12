@@ -11,6 +11,8 @@
 }
 
 /* DOM labels floating in 3D space */
+/* 12 px is the floor for visible text. Labels printed onto a part must fit it at 1280×800
+   (checked by scripts/label-fit-probe.mjs). */
 .s-label {
   padding: 3px 8px;
   border-radius: 4px;
@@ -27,7 +29,6 @@
 }
 .s-label--sm {
   padding: 2px 6px;
-  font-size: var(--t-xs);
 }
 .s-label--lg {
   padding: 6px 12px;

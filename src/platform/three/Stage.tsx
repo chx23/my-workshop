@@ -178,7 +178,9 @@ function CameraRig({
 /** Start the final movement once the new scene has rendered a frame. */
 function FirstFrame({ navId }: { navId: number }) {
   const frames = useRef(0);
-  useFrame(({ size }) => {
+  useFrame(({ size, scene, camera, gl }) => {
+    // Dev builds only: lets scripts/label-fit-probe.mjs measure labels against the meshes under them.
+    if (import.meta.env.DEV && frames.current === 0) Object.assign(window, { __stage: { scene, camera, canvas: gl.domElement, Raycaster: THREE.Raycaster, Box3: THREE.Box3, Vector2: THREE.Vector2, Vector3: THREE.Vector3, Matrix4: THREE.Matrix4 } });
     placeCaptions(size.width, size.height);
     frames.current += 1;
     if (frames.current === 2) stageBridge.ready(navId);

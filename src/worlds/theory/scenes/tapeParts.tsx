@@ -2,6 +2,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { sfx } from '../../../platform/audio/sfx.ts';
+import { CANVAS_CODE, drawWithFonts } from '../../../platform/three/canvasText.ts';
 import { stageBridge } from '../../../platform/three/stageBridge.ts';
 import { useFxFlags } from '../../../platform/three/fxStore.ts';
 import { COLORS, ChipBlock, Label, lerpColor } from '../../../platform/three/primitives.tsx';
@@ -50,19 +51,23 @@ function drawGlyph(sym: string): THREE.CanvasTexture {
   c.width = 128;
   c.height = 128;
   const g = c.getContext('2d');
-  if (g) {
+  const font = `600 ${sym === BLANK ? 74 : 96}px ${CANVAS_CODE}`;
+  const draw = () => {
+    if (!g) return;
+    g.clearRect(0, 0, 128, 128);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = `600 ${sym === BLANK ? 74 : 96}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+    g.font = font;
     // a dark lip under the stroke reads as a groove cut into the band
     g.fillStyle = 'rgba(0,0,0,0.55)';
     g.fillText(symbolText(sym), 66, 70);
     g.fillStyle = '#ffffff';
     g.fillText(symbolText(sym), 64, 66);
-  }
+  };
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
+  drawWithFonts([font], symbolText(sym), draw, t);
   return t;
 }
 

@@ -9,7 +9,7 @@ import { MEM_MAP, PALETTE_16, formatHex12, toI16 } from '../../cpu/engine/isa.ts
 import type { AstNode } from '../engine/parser.ts';
 import { execAsmLine, execNodeId, linkedView, selectionForAsmLine, type CompilerAction, type CompilerState } from '../levels/compilerRuntime.ts';
 import { useReplayClock } from './useReplayClock.ts';
-import { ASM_STEP, ASM_X, ASM_Z, BELT_X, BELT_Z, CPU_POS, buildPipelineLayout, focusRootFor, type V3 } from './pipelineLayout.ts';
+import { ASM_STEP, ASM_W, ASM_X, ASM_Z, TREE_RIGHT, BELT_X, BELT_Z, CPU_POS, buildPipelineLayout, focusRootFor, type V3 } from './pipelineLayout.ts';
 import { ConveyorBelt, EdgePulses, TokenWafer, WAFER_CENTRE_Y, useWaferKit } from './pipelineParts.tsx';
 import { growthPulses, nodeAppearAt, passPulses, type PulseKind } from './pipelinePulses.ts';
 
@@ -141,6 +141,9 @@ function FrameTower({ state }: { state: CompilerState }) {
   );
 }
 
+/** Rack posts stand just outside the instruction slabs. */
+const POST_X = ASM_W / 2 + 0.08;
+
 /** Index the instruction rack by the source map and the actual execution line.
  * The scanner follows emitted instructions during compilation, stopping on selection. */
 function InstructionRack({ top, scan, executing }: { top: number; scan: number | undefined; executing: boolean }) {
@@ -154,24 +157,24 @@ function InstructionRack({ top, scan, executing }: { top: number; scan: number |
   return (
     <group position={[ASM_X, 0, ASM_Z]}>
       {[-1, 1].map((side) => (
-        <mesh key={side} position={[side * 0.93, (top + 1) / 2, -0.06]}>
+        <mesh key={side} position={[side * POST_X, (top + 1) / 2, -0.06]}>
           <cylinderGeometry args={[0.055, 0.055, top - 0.45, 12]} />
           <meshStandardMaterial color={COLORS.ink2} metalness={0.86} roughness={0.25} />
         </mesh>
       ))}
       <mesh position={[0, top + 0.25, -0.1]}>
-        <boxGeometry args={[2.03, 0.16, 0.43]} />
+        <boxGeometry args={[ASM_W + 0.33, 0.16, 0.43]} />
         <meshStandardMaterial color={COLORS.ink3} metalness={0.67} roughness={0.38} />
       </mesh>
       <group ref={carriage} visible={scan !== undefined}>
         {[-1, 1].map((side) => (
-          <mesh key={side} position={[side * 0.93, 0, -0.06]}>
+          <mesh key={side} position={[side * POST_X, 0, -0.06]}>
             <cylinderGeometry args={[0.095, 0.095, 0.27, 12]} />
             <meshStandardMaterial color={COLORS.ink} metalness={0.8} roughness={0.23} />
           </mesh>
         ))}
         <mesh position={[0, -0.14, 0.18]}>
-          <boxGeometry args={[1.96, 0.038, 0.09]} />
+          <boxGeometry args={[ASM_W + 0.26, 0.038, 0.09]} />
           <meshBasicMaterial color={executing ? COLORS.green : COLORS.gold} toneMapped={false} />
         </mesh>
       </group>
@@ -189,7 +192,7 @@ export function PipelineScene({ state, dispatch, quality, phase, grade, options,
   const storeLine = state.selection?.kind === 'pixel' ? view.asmLines[0] : undefined;
   const layout = useMemo(() => buildPipelineLayout(state.compiled, root, {
     treeTop: options.screen ? 3.9 : undefined,
-    treeX: options.frames ? [-2.1, 1.35] : undefined,
+    treeX: options.frames ? [-2.1, TREE_RIGHT + 0.1] : undefined,
     storeLine,
   }), [state.compiled, root, options.screen, options.frames, storeLine]);
   const t = useReplayClock(state.compileTick, BUILD_END);
@@ -399,7 +402,7 @@ export function PipelineScene({ state, dispatch, quality, phase, grade, options,
           <group key={`a-${a.line}`}>
             <ChipBlock
               position={a.position}
-              size={[1.7, 0.26, 0.3]}
+              size={[ASM_W, 0.26, 0.3]}
               color={exec ? COLORS.green : hot ? COLORS.gold : ACCENT}
               glow={exec ? 1 : hot ? 0.8 : 0.15}
               onClick={(e) => {
@@ -433,7 +436,7 @@ export function PipelineScene({ state, dispatch, quality, phase, grade, options,
       ) : null}
 
       {/* the real CS-RISC-16 machine */}
-      <ChipBlock position={CPU_POS} size={[1.7, 0.7, 1.1]} color={m?.fault ? COLORS.coral : m?.halted ? COLORS.green : COLORS.world.cpu} glow={state.playing || feeding ? 0.9 : 0.35} />
+      <ChipBlock position={CPU_POS} size={[ASM_W, 0.7, 1.1]} color={m?.fault ? COLORS.coral : m?.halted ? COLORS.green : COLORS.world.cpu} glow={state.playing || feeding ? 0.9 : 0.35} />
       <Label position={[CPU_POS[0], CPU_POS[1] + 0.02, CPU_POS[2] + 0.62]} tone={m?.fault ? 'coral' : 'accent'} size="sm">
         CPU {status}
       </Label>

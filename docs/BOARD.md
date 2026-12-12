@@ -73,3 +73,7 @@
 - 版本对照、桌面截图、连续导航和已知边界见 [v5 验收记录](v5-acceptance.md)。
 - 2716d6f 快进至 main 并完成首次 v5 发布。公网验收发现通关光柱短时遮住位权，a090118 将它改为贴地光环与小范围火花，保留成果与按钮。
 - main 已快进至 a090118。2026-12-12 正式部署 20261212T052149Z-a090118d，716 项单测及 186 项浏览器测试通过。公网 D01 通关、D02 和刷新保留 1/73 成功，见 [部署记录](deployment-chx-workshop.md)。三个开发分支至少保留到 2026-12-19。
+
+## v6 像素之下
+
+基线 ed79c6c。独立工作树位于 ~/.codex/worktrees/pixel-*/my-workshop。合入顺序为 codex/pixel-engine（编译器与 CPU、逻辑探针）、codex/pixel-labs（其余世界交互）、codex/pixel-flight（镜头与音频）、codex/pixel-v6（主控负责首页、路由、课程聚合、来源、文档及集成）。[已确认方案](v6.md)。

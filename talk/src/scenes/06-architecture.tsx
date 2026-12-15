@@ -2,84 +2,115 @@ import { motion } from 'motion/react';
 import type { Segment } from '../player/types.ts';
 import { Appear, EASE, Heading, Kicker } from './ui.tsx';
 
-const PARTS = [
-  ['引擎', '纯 TypeScript，可单测', 'var(--gold)'],
-  ['关卡', '判题与演示脚本', 'var(--cyan)'],
-  ['界面', '二维操作面板', 'var(--violet)'],
-  ['场景', '三维舞台', 'var(--green)'],
-];
-const WORLD_COLORS = ['bits', 'logic', 'cpu', 'compiler', 'os', 'algo', 'ai', 'theory'];
-const ENGINES = [
-  'CS-RISC-16 指令集、汇编器、周期级 CPU、五级流水线与缓存',
-  'Mini-C 编译器：词法 → 语法树 → 汇编',
-  '门级电路仿真：从门到全加器、ALU、8 位 CPU',
-  '进程调度、死锁与哲学家就餐',
-  '搜索、排序、递归调用栈、链表、哈希与树',
-  '神经网络，一直到能生成文字的迷你 GPT',
-  '图灵机',
-];
+/*
+ * The maze game from source to screen. Five stations in a loop, ending in the live game itself,
+ * which shrank into the last slot on the way here from the C01 demo (GameFrame shape 'node').
+ * Numbers: lines of src/worlds/<world>/engine/*.ts without tests; the maze source and its
+ * compiled size from src/worlds/compiler/engine/maze.ts (measured 2026-12-15).
+ */
+const W = 470;
+const H = 200;
+const COLS = [120, 725, 1330];
+const ROWS = [296, 596];
+
+const STATIONS = [
+  { at: [COLS[0], ROWS[0]], label: '源码', name: 'Mini-C 程序', what: '第 8 次作业的迷宫', num: '57 行' },
+  { at: [COLS[1], ROWS[0]], label: '编译', name: '编译器', what: '词法分析 → 语法树 → 汇编', num: '3,163 行' },
+  { at: [COLS[2], ROWS[0]], label: '机器码', name: 'CS-RISC-16', what: '16 位指令集的机器码', num: '689 条指令' },
+  { at: [COLS[2], ROWS[1]], label: '执行', name: 'CPU 模拟器', what: '按时钟一拍一拍执行', num: '3,765 行' },
+  { at: [COLS[1], ROWS[1]], label: '存储', name: '显存', what: '从 0xF00 起，一格一个地址', num: '0xF92' },
+] as const;
+
+// The wire through all stations, ending at the live game's slot (GameFrame 'node': x 120, y 590, 470 × 290).
+const mid = (i: number) => STATIONS[i].at[1] + H / 2;
+const WIRE = [
+  `M ${COLS[0] + W} ${mid(0)}`,
+  `H ${COLS[1]}`,
+  `M ${COLS[1] + W} ${mid(1)}`,
+  `H ${COLS[2]}`,
+  `M ${COLS[2] + W / 2} ${ROWS[0] + H}`,
+  `V ${ROWS[1]}`,
+  `M ${COLS[2]} ${mid(3)}`,
+  `H ${COLS[1] + W}`,
+  `M ${COLS[1]} ${mid(4)}`,
+  `H ${COLS[0] + W}`,
+].join(' ');
+// One continuous route for the travelling light (centre to centre).
+const ROUTE = `M ${COLS[0] + W / 2} ${mid(0)} H ${COLS[2] + W / 2} V ${mid(3)} H ${COLS[0] + W / 2}`;
 
 function Architecture({ beat }: { beat: number }) {
   return (
     <div className="arch">
-      <Kicker>06 · 技术架构</Kicker>
-      <Heading text="全部在浏览器里运行" size={72} />
-      <div className="arch__tower">
-        <Appear show={beat >= 2} from="down" delay={0.1} className="arch__worlds">
-          <p className="arch__label">每个世界（共 8 个）由四块组成</p>
-          <div className="arch__chips">
-            {WORLD_COLORS.map((w, i) => (
-              <motion.div
-                key={w}
-                className="arch__chip"
-                style={{ ['--c' as string]: `var(--w-${w})` }}
-                initial={{ opacity: 0, y: -40 }}
-                animate={beat >= 2 ? { opacity: 1, y: 0 } : { opacity: 0, y: -40 }}
-                transition={{ duration: 0.6, ease: EASE, delay: beat >= 2 ? 0.25 + i * 0.07 : 0 }}
-              >
-                {PARTS.map(([, , c]) => (
-                  <i key={c} style={{ background: c }} />
-                ))}
-              </motion.div>
-            ))}
-          </div>
-          <div className="arch__legend">
-            {PARTS.map(([k, v, c]) => (
-              <span key={k} style={{ ['--c' as string]: c }}>
-                <b>{k}</b>
-                {v}
-              </span>
-            ))}
-          </div>
-        </Appear>
-        <Appear show={beat >= 1} from="down" delay={0.1} className="arch__layer">
-          <b>平台层</b>
-          <span>路由 · 存档 · 界面套件 · 三维舞台 · 演示驱动 · 新手引导</span>
-        </Appear>
-        <Appear show from="down" delay={0.9} className="arch__layer arch__layer--base">
-          <b>浏览器</b>
-          <span>没有后端：编译、运行、判题都在本地完成</span>
-        </Appear>
-      </div>
-      <div className="arch__side">
-        <Appear show={beat >= 3} from="right">
-          <h3>自己写的引擎</h3>
-        </Appear>
-        <ul>
-          {ENGINES.map((e, i) => (
-            <Appear key={e} show={beat >= 3} from="right" delay={0.15 + i * 0.1}>
-              <li>{e}</li>
-            </Appear>
-          ))}
-        </ul>
-        <Appear show={beat >= 3} delay={1.1} className="arch__note">
-          <p>引擎不依赖界面，世界之间互不引用，合入前由检查脚本把关。</p>
-          <p className="mono">≈ 7.1 万行 TypeScript · 465 个文件</p>
-          <p className="faint">React 19 · TypeScript · three.js · Vite · Playwright</p>
-        </Appear>
-      </div>
+      <Kicker>06　实现</Kicker>
+      <Heading text="迷宫小游戏，从源码到屏幕" size={72} />
+      <svg className="arch__wire" viewBox="0 0 1920 1080" aria-hidden>
+        <motion.path
+          d={WIRE}
+          initial={{ pathLength: 0 }}
+          animate={{ pathLength: 1 }}
+          transition={{ duration: 2.4, ease: 'linear', delay: 0.6 }}
+        />
+      </svg>
+      {STATIONS.map((s, i) => (
+        <motion.div
+          key={s.name}
+          className="station"
+          style={{ left: s.at[0], top: s.at[1], width: W, height: H }}
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.6, ease: EASE, delay: 0.5 + i * 0.45 }}
+        >
+          <span className="station__label">
+            {String(i + 1).padStart(2, '0')}　{s.label}
+          </span>
+          <b>{s.name}</b>
+          <span className="station__what">{s.what}</span>
+          <span className="station__num mono">{s.num}</span>
+        </motion.div>
+      ))}
+      <motion.div
+        className="station station--live"
+        style={{ left: COLS[0], top: ROWS[1] - 50 }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.6, delay: 0.5 + 5 * 0.45 }}
+      >
+        <span className="station__label">06　画面（正在运行）</span>
+      </motion.div>
+      {/* Beat 1: a light runs the loop again and again; the CPU station explains what happens on every key press. */}
+      {beat >= 1 && (
+        <motion.i
+          className="arch__pulse"
+          style={{ offsetPath: `path('${ROUTE}')` }}
+          initial={{ offsetDistance: '0%', opacity: 0 }}
+          animate={{ offsetDistance: ['0%', '100%'], opacity: [0, 1, 1, 0] }}
+          transition={{ duration: 3.2, ease: 'easeInOut', repeat: Infinity, repeatDelay: 0.6, times: [0, 0.05, 0.92, 1] }}
+        />
+      )}
+      <Appear show={beat >= 1} delay={0.3} from="left" className="arch__key" style={{ left: COLS[1], top: ROWS[1] + H + 24, width: COLS[2] + W - COLS[1] }}>
+        每按一次方向键，能不能走、往哪走，都由这颗 CPU 跑程序算出来
+      </Appear>
+      <Appear show={beat >= 2} from="up" className="arch__foot">
+        <p>
+          <b>没有服务器</b>编译、运行、判题全在浏览器里完成
+        </p>
+        <p>
+          <b className="mono">7.1 万行</b>TypeScript，465 个文件
+        </p>
+        <p>
+          <b className="mono">1.8 万行</b>八个世界的引擎，不依赖界面，可以单独测试
+        </p>
+      </Appear>
     </div>
   );
 }
 
-export const architecture: Segment = { id: 'arch', title: '技术架构', seconds: 40, beats: 4, game: 'hidden', View: Architecture };
+export const architecture: Segment = {
+  id: 'arch',
+  title: '实现',
+  seconds: 45,
+  beats: 3,
+  game: 'node',
+  driver: { restore: (_b, p, s) => p.go('#/', s) },
+  View: Architecture,
+};

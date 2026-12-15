@@ -137,3 +137,47 @@ export function Plate({ children, className = '', style, accent }: { children: R
     </div>
   );
 }
+
+/** Page header used by every content scene: a short label, then the heading. */
+export function Title({ kicker, text, size = 80, color }: { kicker: string; text: string; size?: number; color?: string }) {
+  return (
+    <header className="title">
+      <Kicker color={color}>{kicker}</Kicker>
+      <Heading text={text} size={size} />
+    </header>
+  );
+}
+
+/** A number whose digits roll into place like a mechanical counter. */
+export function Odometer({ value, show, delay = 0, className = '' }: { value: string; show: boolean; delay?: number; className?: string }) {
+  let d = 0;
+  return (
+    <span className={'odo mono ' + className} aria-label={value}>
+      {[...value].map((ch, i) => {
+        if (!/[0-9]/.test(ch))
+          return (
+            <span key={i} className="odo__sep" aria-hidden>
+              {ch}
+            </span>
+          );
+        const n = Number(ch);
+        const k = d++;
+        return (
+          <span key={i} className="odo__digit" aria-hidden>
+            <motion.span
+              className="odo__strip"
+              initial={{ y: '0em' }}
+              // Spin through one full turn first, then stop on the digit.
+              animate={{ y: show ? `${-(10 + n) * 1}em` : '0em' }}
+              transition={{ duration: show ? 1.3 + k * 0.18 : 0.2, ease: [0.2, 0.9, 0.3, 1], delay: show ? delay + k * 0.06 : 0 }}
+            >
+              {Array.from({ length: 20 }, (_, j) => (
+                <span key={j}>{j % 10}</span>
+              ))}
+            </motion.span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}

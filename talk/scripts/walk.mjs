@@ -48,6 +48,31 @@ async function shot(name) {
   await page.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 82 });
 }
 
+/** Smallest visible text in the scene layer, in stage pixels (1920-wide). Labels must stay readable from the back row. */
+const MIN_FONT = 22;
+function smallText() {
+  return page.evaluate((min) => {
+    const stage = document.querySelector('.scene');
+    if (!stage) return [];
+    const k = stage.getBoundingClientRect().width / stage.offsetWidth || 1;
+    const seen = new Map();
+    const walker = document.createTreeWalker(stage, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const el = n.parentElement;
+      if (!el || !n.textContent.trim()) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      let op = 1;
+      for (let e = el; e && e !== stage; e = e.parentElement) op *= +getComputedStyle(e).opacity;
+      if (op < 0.5) continue;
+      const scale = el.offsetWidth ? r.width / el.offsetWidth / k : 1;
+      const px = parseFloat(getComputedStyle(el).fontSize) * scale;
+      if (px < min - 0.5) seen.set(n.textContent.trim().slice(0, 24), Math.round(px));
+    }
+    return [...seen].map(([t, px]) => `${px}px "${t}"`);
+  }, MIN_FONT);
+}
+
 function expect(ok, what) {
   log.push((ok ? 'ok   ' : 'FAIL ') + what);
   if (!ok) problems.push('check failed: ' + what);
@@ -68,6 +93,7 @@ for (;;) {
   const name = `${String(pos.seg + 1).padStart(2, '0')}-${segments[pos.seg].id}-${pos.beat}`;
   if (!only || String(pos.seg + 1) === only) await shot(name);
   if (t.status === 'error') problems.push('driver error at ' + name + ': ' + t.errors.at(-1));
+  for (const s of await smallText()) problems.push(`${name} small text ${s}`);
 
   if (!flag('no-checks')) {
     const id = segments[pos.seg].id;

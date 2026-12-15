@@ -4,10 +4,10 @@ import type { Segment } from '../player/types.ts';
 import { Appear, Count, EASE, Heading, Kicker } from './ui.tsx';
 
 const DAYS = [
-  { day: 9, img: 'hist-v2', version: 'v2 工作台', note: '门电路、CPU、神经网络、编译器四个二维工作台' },
+  { day: 9, img: 'hist-v2', version: 'v2 工作台', note: '门电路、CPU、神经网络、编译器四个平面工作台' },
   { day: 10, img: 'hist-v3', version: 'v3 芯片宇宙', note: '八个世界全部改成三维；第一次公网部署' },
   { day: 11, img: 'hist-v4', version: 'v4 活的芯片', note: '转场、材质、声音；18 个主打关精修' },
-  { day: 12, img: 'hist-v6', version: 'v5 → v6.2', note: '游戏机与六层溯源；字体、新手引导；正式发布' },
+  { day: 12, img: 'hist-v6', version: 'v5 → v6.2', note: '游戏机和六层追踪；字体、新手引导；正式发布' },
 ];
 
 const DAY_W = 400;
@@ -36,7 +36,7 @@ function History({ beat }: { beat: number }) {
   const focus = beat >= 1 ? DAYS[beat - 1].day : null;
   return (
     <div className="history">
-      <Kicker>08 · 开发过程</Kicker>
+      <Kicker>08　开发过程</Kicker>
       <Heading text="四天，217 次提交" size={72} />
       <div className="history__chart">
         {DAYS.map((d, i) => (
@@ -75,8 +75,8 @@ function History({ beat }: { beat: number }) {
           </Appear>
         ))}
       </div>
-      <Appear show={beat >= 4} delay={0.8} className="history__foot">
-        每天收工时，都有一个能玩、能测的版本
+      <Appear show={beat >= 1} delay={0.4} className="history__foot">
+        每个点是一次提交，按当天的时刻排开
       </Appear>
     </div>
   );

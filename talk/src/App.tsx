@@ -1,11 +1,12 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { holdGameDemo, resetGameStorage } from './pilot/game.ts';
 import { PilotCursor } from './pilot/Cursor.tsx';
 import { isAborted, pilot } from './pilot/pilot.ts';
 import { Dock, Help, Hud } from './player/Hud.tsx';
 import { GameFrame } from './player/GameFrame.tsx';
 import { Stage } from './player/Stage.tsx';
+import { StoryContext } from './player/story.ts';
 import { modeOf, playable } from './player/types.ts';
 import { SEGMENTS } from './scenes/index.ts';
 
@@ -63,6 +64,17 @@ export function App() {
   const dirty = useRef(false);
   /** Cancels the script's run for the current beat. */
   const drive = useRef<AbortController | null>(null);
+  /** The beat whose drive has finished: only then may the camera push in. */
+  const [settled, setSettled] = useState<Position | null>(null);
+  /** Whether the camera was pushed in when the current beat began (the drive waits for it to pull back). */
+  const zoomedRef = useRef(false);
+  /** The segment we stepped forward from, for hand-over animations. */
+  const [seen, setSeen] = useState(pos.seg);
+  const [from, setFrom] = useState<string | null>(null);
+  if (seen !== pos.seg) {
+    setFrom(pos.seg === seen + 1 && pos.beat === 0 ? SEGMENTS[seen].id : null);
+    setSeen(pos.seg);
+  }
 
   const seg = SEGMENTS[pos.seg];
   const mode = modeOf(seg, pos.beat);
@@ -100,19 +112,27 @@ export function App() {
     const me = { seg: pos.seg, beat: pos.beat, ok: false };
     last.current = me;
     setToast(null);
+    setSettled(null);
     if (!driver) {
       me.ok = true;
       setStatus('idle');
+      setSettled(me);
       return;
     }
     const ctl = new AbortController();
     drive.current = ctl;
     setStatus('driving');
     const run = sequential && driver.run ? driver.run.bind(driver) : driver.restore.bind(driver);
-    run(pos.beat, pilot, ctl.signal).then(
+    // A pushed-in camera pulls back first, so the audience (and the cursor) see the whole game move.
+    const wait = zoomedRef.current ? 1150 : 0;
+    (async () => {
+      if (wait) await pilot.sleep(wait, ctl.signal);
+      await run(pos.beat, pilot, ctl.signal);
+    })().then(
       () => {
         me.ok = true;
         setStatus('idle');
+        setSettled(me);
       },
       (e: unknown) => {
         if (isAborted(e)) return;
@@ -128,6 +148,13 @@ export function App() {
     );
     return () => ctl.abort();
   }, [pos]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The camera pushes in on what the beat is about, once the game got there; the speaker's hand gets the wide view.
+  const ready = !!settled && settled.seg === pos.seg && settled.beat === pos.beat && !takeover;
+  const focus = useMemo(() => (ready ? (seg.focus?.(pos.beat) ?? null) : null), [ready, seg, pos.beat]);
+  useEffect(() => {
+    zoomedRef.current = !!focus;
+  }, [focus]);
 
   // Only one input owner: the speaker's hand or the script.
   useEffect(() => {
@@ -245,7 +272,7 @@ export function App() {
     <>
       <Stage hideCursor={!mouse && !takeover}>
         <div className="backdrop" aria-hidden />
-        <GameFrame mode={mode} takeover={takeover} />
+        <GameFrame mode={mode} takeover={takeover} focus={focus} />
         {!takeover && (
           <div
             className="catcher"
@@ -265,7 +292,9 @@ export function App() {
             animate={{ opacity: 1, scale: 1, transition: { duration: 0.7, ease: [0.16, 1, 0.3, 1] } }}
             exit={{ opacity: 0, scale: 0.985, transition: { duration: 0.32, ease: [0.65, 0, 0.35, 1] } }}
           >
-            <View beat={pos.beat} />
+            <StoryContext.Provider value={{ zoomed: !!focus, from }}>
+              <View beat={pos.beat} />
+            </StoryContext.Provider>
           </motion.section>
         </AnimatePresence>
         <Wipe key={'wipe-' + seg.id} />

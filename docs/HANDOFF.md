@@ -1,6 +1,6 @@
 # HANDOFF.md — 交互式汇报页 talk/ · 2026-12-15
 
-- **现状**　公网仍运行 v6.2（`20261212T093307Z-af5999b9`），本轮未发布、未改游戏源码 `src/**`。新增独立目录 `talk/`：逐拍播放的汇报网页，同源 iframe 装载根目录 `dist/` 的游戏，并由脚本自动驾驶。分支 `talk/interactive`（工作区 `.worktrees/talk`），基于 `54b11b9`。上次交接见[归档](archive/HANDOFF_HISTORY.md)。
+- **现状**　公网仍运行 v6.2（`20261212T093307Z-af5999b9`），本轮未发布、未改游戏源码 `src/**`。新增独立目录 `talk/`：逐拍播放的汇报网页，同源 iframe 装载根目录 `dist/` 的游戏，并由脚本自动驾驶。已于 2026-12-15 合入 main（`27784cd`），分支 `talk/interactive` 保留到 2026-12-22，工作区已移除。封面署名为陈弘轩 · 2023010017。上次交接见[归档](archive/HANDOFF_HISTORY.md)。
 - **用法**　`npm run talk`：缺游戏构建时先构建，再构建汇报页并在 http://localhost:5300/ 预览（只监听本机）。讲稿见 `talk/讲稿.md`，按键见页内 `?`。
 - **内容**　11 段约 40 拍，计划 9 分 40 秒。两段真机演示：一颗像素从迷宫追到门电路（0xF92、取指/译码/执行、源码行、15 + 1 进位）；C01 用游戏自带「看演示」分拍暂停，最后提交判题。任意拍可后退、跳段，按 T 接管，按 PageDown 交还。
 - **本轮实测**　`npm run check:hygiene`、`npm run build`、`npm run talk:check` 通过；`npm test` 38 文件 750 项通过。`talk/scripts/walk.mjs` 用 Playwright 驱动 Chrome，在 1920×1080 和 1440×900 下各走完全程，均无问题，单程约 125 秒。终审修复后又在 1920×1080 下重走。另抽查 5 处跳段、PageUp 还原、接管与交还。截图在课程目录 `output/talk-walk/`（未入库）。
@@ -9,10 +9,9 @@
 
 ## Needs Decision
 
-- 是否把 `talk/interactive` 合入 main（只增加 `talk/`、4 条 npm 脚本、`.gitignore` 一行、`.claude/launch.json` 一项）。
-- 封面姓名、学号：`talk/src/config.ts` 中的 `SPEAKER.name` / `studentId` 目前为空，填写后才会显示。
+- 无。
 
 ## Next Steps
 
-- 合入后删除工作区 `.worktrees/talk`，分支保留 7 天。
-- 正式汇报前在投影仪上全屏彩排一次，按讲稿计时。
+- 正式汇报前在投影仪上全屏彩排一次，按讲稿计时，并试一下翻页笔。
+- 可选：走查脚本加断言（抵达最后一拍、C01 判题通过）；`/game/` 静态服务改按真实路径检查。

@@ -1,7 +1,7 @@
 /** Things only the speaker can fill in. Empty strings are simply not shown on the cover. */
 export const SPEAKER = {
-  name: '',
-  studentId: '',
+  name: '陈弘轩',
+  studentId: '2023010017',
   date: '2026 年 12 月',
   course: '《计算机科学基础》课程项目汇报',
   site: 'chx-workshop.wenai.tech',

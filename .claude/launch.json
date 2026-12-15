@@ -2,6 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     { "name": "preview", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "preview", "--host", "127.0.0.1", "--port", "4317", "--strictPort"], "port": 4317 },
-    { "name": "dev", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--host", "127.0.0.1", "--port", "5180", "--strictPort"], "port": 5180 }
+    { "name": "dev", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--host", "127.0.0.1", "--port", "5180", "--strictPort"], "port": 5180 },
+    { "name": "talk", "runtimeExecutable": "node", "runtimeArgs": ["talk/scripts/start.mjs", "--no-open"], "port": 5300 }
   ]
 }

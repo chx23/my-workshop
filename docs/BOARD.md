@@ -2,6 +2,11 @@
 
 > 维护规则：并行作者在合入前不得擅自改写本文件；由协调者在每个里程碑同步基线 SHA 与轨状态。v2（Wave 1–F）历史看板见 [archive/BOARD_V2.md](./archive/BOARD_V2.md)。
 
+## 汇报独立站（2026-12-15，`codex/workshop-ppt` 保留至 12-22）
+
+- `b9a235b` 已上线 [workshop-ppt.wenai.tech](https://workshop-ppt.wenai.tech/)。单轨改动涉及 talk 公开版、独立发布包和 WireGuard 端口配置。正式游戏保持原版。
+- [部署记录与证据](deployment-workshop-ppt.md) 包含公网 11 段实测、资源哈希和回退边界。
+
 ## 汇报页精修 talk/（2026-12-15，分支 `talk/polish` 已合入并保留至 12-22，工作区已移除，单人完成）
 
 | 阶段 | 内容 | 状态 |

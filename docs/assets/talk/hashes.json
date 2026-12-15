@@ -1,0 +1,23 @@
+{
+  "health": {
+    "ok": true,
+    "build": "20261215T135636Z-b9a235b9",
+    "source": "b9a235b95cce8567e2bf36f40a7879c84e59a460"
+  },
+  "sha256": {
+    "index.html": "aee059c033db6ed2b0fb2b3cc3f71788cad4a8d6a7fd45589e2f0927cfa28e68",
+    "game/favicon.svg": "e59b34790f7280dd7bc3511178ade0d24ef85848ec1143f2c15919a5f9080762",
+    "assets/index-BPz8_2ao.js": "c15a1d6194ded69b00066f770c78e8fbdc02711b85d25731fe1e595b08dab670",
+    "assets/index-BKA1t_Gd.css": "2b8e3d8e41f1d3dc58aa9d65efe25fca4300f81362c8287c3adc1ae501ac7c76",
+    "game/index.html": "fd3e3fcb45b5bd79040ce22fcd2a64d81a09487c2aaf19dedef3f27671c0041c",
+    "game/assets/index-BRPMWoWi.js": "f0da2cca52bda2ec3078aaabb2e3d8eac3239807fe0e1dda69a293d8e2371a07",
+    "game/assets/vendor-three-C4MYbGQj.js": "5a3d22d9c3ee886b8876333f4b95f5a7c88f5ac74f8a8896ac1efa0ead222e8f",
+    "game/assets/index-Dnp3oIlM.css": "a16d9ba7d3e6d8d2a66274543e9670a4985e568243ff064aaedd39c9df902ccc",
+    "img/qr.png": "106bef82e032bd79f058a9fa61da583b54b97e30771fcd2452cc212646903de5",
+    "img/C01.jpg": "eb4f14059ae5039a00f062ba8dfe6c588b210d500ba5e3f2dbd27bfda1bc9e88",
+    "game/assets/C01.level-Cdovm8Kz.js": "08f0e54512605fb601058d4cc337ec28468a6fec81f8e4590d359512426e1561",
+    "game/assets/maze-F8Sp2TfX.js": "48b907e5b4e035c818e78d0b8dc562e8d0275b061aecedeeb1764acb723379a7",
+    "game/assets/pixelProbe-CBqJU9VR.js": "952b724acc21553274f238c7bf46513e0bf37df77e6ddec99ebf6f21e257d84e",
+    "game/assets/machine-hN_btDuo.js": "4a9d1187e8c32a8ac594391fde1895d1e41a7f3f59858e7b97e58f89e8b8456e"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "url": "https://workshop-ppt.wenai.tech/",
+  "size": [
+    1440,
+    900
+  ],
+  "log": [
+    "ok   03-pixel-0 game at #/play/maze (is #/play/maze)",
+    "ok   03-pixel-1 game at #/play/maze (is #/play/maze)",
+    "ok   03-pixel-1 moved one step",
+    "ok   03-pixel-2 game at #/play/pixel (is #/play/pixel)",
+    "ok   03-pixel-3 game at #/play/memory (is #/play/memory)",
+    "ok   03-pixel-3 shows 0xF92",
+    "ok   03-pixel-4 game at #/play/cpu (is #/play/cpu)",
+    "ok   03-pixel-4 reached 执行",
+    "ok   03-pixel-5 game at #/play/source (is #/play/source)",
+    "ok   03-pixel-5 shows the source line",
+    "ok   03-pixel-6 game at #/play/gates (is #/play/gates)",
+    "ok   03-pixel-6 carry experiment",
+    "ok   03-pixel-7 game at #/play/maze (is #/play/maze)",
+    "ok   05-c01-1 demo held (已暂停：看 r2 这棵树：加号在顶上，乘号在下面，所以先算 )",
+    "ok   05-c01-2 demo held (已暂停：树根换成了减号：左边是 (a + b) * c，右边)",
+    "ok   05-c01-3 demo held (已暂停：% 没有对应的单条指令，编译器用 DIV、MUL、S)",
+    "ok   05-c01-4 demo finished",
+    "ok   05-c01-5 no pass caption before grading",
+    "ok   05-c01-5 graded as a pass",
+    "ok   05-c01-5 pass caption only after the pass",
+    "forward run: 155 s",
+    "ok   jump to segment 3 beat 6",
+    "ok   jump to segment 3 beat 3",
+    "ok   jump to segment 5 beat 3",
+    "ok   jump to segment 5 beat 1",
+    "ok   jump to segment 3 beat 4",
+    "ok   quick double step into C01 recovers",
+    "ok   PageUp from source back to the CPU layer",
+    "ok   T takes over the game",
+    "ok   PageDown hands back and continues"
+  ],
+  "problems": []
+}

@@ -3,36 +3,46 @@ import type { Segment } from '../player/types.ts';
 import { Appear, Heading, Kicker } from './ui.tsx';
 
 const GAPS = [
-  '只适配电脑浏览器，手机和平板没有适配',
-  '帧率只在高配 Mac 上实测过，低配电脑还要测',
-  '读屏软件没有实测，只做了自动无障碍扫描',
-  '还没有同学真实使用的数据',
+  ['只适配了电脑浏览器', '手机和平板上布局会挤在一起'],
+  ['帧率只在高配 Mac 上测过', '普通笔记本上还不知道够不够流畅'],
+  ['读屏软件没有实际试过', '目前只做了自动无障碍扫描'],
+  ['还没有同学用过', '难度和提示是否合适，还没有数据'],
 ];
-const NEXT = ['请同学试玩，按反馈调整难度和提示', '在低配电脑上测性能，必要时默认低画质', '补上手机和平板的布局'];
+const NEXT = [
+  ['请同学试玩', '按反馈调整难度和提示'],
+  ['在普通电脑上测性能', '不够流畅就默认用低画质'],
+  ['补上手机和平板的布局', ''],
+];
 
 function End({ beat }: { beat: number }) {
   if (beat === 0)
     return (
       <div className="end">
-        <Kicker>11 · 不足与下一步</Kicker>
-        <Heading text="还差什么" size={72} />
+        <Kicker>11　不足</Kicker>
+        <Heading text="还没做好的，和接下来要做的" size={72} />
         <div className="end__cols">
-          <Appear show delay={0.5} from="left" className="end__col">
-            <h3 className="gold">目前的不足</h3>
-            <ul>
-              {GAPS.map((g) => (
-                <li key={g}>{g}</li>
-              ))}
-            </ul>
-          </Appear>
-          <Appear show delay={0.8} from="right" className="end__col">
-            <h3 className="cyan">下一步</h3>
-            <ul>
-              {NEXT.map((g) => (
-                <li key={g}>{g}</li>
-              ))}
-            </ul>
-          </Appear>
+          <div className="end__col">
+            <Appear show delay={0.4} from="none">
+              <h3 className="gold">还没做好</h3>
+            </Appear>
+            {GAPS.map(([k, v], i) => (
+              <Appear key={k} show delay={0.55 + i * 0.16} from="left" className="end__item">
+                <b>{k}</b>
+                <span>{v}</span>
+              </Appear>
+            ))}
+          </div>
+          <div className="end__col end__col--next">
+            <Appear show delay={1.3} from="none">
+              <h3 className="cyan">接下来</h3>
+            </Appear>
+            {NEXT.map(([k, v], i) => (
+              <Appear key={k} show delay={1.45 + i * 0.16} from="right" className="end__item">
+                <b>{k}</b>
+                {v && <span>{v}</span>}
+              </Appear>
+            ))}
+          </div>
         </div>
       </div>
     );
@@ -40,7 +50,7 @@ function End({ beat }: { beat: number }) {
     <div className="thanks">
       <Heading text="谢谢老师" size={150} delay={0.2} />
       <Appear show delay={0.7} from="left">
-        <p className="thanks__sub">欢迎提问，也欢迎课后试玩</p>
+        <p className="thanks__sub">欢迎提问，也欢迎扫码试玩</p>
       </Appear>
       <Appear show delay={1} from="up" className="thanks__qr">
         <img src="/img/qr.png" alt={'二维码：' + SPEAKER.site} />

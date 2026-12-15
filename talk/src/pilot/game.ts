@@ -6,8 +6,15 @@ import type { Pilot } from './pilot.ts';
  * src/platform/console/Readout.tsx). The game source is not modified.
  */
 
-/** The talk runs on its own port, so this only touches the talk's private copy of the saves. */
+/**
+ * Saves live per origin (host + port). The talk wipes them, so it only ever runs on its own ports,
+ * 5300–5309, never on an origin where someone plays the real game (5173, 5152, …), however it was started.
+ */
+export const onTalkPort = () => /^530\d$/.test(window.location.port);
+
+/** Resets the talk's private copy of the saves; does nothing off the talk's ports. */
 export function resetGameStorage() {
+  if (!onTalkPort()) return;
   try {
     for (const k of ['cs-workshop:workspace:v2', 'cs-workshop:workspace:v1', 'cs-workshop:maze:v1']) localStorage.removeItem(k);
     const guide = { welcome: true, home: true, world: true, level: true };
@@ -95,8 +102,12 @@ async function openC01(p: Pilot, s: AbortSignal) {
 
 /** Starter code, no demo running, nothing graded yet on screen. */
 export async function freshC01(p: Pilot, s: AbortSignal) {
-  if (p.hash !== C01) await openC01(p, s);
-  else await p.idle(s);
+  // Judge by what is on the page, not the route alone: an earlier drive may have been cut off on the
+  // locked page or under the intro, with the route already at C01.
+  const open = () =>
+    p.hash === C01 && p.q('[data-testid=level-page]') && !p.q('[data-testid=unlock-all-btn]') && !p.q('[data-testid=skip-intro-btn]');
+  if (p.hash === C01) await p.idle(s);
+  if (!open()) await openC01(p, s);
   if (p.q('[data-testid=payoff]') || p.q('[data-testid=submission-banner]')) {
     // A graded run leaves the result card up: leave and come back for a clean page.
     await p.go('#/w/compiler', s, 200);
@@ -159,4 +170,6 @@ export async function restoreTo(p: Pilot, s: AbortSignal, stop: number) {
 export async function submit(p: Pilot, s: AbortSignal, cursor: boolean) {
   await p.click('[data-testid=submit-grade-btn]', s, '「提交判题」按钮', { cursor });
   await p.waitFor(() => p.q('[data-testid=submission-banner]') || p.q('[data-testid=payoff]'), s, '判题结果', 20000);
+  // Only a pass counts: a failed grade ends the drive, so the caption never announces a pass that did not happen.
+  if (p.q('.grade--fail') && !p.q('[data-testid=payoff]')) throw new Error('C01 判题没有通过');
 }

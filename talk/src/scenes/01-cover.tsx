@@ -22,7 +22,7 @@ function Cover() {
         实时运行
       </motion.span>
       <motion.p className="cover__note" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.9, duration: 0.6 }}>
-        右边是正在运行的游戏本身，不是截图。接下来的演示都在它上面完成。
+        右边这台游戏机正在实时运行，后面两段演示都直接在它上面操作。
       </motion.p>
       <motion.p
         className="cover__hint"
@@ -30,7 +30,7 @@ function Cover() {
         animate={{ opacity: [0, 0.8, 0.35, 0.8] }}
         transition={{ delay: 2.6, duration: 3, repeat: Infinity, repeatType: 'reverse' }}
       >
-        按空格开始 · 按 ? 查看按键
+        空格开始　　? 查看按键
       </motion.p>
     </div>
   );

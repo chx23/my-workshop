@@ -48,6 +48,31 @@ async function shot(name) {
   await page.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 82 });
 }
 
+/** Smallest visible text in the scene layer, in stage pixels (1920-wide). Labels must stay readable from the back row. */
+const MIN_FONT = 22;
+function smallText() {
+  return page.evaluate((min) => {
+    const stage = document.querySelector('.scene');
+    if (!stage) return [];
+    const k = stage.getBoundingClientRect().width / stage.offsetWidth || 1;
+    const seen = new Map();
+    const walker = document.createTreeWalker(stage, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const el = n.parentElement;
+      if (!el || !n.textContent.trim()) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      let op = 1;
+      for (let e = el; e && e !== stage; e = e.parentElement) op *= +getComputedStyle(e).opacity;
+      if (op < 0.5) continue;
+      const scale = el.offsetWidth ? r.width / el.offsetWidth / k : 1;
+      const px = parseFloat(getComputedStyle(el).fontSize) * scale;
+      if (px < min - 0.5) seen.set(n.textContent.trim().slice(0, 24), Math.round(px));
+    }
+    return [...seen].map(([t, px]) => `${px}px "${t}"`);
+  }, MIN_FONT);
+}
+
 function expect(ok, what) {
   log.push((ok ? 'ok   ' : 'FAIL ') + what);
   if (!ok) problems.push('check failed: ' + what);
@@ -68,6 +93,7 @@ for (;;) {
   const name = `${String(pos.seg + 1).padStart(2, '0')}-${segments[pos.seg].id}-${pos.beat}`;
   if (!only || String(pos.seg + 1) === only) await shot(name);
   if (t.status === 'error') problems.push('driver error at ' + name + ': ' + t.errors.at(-1));
+  for (const s of await smallText()) problems.push(`${name} small text ${s}`);
 
   if (!flag('no-checks')) {
     const id = segments[pos.seg].id;
@@ -85,12 +111,23 @@ for (;;) {
       const label = await gameText('.autobar__label');
       if (pos.beat >= 1 && pos.beat <= 3) expect(label.startsWith('已暂停'), `${name} demo held (${label.slice(0, 30)})`);
       if (pos.beat === 4) expect(label.includes('演示完成'), `${name} demo finished`);
-      if (pos.beat === 5) expect(!!(await gameText('[data-testid=submission-banner]')) || !!(await gameText('[data-testid=payoff]')), `${name} graded`);
+      if (pos.beat === 5) {
+        const pass = await page.evaluate(() => {
+          const d = document.querySelector('.game iframe')?.contentDocument;
+          return !!(d?.querySelector('.grade--pass') || d?.querySelector('[data-testid=payoff]'));
+        });
+        expect(pass, `${name} graded as a pass`);
+        expect((await page.textContent('.scene')).includes('全部通过'), `${name} pass caption only after the pass`);
+      }
     }
   }
   const before = JSON.stringify(pos);
   await page.keyboard.press('PageDown');
   await page.waitForTimeout(120);
+  if (!flag('no-checks') && segments[pos.seg].id === 'c01' && pos.beat === 4) {
+    await page.waitForTimeout(400);
+    expect(!(await page.textContent('.scene')).includes('全部通过'), '05-c01-5 no pass caption before grading');
+  }
   if (JSON.stringify((await talk()).pos) === before) break;
 }
 log.push(`forward run: ${((Date.now() - t0) / 1000).toFixed(0)} s`);
@@ -109,6 +146,16 @@ if (!flag('no-checks')) {
     await settle(1200);
     expect(await check(), `jump to segment ${seg + 1} beat ${beat}`);
   }
+  // Two quick steps into C01: the second press lands while the first is still opening the level.
+  await page.evaluate(() => window.__talk.goto(3, 2));
+  await settle(800);
+  await page.keyboard.press('PageDown');
+  await page.waitForTimeout(700);
+  await page.keyboard.press('PageDown');
+  await page.waitForTimeout(300);
+  const quick = await settle(1200);
+  expect(quick.status !== 'error' && !quick.takeover && (await gameText('.autobar__label')).startsWith('已暂停'), 'quick double step into C01 recovers');
+
   // Going back from the next beat restores the previous state.
   await page.evaluate(() => window.__talk.goto(2, 5));
   await settle(600);

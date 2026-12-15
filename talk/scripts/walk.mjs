@@ -111,7 +111,14 @@ for (;;) {
       const label = await gameText('.autobar__label');
       if (pos.beat >= 1 && pos.beat <= 3) expect(label.startsWith('已暂停'), `${name} demo held (${label.slice(0, 30)})`);
       if (pos.beat === 4) expect(label.includes('演示完成'), `${name} demo finished`);
-      if (pos.beat === 5) expect(!!(await gameText('[data-testid=submission-banner]')) || !!(await gameText('[data-testid=payoff]')), `${name} graded`);
+      if (pos.beat === 5) {
+        const pass = await page.evaluate(() => {
+          const d = document.querySelector('.game iframe')?.contentDocument;
+          return !!(d?.querySelector('.grade--pass') || d?.querySelector('[data-testid=payoff]'));
+        });
+        expect(pass, `${name} graded as a pass`);
+        expect((await page.textContent('.scene')).includes('全部通过'), `${name} pass caption only after the pass`);
+      }
     }
   }
   const before = JSON.stringify(pos);
@@ -135,6 +142,16 @@ if (!flag('no-checks')) {
     await settle(1200);
     expect(await check(), `jump to segment ${seg + 1} beat ${beat}`);
   }
+  // Two quick steps into C01: the second press lands while the first is still opening the level.
+  await page.evaluate(() => window.__talk.goto(3, 2));
+  await settle(800);
+  await page.keyboard.press('PageDown');
+  await page.waitForTimeout(700);
+  await page.keyboard.press('PageDown');
+  await page.waitForTimeout(300);
+  const quick = await settle(1200);
+  expect(quick.status !== 'error' && !quick.takeover && (await gameText('.autobar__label')).startsWith('已暂停'), 'quick double step into C01 recovers');
+
   // Going back from the next beat restores the previous state.
   await page.evaluate(() => window.__talk.goto(2, 5));
   await settle(600);

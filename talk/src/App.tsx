@@ -71,20 +71,24 @@ export function App() {
   /** The segment we stepped forward from, for hand-over animations. */
   const [seen, setSeen] = useState(pos.seg);
   const [from, setFrom] = useState<string | null>(null);
+  /** Whether the latest move was one step forward (a jump or a step back never plays a hand-over). */
+  const stepped = useRef(false);
   if (seen !== pos.seg) {
-    setFrom(pos.seg === seen + 1 && pos.beat === 0 ? SEGMENTS[seen].id : null);
+    setFrom(stepped.current && pos.seg === seen + 1 && pos.beat === 0 ? SEGMENTS[seen].id : null);
     setSeen(pos.seg);
-  }
+  } else if (from && pos.beat !== 0) setFrom(null);
 
   const seg = SEGMENTS[pos.seg];
   const mode = modeOf(seg, pos.beat);
 
   const move = useCallback((dir: 1 | -1) => {
     setStarted((t) => t ?? Date.now());
+    stepped.current = dir === 1;
     setPos((p) => step(p, dir));
   }, []);
   const goto = useCallback((s: number, beat = 0) => {
     const i = Math.max(0, Math.min(SEGMENTS.length - 1, s));
+    stepped.current = false;
     setPos({ seg: i, beat: Math.max(0, Math.min(SEGMENTS[i].beats - 1, beat)) });
   }, []);
   const release = useCallback(() => {
@@ -292,7 +296,7 @@ export function App() {
             animate={{ opacity: 1, scale: 1, transition: { duration: 0.7, ease: [0.16, 1, 0.3, 1] } }}
             exit={{ opacity: 0, scale: 0.985, transition: { duration: 0.32, ease: [0.65, 0, 0.35, 1] } }}
           >
-            <StoryContext.Provider value={{ zoomed: !!focus, from }}>
+            <StoryContext.Provider value={{ zoomed: !!focus, from, ready }}>
               <View beat={pos.beat} />
             </StoryContext.Provider>
           </motion.section>

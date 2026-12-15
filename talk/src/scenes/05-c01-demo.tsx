@@ -15,6 +15,9 @@ const CAPTIONS: CaptionText[] = [
   { kicker: '提交判题', title: '4 组测试全部通过', note: '看演示过关只记作检查点，自己写出来才算独立挑战' },
 ];
 
+/** Shown on the last beat until the game reports a pass. */
+const GRADING: CaptionText = { kicker: '提交判题', title: '交给判题，用 4 组输入核对', note: '把 4 组输入各跑一遍，再比对输出' };
+
 const PILLARS = [
   ['动手', '三维场景和面板都能直接操作'],
   ['判题', '用多组输入跑一遍再比对结果'],
@@ -40,15 +43,21 @@ function Handover() {
 }
 
 function C01Demo({ beat }: { beat: number }) {
-  const { from } = useStory();
-  // The last beat plays two moments from one click: the result, then how every lesson works.
+  const { from, ready } = useStory();
+  // The last beat plays two moments from one click: the pass (once the game has really graded it), then how every lesson works.
+  const [passed, setPassed] = useState(false);
   const [lesson, setLesson] = useState(false);
-  useEffect(() => {
+  if (beat !== 5 && (passed || lesson)) {
+    setPassed(false);
     setLesson(false);
-    if (beat !== 5) return;
+  }
+  if (beat === 5 && ready && !passed) setPassed(true);
+  useEffect(() => {
+    if (!passed) return;
     const t = window.setTimeout(() => setLesson(true), 3200);
     return () => window.clearTimeout(t);
-  }, [beat]);
+  }, [passed]);
+  const text = beat === 5 && !passed ? GRADING : CAPTIONS[beat];
   return (
     <>
     {from === 'worlds' && beat === 0 && <Handover />}
@@ -76,7 +85,7 @@ function C01Demo({ beat }: { beat: number }) {
         </motion.div>
       ) : (
         <motion.div key="caption" exit={{ opacity: 0, transition: { duration: 0.25 } }}>
-          <Caption band beat={beat} text={CAPTIONS[beat]} style={BAND} />
+          <Caption band beat={beat} text={text} style={BAND} />
         </motion.div>
       )}
     </AnimatePresence>

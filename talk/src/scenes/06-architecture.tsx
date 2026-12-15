@@ -16,7 +16,7 @@ const ROWS = [296, 596];
 const STATIONS = [
   { at: [COLS[0], ROWS[0]], label: '源码', name: 'Mini-C 程序', what: '第 8 次作业的迷宫', num: '57 行' },
   { at: [COLS[1], ROWS[0]], label: '编译', name: '编译器', what: '词法分析 → 语法树 → 汇编', num: '3,163 行' },
-  { at: [COLS[2], ROWS[0]], label: '机器码', name: 'CS-RISC-16', what: '16 位指令集的机器码', num: '689 条指令' },
+  { at: [COLS[2], ROWS[0]], label: '机器码', name: 'CS-RISC-16', what: '32 位指令，16 位数据', num: '689 条指令' },
   { at: [COLS[2], ROWS[1]], label: '执行', name: 'CPU 模拟器', what: '按时钟一拍一拍执行', num: '3,765 行' },
   { at: [COLS[1], ROWS[1]], label: '存储', name: '显存', what: '从 0xF00 起，一格一个地址', num: '0xF92' },
 ] as const;

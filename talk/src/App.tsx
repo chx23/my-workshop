@@ -61,6 +61,8 @@ export function App() {
   const last = useRef<{ seg: number; beat: number; ok: boolean } | null>(null);
   /** Set when the speaker operated the game by hand: the next beat must restore, not continue. */
   const dirty = useRef(false);
+  /** Cancels the script's run for the current beat. */
+  const drive = useRef<AbortController | null>(null);
 
   const seg = SEGMENTS[pos.seg];
   const mode = modeOf(seg, pos.beat);
@@ -82,6 +84,9 @@ export function App() {
   const takeOver = useCallback(() => {
     if (!playable(modeOf(SEGMENTS[pos.seg], pos.beat))) return;
     dirty.current = true;
+    // The speaker's hand owns the game now: stop the script mid-action, or it keeps clicking.
+    drive.current?.abort();
+    setStatus('idle');
     setTakeover(true);
   }, [pos]);
 
@@ -100,6 +105,7 @@ export function App() {
       return;
     }
     const ctl = new AbortController();
+    drive.current = ctl;
     setStatus('driving');
     const run = sequential && driver.run ? driver.run.bind(driver) : driver.restore.bind(driver);
     run(pos.beat, pilot, ctl.signal).then(

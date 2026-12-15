@@ -103,8 +103,14 @@ export async function freshC01(p: Pilot, s: AbortSignal) {
     await openC01(p, s);
   }
   if (p.q('[data-testid=auto-solve-stop-btn]')) await p.click('[data-testid=auto-solve-stop-btn]', s, '「停止」', { cursor: false });
-  const reset = await p.waitFor(() => p.q('[data-testid=reset-level-btn]:not([disabled])'), s, '「重来」按钮');
-  if (reset.textContent?.includes('返回我的草稿') || p.q('.autobar')) await p.click('[data-testid=reset-level-btn]', s, '「重来」', { cursor: false });
+  const resetBtn = () => p.q('[data-testid=reset-level-btn]:not([disabled])');
+  if ((await p.waitFor(resetBtn, s, '「重来」按钮')).textContent?.includes('返回我的草稿')) {
+    // After a demo the button brings back the speaker's own draft (hand edits included): step past it.
+    await p.click('[data-testid=reset-level-btn]', s, '「返回我的草稿」', { cursor: false });
+    await p.waitFor(() => resetBtn()?.textContent?.includes('重来'), s, '「重来」按钮');
+  }
+  // Always end on the starter code, even if a hand-edited draft was saved and reloaded.
+  await p.click('[data-testid=reset-level-btn]', s, '「重来」', { cursor: false });
   await p.waitFor(() => p.q('[data-testid=auto-solve-btn]:not([disabled])') && !p.q(bar), s, 'C01 回到起始代码');
 }
 

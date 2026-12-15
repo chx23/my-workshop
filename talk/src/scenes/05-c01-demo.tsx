@@ -47,7 +47,8 @@ function C01Demo({ beat }: { beat: number }) {
   // The last beat plays two moments from one click: the pass (once the game has really graded it), then how every lesson works.
   const [passed, setPassed] = useState(false);
   const [lesson, setLesson] = useState(false);
-  if (beat !== 5 && (passed || lesson)) {
+  // A pass belongs to one drive: stepping away, taking over or handing back (which re-grades) clears it.
+  if ((beat !== 5 || !ready) && (passed || lesson)) {
     setPassed(false);
     setLesson(false);
   }

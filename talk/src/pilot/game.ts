@@ -6,8 +6,15 @@ import type { Pilot } from './pilot.ts';
  * src/platform/console/Readout.tsx). The game source is not modified.
  */
 
-/** The talk runs on its own port, so this only touches the talk's private copy of the saves. */
+/**
+ * Saves live per origin (host + port). The talk wipes them, so it only ever runs on its own ports,
+ * 5300–5309, never on an origin where someone plays the real game (5173, 5152, …), however it was started.
+ */
+export const onTalkPort = () => /^530\d$/.test(window.location.port);
+
+/** Resets the talk's private copy of the saves; does nothing off the talk's ports. */
 export function resetGameStorage() {
+  if (!onTalkPort()) return;
   try {
     for (const k of ['cs-workshop:workspace:v2', 'cs-workshop:workspace:v1', 'cs-workshop:maze:v1']) localStorage.removeItem(k);
     const guide = { welcome: true, home: true, world: true, level: true };

@@ -124,6 +124,10 @@ for (;;) {
   const before = JSON.stringify(pos);
   await page.keyboard.press('PageDown');
   await page.waitForTimeout(120);
+  if (!flag('no-checks') && segments[pos.seg].id === 'c01' && pos.beat === 4) {
+    await page.waitForTimeout(400);
+    expect(!(await page.textContent('.scene')).includes('全部通过'), '05-c01-5 no pass caption before grading');
+  }
   if (JSON.stringify((await talk()).pos) === before) break;
 }
 log.push(`forward run: ${((Date.now() - t0) / 1000).toFixed(0)} s`);

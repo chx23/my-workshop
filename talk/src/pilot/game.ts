@@ -114,6 +114,11 @@ export async function freshC01(p: Pilot, s: AbortSignal) {
   await p.waitFor(() => p.q('[data-testid=auto-solve-btn]:not([disabled])') && !p.q(bar), s, 'C01 回到起始代码');
 }
 
+/** The game's own 「看演示」 runs on its own timer: pause it so the speaker's hand is the only one moving the game. */
+export function holdGameDemo(p: Pilot) {
+  if (p.alive) p.qText('[data-testid=auto-solve-pause-btn]', '暂停')?.click();
+}
+
 /** Captions of the game's own C01 demo where each beat of the talk stops. */
 export const C01_STOPS = ['看 r2 这棵树', '树根换成了减号', '% 没有对应', '演示完成'] as const;
 

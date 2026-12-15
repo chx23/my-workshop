@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { resetGameStorage } from './pilot/game.ts';
+import { holdGameDemo, resetGameStorage } from './pilot/game.ts';
 import { PilotCursor } from './pilot/Cursor.tsx';
 import { isAborted, pilot } from './pilot/pilot.ts';
 import { Dock, Help, Hud } from './player/Hud.tsx';
@@ -86,6 +86,7 @@ export function App() {
     dirty.current = true;
     // The speaker's hand owns the game now: stop the script mid-action, or it keeps clicking.
     drive.current?.abort();
+    holdGameDemo(pilot);
     setStatus('idle');
     setTakeover(true);
   }, [pos]);
@@ -119,7 +120,10 @@ export function App() {
         errors.current.push(`${seg.id}#${pos.beat}: ${msg}`);
         setStatus('error');
         setToast(`游戏没跟上（${msg}）。已切换为手动操作，按 PageDown 继续。`);
-        if (playable(modeOf(seg, pos.beat))) setTakeover(true);
+        if (playable(modeOf(seg, pos.beat))) {
+          holdGameDemo(pilot);
+          setTakeover(true);
+        }
       },
     );
     return () => ctl.abort();

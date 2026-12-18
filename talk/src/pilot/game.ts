@@ -1,3 +1,4 @@
+import { TALK_ORIGIN } from '../config.ts';
 import type { Pilot } from './pilot.ts';
 
 /*
@@ -9,7 +10,7 @@ import type { Pilot } from './pilot.ts';
 // Both rendering and resetting saves require a dedicated talk origin.
 export function onTalkOrigin() {
   const { origin, hostname, port } = window.location;
-  return origin === 'https://workshop-ppt.wenai.tech' ||
+  return origin === TALK_ORIGIN || origin === 'https://workshop-ppt.wenai.tech:20230' ||
     (['localhost', '127.0.0.1', '[::1]'].includes(hostname) && /^530\d$/.test(port));
 }
 

@@ -1,5 +1,13 @@
 # 《像素之下》汇报网页运维记录
 
+## 2026-12-18 现行入口
+
+[打开站点](https://workshop-ppt.chx.wenai.tech:20230/)。1Panel 精确域名、SSL 20230、既有子域通配符和 WAF 同步登记。旧站停用。证书及 DNS 由 Wonder 管理，禁止沿用历史 DNS 脚本、证书账户与共享 root。旧域名停站后 TLS 被拒绝。
+
+本次包 `20261218T090201Z-0a67b71a` 的 SHA-256 为 `1f94920c7959afd482232c998ca3d2871b50c113423bc0ebeaddf82489db3729`。沿用已核对哈希的原启动器和任务，只切换 `current.json`。回退指针 `backups/current-20261218T090201Z-0a67b71a.json` 指向旧域名版，回退须同步恢复匹配入口。复测用 `node talk/scripts/walk.mjs --url https://workshop-ppt.chx.wenai.tech:20230/ --size 1440x900 --out output/talk-public`。
+
+## 历史快照，旧地址和运维权限已失效
+
 2026-12-15 上线 [workshop-ppt.wenai.tech](https://workshop-ppt.wenai.tech/)，构建 `20261215T135636Z-b9a235b9`。[讲稿与按键](../talk/讲稿.md) 中的本地入口可继续使用。公开版保留姓名，隐藏学号。
 
 ## 路径与隔离
@@ -25,4 +33,4 @@ node talk/scripts/walk.mjs --url https://workshop-ppt.wenai.tech/ --size 1440x90
 
 安装失败时检查安装器的自动回退结果。若升级后公网验收失败，仅停止 WorkshopPPT-Web，核对并恢复该次升级的 `backups\current-<新构建号>.json` 至 `current.json`，匹配旧版启动器，重新启动该任务并复测。
 
-首发没有前一版。下线时停用本域名的 1Panel 站点和 Windows 任务，核对 DNS 记录 ID 后只删除该条记录。停用独立中转防火墙单元。仅当共享规则当前端口与 `backups\wireguard-port-before.json` 的 NewLocalPort 完全一致时才恢复 LocalPort，否则人工核对差异。最后撤销两条 WorkshopPPT 专用规则，保留其他项目的例外与 WireGuard。
+首发没有前一版。下线时停用本域名的 1Panel 站点和 Windows 任务，DNS 交给 Wonder。停用独立中转防火墙单元。仅当共享规则当前端口与 `backups\wireguard-port-before.json` 的 NewLocalPort 完全一致时才恢复 LocalPort，否则人工核对差异。最后撤销两条 WorkshopPPT 专用规则，保留其他项目的例外与 WireGuard。

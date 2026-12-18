@@ -2,6 +2,10 @@
 
 > 维护规则：并行作者在合入前不得擅自改写本文件；由协调者在每个里程碑同步基线 SHA 与轨状态。v2（Wave 1–F）历史看板见 [archive/BOARD_V2.md](./archive/BOARD_V2.md)。
 
+## 个人子域 2026-12-18
+
+- `0a67b71` 已发布。正式游戏与汇报分域，原游戏版本未动。分支 `codex/chx-sites-20261218` 保留至 12-25 或之后。
+
 ## 汇报独立站（2026-12-15，`codex/workshop-ppt` 保留至 12-22）
 
 - `b9a235b` 已上线 [workshop-ppt.wenai.tech](https://workshop-ppt.wenai.tech/)。单轨改动涉及 talk 公开版、独立发布包和 WireGuard 端口配置。正式游戏保持原版。

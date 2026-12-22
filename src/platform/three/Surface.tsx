@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { curtain } from './curtain.ts';
 import { stageBridge } from './stageBridge.ts';
 import { Surface, type StageProps } from './Stage.tsx';
 
@@ -23,7 +24,29 @@ export function StageHost({ children }: { children: ReactNode }) {
     node.className = 'stage-mount';
     return node;
   });
-  const [frame, publish] = useState<Frame>();
+  const [frame, show] = useState<Frame>();
+  const shown = useRef<Frame>(undefined);
+  const next = useRef<Frame>(undefined);
+  /** Another place waits for one more frame of this one, which then covers its arrival. */
+  const [publish] = useState(() => (f: Frame) => {
+    const here = shown.current;
+    if (!here || here.id === f.id || stageBridge.motionReduced() || document.hidden || here.quality !== f.quality) {
+      if (next.current) curtain.forget();
+      next.current = undefined;
+      show((shown.current = f));
+      return;
+    }
+    const asked = next.current !== undefined;
+    next.current = f;
+    // the surface moves to the new page at once, still showing the old place
+    if (here.slot !== f.slot) show((shown.current = { ...here, slot: f.slot }));
+    if (asked) return;
+    curtain.ask(() => {
+      const to = next.current;
+      next.current = undefined;
+      if (to) show((shown.current = to));
+    });
+  });
   const parking = useRef<HTMLDivElement>(null);
   const slot = frame?.slot;
   useLayoutEffect(() => {

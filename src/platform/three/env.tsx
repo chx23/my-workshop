@@ -38,16 +38,22 @@ function buildEnvScene(env: StageSet['env']): THREE.Scene {
 }
 
 /** Rooms are few and visited again and again: each is filtered once per renderer and kept with it. */
-const filtered = new WeakMap<THREE.WebGLRenderer, Map<StageSet['env'], THREE.Texture>>();
+interface Filter {
+  /** Making one links four shaders: it is kept for the next room. */
+  readonly pmrem: THREE.PMREMGenerator;
+  /** By content: many stations of one world describe the same room. */
+  readonly rooms: Map<string, THREE.Texture>;
+}
+const filters = new WeakMap<THREE.WebGLRenderer, Filter>();
 function environmentOf(gl: THREE.WebGLRenderer, env: StageSet['env']): THREE.Texture {
-  let known = filtered.get(gl);
-  if (!known) filtered.set(gl, (known = new Map()));
-  let texture = known.get(env);
+  let filter = filters.get(gl);
+  if (!filter) filters.set(gl, (filter = { pmrem: new THREE.PMREMGenerator(gl), rooms: new Map() }));
+  const { top, horizon, bottom, panels } = env;
+  const key = JSON.stringify([top, horizon, bottom, panels]);
+  let texture = filter.rooms.get(key);
   if (!texture) {
-    const pmrem = new THREE.PMREMGenerator(gl);
     const scene = buildEnvScene(env);
-    known.set(env, (texture = pmrem.fromScene(scene, 0.04).texture));
-    pmrem.dispose();
+    filter.rooms.set(key, (texture = filter.pmrem.fromScene(scene, 0.04).texture));
     scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose();

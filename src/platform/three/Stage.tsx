@@ -1,8 +1,8 @@
 import { CameraControls, PerformanceMonitor } from '@react-three/drei';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { Bloom, EffectComposer, Noise, TiltShift2, ToneMapping, Vignette } from '@react-three/postprocessing';
-import { ToneMappingMode } from 'postprocessing';
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ToneMappingMode, type BloomEffect, type EffectComposer as EffectComposerImpl } from 'postprocessing';
+import { Suspense, startTransition, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { create } from 'zustand';
 import type { IntroShot, ResolvedQuality } from '../contracts.ts';
@@ -13,7 +13,10 @@ import { useFx, useFxFlags } from './fxStore.ts';
 import { stageBridge } from './stageBridge.ts';
 import { waferSet } from './sets/wafer.ts';
 import type { StageSet } from './sets/types.ts';
+import { curtain } from './curtain.ts';
 import { Flight } from './Flight.tsx';
+import { drawingsOf, isDrawable, link } from './programs.ts';
+import { warmUp, type Warmup } from './warm.ts';
 import './stage.css';
 
 type Vec3 = readonly [number, number, number];
@@ -74,6 +77,9 @@ function CameraRig({
   useLayoutEffect(() => {
     const c = ref.current!;
     useStageCamera.setState({ controls: c });
+    // A slow frame may cost time, never distance: the camera must not leap to where it would have been.
+    const update = c.update.bind(c);
+    c.update = (dt: number) => update(Math.min(dt, 1 / 30));
     const take = () => {
       if (stageBridge.transfer().phase !== 'idle') {
         const lens = poseOf(c);
@@ -115,57 +121,62 @@ function CameraRig({
   }, []);
 
   useLayoutEffect(() => {
-    const c = ref.current!;
-    const initial = previous.current < 0;
-    const route = window.location.hash;
-    const key = route.startsWith('#/w/') || route.startsWith('#/play/') ? route : '';
-    const changed = previous.current !== navId || key !== active.current;
-    if (changed) {
-      if (moved.current && active.current && !departure.current) saved.current.set(active.current, poseOf(c));
-      active.current = key;
-      departure.current = null;
-      moved.current = false;
-      previous.current = navId;
-      started.current = performance.now();
-      c.enabled = !introActive;
-    }
-    const arrival = changed ? stageBridge.consumeArrival(navId) : null;
-    const reduced = stageBridge.motionReduced();
-    const snapshot = changed ? saved.current.get(active.current) : undefined;
-    const end = snapshot ?? camera;
     let cancelled = false;
     let hold = 0;
-    if (introActive && !reduced && intro?.length) {
-      const epoch = useStageCamera.getState().introEpoch;
-      const play = async () => {
-        for (const shot of intro) {
-          if (cancelled || useStageCamera.getState().introEpoch !== epoch) return;
-          c.smoothTime = Math.max(.18, shot.durationMs / 4000);
-          await c.setLookAt(...shot.position, ...shot.target, true);
-        }
-        if (!cancelled && useStageCamera.getState().introEpoch === epoch) done.current?.();
-      };
-      void play();
-    } else if (from && arrival && !snapshot && !reduced) {
-      // Open on what was carried in, then draw back to the working view.
-      void c.setLookAt(...from.position, ...from.target, false);
-      c.update(0);
-      hold = window.setTimeout(() => {
-        if (cancelled || moved.current) return;
-        c.smoothTime = 0.55;
-        void c.setLookAt(...camera.position, ...camera.target, true);
-      }, 950);
-    } else {
-      // The same damped orbit survives across worlds. A new destination only
-      // changes the end state; velocity and current viewpoint are retained.
-      c.smoothTime = changed && arrival ? (arrival === 'pop' ? .067 : .086) : changed && glide ? glide : .17;
-      void c.setLookAt(...end.position, ...end.target, !initial && !reduced);
-      c.normalizeRotations();
-      if (initial || reduced) c.update(0);
-      if (introActive) done.current?.();
-    }
+    const begin = () => {
+      const c = ref.current!;
+      const initial = previous.current < 0;
+      const route = window.location.hash;
+      const key = route.startsWith('#/w/') || route.startsWith('#/play/') ? route : '';
+      const changed = previous.current !== navId || key !== active.current;
+      if (changed) {
+        if (moved.current && active.current && !departure.current) saved.current.set(active.current, poseOf(c));
+        active.current = key;
+        departure.current = null;
+        moved.current = false;
+        previous.current = navId;
+        started.current = performance.now();
+        c.enabled = !introActive;
+      }
+      const arrival = changed ? stageBridge.consumeArrival(navId) : null;
+      const reduced = stageBridge.motionReduced();
+      const snapshot = changed ? saved.current.get(active.current) : undefined;
+      const end = snapshot ?? camera;
+      if (introActive && !reduced && intro?.length) {
+        const epoch = useStageCamera.getState().introEpoch;
+        const play = async () => {
+          for (const shot of intro) {
+            if (cancelled || useStageCamera.getState().introEpoch !== epoch) return;
+            c.smoothTime = Math.max(.18, shot.durationMs / 4000);
+            await c.setLookAt(...shot.position, ...shot.target, true);
+          }
+          if (!cancelled && useStageCamera.getState().introEpoch === epoch) done.current?.();
+        };
+        void play();
+      } else if (from && arrival && !snapshot && !reduced) {
+        // Open on what was carried in, then draw back to the working view.
+        void c.setLookAt(...from.position, ...from.target, false);
+        c.update(0);
+        hold = window.setTimeout(() => {
+          if (cancelled || moved.current) return;
+          c.smoothTime = 0.55;
+          void c.setLookAt(...camera.position, ...camera.target, true);
+        }, 950);
+      } else {
+        // The same damped orbit survives across worlds. A new destination only
+        // changes the end state; velocity and current viewpoint are retained.
+        c.smoothTime = changed && arrival ? (arrival === 'pop' ? .067 : .086) : changed && glide ? glide : .17;
+        void c.setLookAt(...end.position, ...end.target, !initial && !reduced);
+        c.normalizeRotations();
+        if (initial || reduced) c.update(0);
+        if (introActive) done.current?.();
+      }
+    };
+    // Behind the cover nothing moves: the whole arrival is there to be seen.
+    const forget = curtain.whenRisen(begin);
     return () => {
       cancelled = true;
+      forget();
       window.clearTimeout(hold);
     };
   }, [navId, introActive, intro, camera.position.join(','), camera.target.join(',')]);
@@ -193,17 +204,61 @@ function CameraRig({
     maxPolarAngle={Math.PI * .49} smoothTime={.17} draggingSmoothTime={.072} enabled={!introActive} />;
 }
 
-/** Start the final movement once the new scene has rendered a frame. */
-function FirstFrame({ navId }: { navId: number }) {
+/** Prepares a new place behind the cover, then lets it be seen and starts the final movement. */
+function FirstFrame({ navId, high }: { navId: number; high: boolean }) {
   const frames = useRef(0);
-  useFrame(({ size, scene, camera, gl }) => {
+  const here = useRef<THREE.Group>(null);
+  const work = useRef<Warmup | null>(null);
+  const { gl, scene, camera } = useThree();
+  useLayoutEffect(() => {
+    if (!curtain.covering()) return;
+    const w = (work.current = warmUp(here.current!.parent!, gl, scene, camera, !high));
+    return () => {
+      if (work.current === w) w.end();
+      work.current = null;
+    };
+  }, []);
+  useFrame(() => {
     // Dev builds only: lets scripts/label-fit-probe.mjs measure labels against the meshes under them.
     if (import.meta.env.DEV && frames.current === 0) Object.assign(window, { __stage: { scene, camera, canvas: gl.domElement, Raycaster: THREE.Raycaster, Box3: THREE.Box3, Vector2: THREE.Vector2, Vector3: THREE.Vector3, Matrix4: THREE.Matrix4 } });
-    placeCaptions(size.width, size.height);
+    if (work.current) {
+      if (!work.current.step()) return;
+      work.current = null;
+      frames.current = 1;
+    }
     frames.current += 1;
-    if (frames.current === 2) stageBridge.ready(navId);
+    if (frames.current === 2) {
+      // Nothing covered the very first place, so it was drawn unprepared: hold on to its shaders now.
+      if (!curtain.covering()) {
+        const all: Parameters<typeof link>[1][number][] = [];
+        scene.traverse((o) => void (isDrawable(o) && o.material && all.push(o)));
+        void link(gl, all, !high, scene, camera);
+      }
+      curtain.rise();
+      stageBridge.ready(navId);
+    }
+  }, -3);
+  // after every label has moved; none is shown over the picture of another place
+  useFrame(({ size }) => {
+    if (!curtain.covering()) placeCaptions(size.width, size.height);
   });
-  return null;
+  return <group ref={here} />;
+}
+
+/**
+ * The place on stage. The next one is built in slices between frames while this one is still
+ * mounted; props of the same place pass straight through, so nothing the hand does waits.
+ */
+function Place({ id, children }: { id: number; children: (id: number) => ReactNode }) {
+  const [on, setOn] = useState(id);
+  const old = useRef(children);
+  if (on === id) old.current = children;
+  useLayoutEffect(() => {
+    if (on === id) return;
+    if (curtain.covering()) startTransition(() => setOn(id));
+    else setOn(id);
+  }, [on, id]);
+  return on === id ? children(on) : old.current(on);
 }
 
 function Renderer({ high, liveShadows, id, exposure }: { high: boolean; liveShadows: boolean; id: number; exposure: number }) {
@@ -243,6 +298,7 @@ function SceneWeight() {
     setHeavy(false);
   }, [setHeavy]);
   useFrame(() => {
+    if (curtain.covering()) return;
     frames.current += 1;
     if (inspect && frames.current % 10 === 0) {
       gl.domElement.dataset.resources = JSON.stringify({ ...gl.info.memory, programs: gl.info.programs?.length });
@@ -251,6 +307,68 @@ function SceneWeight() {
   });
   return null;
 }
+
+/** Bloom whose strength follows the room. As a prop it would rebuild the whole effect chain. */
+function Glow({ intensity }: { intensity: number }) {
+  const ref = useRef<BloomEffect>(null);
+  useLayoutEffect(() => {
+    ref.current!.intensity = intensity;
+  }, [intensity]);
+  return <Bloom ref={ref} mipmapBlur luminanceThreshold={0.54} luminanceSmoothing={0.25} radius={0.75} />;
+}
+
+let rehearsed = false;
+/**
+ * The focus blur and the contact shading belong to pages further in. Their shaders are linked here,
+ * by a second effect chain that never draws, while the visitor is still looking at the first page.
+ */
+function Rehearsal() {
+  const { gl } = useThree();
+  const [on, setOn] = useState(false);
+  const frames = useRef(0);
+  const chain = useRef<EffectComposerImpl>(null);
+  const Shading = useOcclusion(on);
+  useFrame(() => {
+    if (rehearsed) return;
+    if (curtain.covering()) {
+      frames.current = 0;
+      if (on) setOn(false);
+      return;
+    }
+    frames.current += 1;
+    if (!on && frames.current === 100) {
+      frames.current = 0;
+      setOn(true);
+    }
+    // a few frames after its last part has arrived, one pass a frame
+    if (!on || !Shading || !chain.current) return;
+    const at = frames.current - 6;
+    const { passes } = chain.current;
+    if (at < 0) return;
+    if (at < passes.length) void link(gl, drawingsOf(passes[at]), at === passes.length - 1);
+    else {
+      rehearsed = true;
+      setOn(false);
+    }
+  });
+  if (!on) return null;
+  return (
+    <EffectComposer ref={chain} enabled={false} multisampling={2}>
+      {Shading ? <Shading radius={1} intensity={1} /> : <></>}
+      <Glow intensity={0.5} />
+      <FocusBlur />
+      <Film />
+    </EffectComposer>
+  );
+}
+const FocusBlur = () => <TiltShift2 blur={0.045} taper={0.7} start={[0.5, 0.0]} end={[0.5, 1.0]} samples={8} />;
+const Film = () => (
+  <>
+    <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+    <Noise premultiply opacity={0.055} />
+    <Vignette eskil={false} offset={0.22} darkness={0.58} />
+  </>
+);
 
 /** Double-click an object to fly in on it; double-click empty space to return to the page view. */
 /** The contact shading pass, fetched the first time a room needs it and kept from then on. */
@@ -481,23 +599,26 @@ export function Surface({
             <Dust count={high ? 140 : 48} />
           </>
         ) : null}
-        <group key={id} onDoubleClick={focus.onDoubleClick}>
-          <SceneWeight />
-          <Suspense fallback={null}>
-            {children}
-            <FirstFrame navId={navId} />
-          </Suspense>
-        </group>
+        <Place id={id}>
+          {(shown) => (
+            <group key={shown} onDoubleClick={focus.onDoubleClick}>
+              <SceneWeight />
+              <Suspense fallback={null}>
+                {children}
+                <FirstFrame navId={navId} high={high && glow > 0} />
+              </Suspense>
+            </group>
+          )}
+        </Place>
         <CameraRig camera={camera} intro={intro} introActive={introActive} onIntroDone={onIntroDone} navId={navId} glide={glide} from={from} />
         <Flight navId={navId} />
+        {high && glow > 0 ? <Rehearsal /> : null}
         {high && glow > 0 ? (
           <EffectComposer multisampling={2}>
             {Occlusion && set.occlusion && flags.occlusion ? <Occlusion radius={set.occlusion.radius} intensity={set.occlusion.intensity} /> : <></>}
-            <Bloom mipmapBlur luminanceThreshold={0.54} luminanceSmoothing={0.25} intensity={0.55 * glow * (set.bloom ?? 1)} radius={0.75} />
-            {blur ? <TiltShift2 blur={0.045} taper={0.7} start={[0.5, 0.0]} end={[0.5, 1.0]} samples={8} /> : null}
-            <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-            <Noise premultiply opacity={0.055} />
-            <Vignette eskil={false} offset={0.22} darkness={0.58} />
+            <Glow intensity={0.55 * glow * (set.bloom ?? 1)} />
+            {blur ? <FocusBlur /> : null}
+            <Film />
           </EffectComposer>
         ) : null}
       </Canvas>

@@ -6,6 +6,7 @@ import type { CircuitAction, CircuitState } from '../levels/circuitRuntime.ts';
 import { fullLibrary } from '../levels/circuitRuntime.ts';
 import { nodeTitle } from './GateNode.tsx';
 
+/** Wiring without a pointer: name both ends, press the button. */
 export function KeyboardPatch({ state, dispatch, disabled }: { state: CircuitState; dispatch: (action: CircuitAction) => void; disabled: boolean }) {
   const [src, setSrc] = useState('');
   const [dest, setDest] = useState('');
@@ -15,7 +16,7 @@ export function KeyboardPatch({ state, dispatch, disabled }: { state: CircuitSta
     rows.flatMap(({ node, index, ports }) =>
       ports[side].map((p) => (
         <option key={node.id + ':' + p.id} value={node.id + ':' + p.id}>
-          {index + 1}. {nodeTitle(node)} · {p.label} ({p.bits})
+          {index + 1} 号 {nodeTitle(node)} 的 {p.label} 脚{p.bits > 1 ? `，${p.bits} 位` : ''}
         </option>
       ))
     );

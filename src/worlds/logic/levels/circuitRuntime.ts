@@ -17,6 +17,7 @@ import { getPorts } from '../engine/ports.ts';
 import { createProbe, type CircuitProbe, type ProbeSnapshot } from '../engine/probe.ts';
 import { getLogicLevel, testSequences, type LogicLevelSpec } from './catalog.ts';
 import { levelLibrary } from './chips.ts';
+import { EXPERIMENTS, referenceAnswer, runExperiment } from './experiments.ts';
 
 /**
  * Shared, React-free runtime for every circuit-building logic lesson (L01–L13, S-LOGIC).
@@ -47,6 +48,16 @@ export interface CircuitState {
   readonly tick: number;
   /** Nodes added by the most recent action (pop-in highlight). */
   readonly fresh: readonly string[];
+  /** The player's guess for this lesson's question. Not kept in the draft. */
+  readonly guess: Guess | null;
+}
+
+export interface Guess {
+  readonly choice: number;
+  /** What the player's own board answered; null until it can be run. */
+  readonly got: number | null;
+  /** What the reference circuit answers to the same steps. */
+  readonly truth: number | null;
 }
 
 export type NodeKind = GateType | 'COMPONENT';
@@ -90,6 +101,10 @@ export type CircuitAction =
       readonly inputNames?: readonly string[];
       readonly outputNames?: readonly string[];
     }
+  /** Commits to an answer. A board that can already be run shows its own at once. */
+  | { readonly type: 'guess'; readonly choice: number }
+  | { readonly type: 'reveal' }
+  | { readonly type: 'forgetGuess' }
   | { readonly type: 'dismissError' };
 
 export const TRACE_LIMIT = 24;
@@ -174,6 +189,7 @@ export function starterState(levelId: LogicLevelId): CircuitState {
     error: null,
     tick: 0,
     fresh: [],
+    guess: null,
   };
 }
 
@@ -209,7 +225,6 @@ export function serializeCircuitDraft(state: CircuitState): CircuitDraftV3 {
   return { v: 3, circuit: state.circuit, custom: state.custom, inputs: state.inputs };
 }
 
-export const hasPatchBay = (id: LogicLevelId) => id === 'L01' || id === 'L02' || id === 'L04';
 
 /** L02 keeps its own nodes and definitions. A previous library is shared only if the merged circuit still validates. */
 export function inheritL01(previous: unknown, current: unknown): unknown {
@@ -245,6 +260,26 @@ function bump(c: Circuit, nodes: CircuitNode[], wires: Wire[]): Circuit {
 function pushFrame(state: CircuitState, snap: ProbeSnapshot, inputs: Inputs): WaveFrame[] {
   const frame: WaveFrame = { cycle: snap.state.cycle, inputs, outputs: snap.outputs };
   return [...state.trace, frame].slice(-TRACE_LIMIT);
+}
+
+/** Whether this lesson's question can be put to the board as it is now. */
+export function canReveal(state: CircuitState): boolean {
+  const exp = EXPERIMENTS[state.levelId];
+  const { probe } = probeOf(state.circuit, fullLibrary(state));
+  return Boolean(exp && probe && exp.read(runExperiment(probe, exp, state.inputs)) >= 0);
+}
+
+/** Runs the question on the player's own board, step by step through the ordinary actions. */
+function reveal(state: CircuitState): CircuitState {
+  const exp = EXPERIMENTS[state.levelId];
+  if (!exp || !state.guess || !canReveal(state)) return state;
+  const got = exp.read(runExperiment(probeOf(state.circuit, fullLibrary(state)).probe!, exp, state.inputs));
+  let next: CircuitState = isClocked(state.levelId) ? { ...state, clock: null, trace: [] } : state;
+  for (const step of exp.steps) {
+    next = reduceCircuit(next, { type: 'setInputs', inputs: step.inputs });
+    for (let i = 0; i < (step.ticks ?? 0); i += 1) next = reduceCircuit(next, { type: 'clock' });
+  }
+  return { ...next, guess: { choice: state.guess.choice, got, truth: referenceAnswer(state.levelId) } };
 }
 
 export function reduceCircuit(state: CircuitState, action: CircuitAction): CircuitState {
@@ -363,6 +398,12 @@ export function reduceCircuit(state: CircuitState, action: CircuitAction): Circu
         return { ...state, error: e instanceof Error ? e.message : String(e) };
       }
     }
+    case 'guess':
+      return reveal({ ...state, guess: { choice: action.choice, got: null, truth: null } });
+    case 'reveal':
+      return state.guess && state.guess.got === null ? reveal(state) : state;
+    case 'forgetGuess':
+      return { ...state, guess: null };
     case 'dismissError':
       return { ...state, error: null };
     default:

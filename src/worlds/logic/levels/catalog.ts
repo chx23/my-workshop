@@ -1,4 +1,3 @@
-import { LOGIC_LESSONS } from '../meta.ts';
 import type {
   GateType,
   Inputs,
@@ -19,16 +18,6 @@ import {
 
 export type LogicLevelMode = 'combinational' | 'sequential' | 'program' | 'sandbox';
 
-export interface CourseContrastSpec {
-  readonly title: string;
-  readonly courseRef: string;
-  readonly leftTitle: string;
-  readonly leftPoints: readonly string[];
-  readonly rightTitle: string;
-  readonly rightPoints: readonly string[];
-  readonly takeaway: string;
-}
-
 export interface ProgramCase {
   readonly id: string;
   readonly label: string;
@@ -40,22 +29,12 @@ export interface ProgramCase {
 
 export interface LogicLevelSpec {
   readonly id: LogicLevelId;
-  readonly order: number;
-  readonly title: string;
-  readonly subtitle: string;
-  readonly courseRef: string;
-  readonly chapter: string;
-  readonly goal: string;
-  readonly formula: string;
   readonly mode: LogicLevelMode;
   readonly inputPorts: readonly Port[];
   readonly outputPorts: readonly Port[];
   readonly allowed: readonly GateType[];
-  readonly hints: readonly string[];
-  readonly rewardName?: string;
   readonly fixedRomId?: string;
   readonly defaultProgram?: readonly number[];
-  readonly courseContrast?: CourseContrastSpec;
   readonly expectedOutputs: (inputs: Inputs) => Outputs;
   readonly cases?: () => Inputs[];
   readonly sequences?: () => TestSequence[];
@@ -81,82 +60,6 @@ const COMBINATIONAL_ALL: readonly GateType[] = [
 const SEQUENTIAL_ALL: readonly GateType[] = [...COMBINATIONAL_ALL, 'DFF'];
 const FETCH_ALL: readonly GateType[] = [...SEQUENTIAL_ALL, 'ROM'];
 const CPU_ALL: readonly GateType[] = [...FETCH_ALL, 'RAM'];
-
-const PLATFORM_META = new Map(
-  LOGIC_LESSONS.map((item) => [
-    item.id as LogicLevelId,
-    item,
-  ])
-);
-
-function metaOf(id: LogicLevelId) {
-  const found = PLATFORM_META.get(id);
-  if (!found) {
-    throw new Error(`Missing platform catalog entry for logic level ${id}`);
-  }
-  return {
-    title: found.title,
-    subtitle: found.subtitle,
-    courseRef: found.courseRef,
-  };
-}
-
-const CONTRAST_CARRY_VS_V: CourseContrastSpec = {
-  title: '无符号进位 Carry (C) vs 有符号补码溢出 V',
-  courseRef: 'Ch1 p42–44',
-  leftTitle: '无符号进位 / 借位 Carry (C)',
-  leftPoints: [
-    '仅关心最高位向第 N 位产生的无符号溢出或借位。',
-    '8 位无符号 255 + 1 = 0（0xFF + 0x01）：超出 0..255，故 C = 1，但按补码看是 -1 + 1 = 0，故 V = 0！',
-    '4 位补码减法 A + ¬B + 1 中：0 - 1 = 15（0000 + 1110 + 1 = 1111）产生无符号借位（Carry = 0），但有符号结果 -1 合法（V = 0）。',
-  ],
-  rightTitle: '有符号补码溢出 Overflow (V)',
-  rightPoints: [
-    '同号相加得到异号结果时发生：V = (Amsb = B_eff_msb) ∧ (Ymsb ≠ Amsb)。',
-    '8 位补码 127 + 1 = -128（0x7F + 0x01 = 0x80）：超出 [-128, +127]，故 V = 1，但无符号 128 未溢出，故 C = 0！',
-    '4 位补码减法 7 - (-1) = +8（0111 + 0000 + 1 = 1000 = -8）：Carry = 0 且 V = 1；(-8) - 1 = -9：Carry = 1 且 V = 1。',
-  ],
-  takeaway:
-    '同一套加法器硬件对无符号数与补码数执行完全相同的二进制加法，但无符号溢出看 C，有符号溢出看 V——二者彼此独立！',
-};
-
-const CONTRAST_LATCH_VS_DFF: CourseContrastSpec = {
-  title: '反馈锁存器与上升沿 DFF',
-  courseRef: 'Ch1 p16–21',
-  leftTitle: '课件 p17 门级反馈锁存器（Latch）',
-  leftPoints: [
-    '第 17 页用或门、与门和非门构成反馈回路，输出会沿导线回到输入。',
-    '第 18–21 页演示先置位再保持，可以沿着反馈线追踪那一位怎样保存下来。',
-    '本引擎禁止裸组合环路，以防无延迟零时刻振荡导致未知态 X。',
-  ],
-  rightTitle: '统一全局时钟上升沿触发器（DFF）',
-  rightPoints: [
-    '所有 DFF 在时钟上升沿（↑）同一瞬间采样各自的 d 与 rst，再统一更新 q。',
-    '天然切断组合反馈环路，使“状态寄存 + 组合次态逻辑”构成严格同步有限状态机（FSM）。',
-    '支持同步复位 rst 优先清零，为后续计数器、流水线、RAM 与 CPU 打下统一时序基石。',
-  ],
-  takeaway:
-    '反馈回路让电路记住一位。工坊的 DFF 在时钟边沿统一采样，让寄存器在下一拍前保持输出。',
-};
-
-const CONTRAST_WORD_VS_BYTE_PC: CourseContrastSpec = {
-  title: '字寻址 PC + 1 vs Brookshear Appendix C 字节寻址 PC + 2',
-  courseRef: 'Ch2 p50, 56 & Appendix C',
-  leftTitle: '本工坊 8 位门级 CPU（字寻址）',
-  leftPoints: [
-    'ROM 每个地址槽直接存放 1 个完整的 16 位指令字（ROM[addr] 宽 16 bit）。',
-    '因此每次顺序取指 PC 只需加 1：PC ← PC + 1。',
-    '跳转指令 JMP/JZ 的目标地址直接指向 ROM 指令槽编号（0..255）。',
-  ],
-  rightTitle: '教材 Brookshear Appendix C（字节寻址）',
-  rightPoints: [
-    '主存按字节（8 bit）编址，而每条机器指令占 2 个连续字节（16 bit）。',
-    '因此取走一条完整指令需读 M[PC] 与 M[PC+1]，并令 PC ← PC + 2。',
-    '若跳转目标落到奇数地址或字节边界错位，会拆裂指令编码。',
-  ],
-  takeaway:
-    '本质相同：PC 每次前进“1 条指令所占用的地址单元数”。字寻址为 +1，字节寻址的 2 字节定长指令为 +2（32 位定长则为 +4）。',
-};
 
 function aluCases(): Inputs[] {
   const cases: Inputs[] = [];
@@ -444,30 +347,14 @@ done: HLT`;
 export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
   {
     id: 'L01',
-    order: 1,
-    ...metaOf('L01'),
-    chapter: '一、布尔完备与组合逻辑',
-    goal: '仅使用 NAND（与非门）实现非门 NOT：A=0 时 Y=1，A=1 时 Y=0。',
-    formula: 'Y = ¬A = NAND(A, A)',
     mode: 'combinational',
     inputPorts: toPorts([['A', 1]]),
     outputPorts: toPorts([['Y', 1]]),
     allowed: ['NAND'],
-    hints: [
-      '观察 NAND(a, b) 当两个输入相同时的真值表：NAND(0,0)=1，NAND(1,1)=0。',
-      '同一个输出端口可以分叉连接到多个输入端口。',
-      '放置一个 NAND，将 A 同时接到它的 a 与 b，输出接到 Y。',
-    ],
-    rewardName: 'NOT',
     expectedOutputs: ({ A }) => ({ Y: 1 - (A & 1) }),
   },
   {
     id: 'L02',
-    order: 2,
-    ...metaOf('L02'),
-    chapter: '一、布尔完备与组合逻辑',
-    goal: '仅用 NAND 与 NOT 同步构造三种基本门：AND = A∧B、OR = A∨B、XOR = A⊕B。',
-    formula: 'AND=¬NAND(A,B)；OR=NAND(¬A,¬B)；XOR=NAND(NAND(A,t),NAND(B,t))',
     mode: 'combinational',
     inputPorts: toPorts([
       ['A', 1],
@@ -479,21 +366,10 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
       ['XOR', 1],
     ]),
     allowed: ['NAND', 'NOT'],
-    hints: [
-      'AND 与 NAND 恰好互补：先算 t = NAND(A, B)，再接 NOT 得到 AND。',
-      '利用德摩根律 A ∨ B = ¬(¬A ∧ ¬B) = NAND(¬A, ¬B) 构造 OR。',
-      '复用 t = NAND(A, B)：NAND(NAND(A, t), NAND(B, t)) 恰好等于 A ⊕ B（4 门经典 XOR）。',
-    ],
-    rewardName: 'BoolBasis',
     expectedOutputs: ({ A, B }) => ({ AND: A & B, OR: A | B, XOR: A ^ B }),
   },
   {
     id: 'L03',
-    order: 3,
-    ...metaOf('L03'),
-    chapter: '一、布尔完备与组合逻辑',
-    goal: '实现 1 位与 4 位多路选择器：S=0 时选择 A1/A4，S=1 时选择 B1/B4。注意 SPLIT/JOIN 的 b0 为最低位（LSB）。',
-    formula: 'Y1 = S ? B1 : A1；Y4 = S ? B4 : A4（b0=LSB）',
     mode: 'combinational',
     inputPorts: toPorts([
       ['A1', 1],
@@ -507,21 +383,10 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
       ['Y4', 4],
     ]),
     allowed: ['NAND', 'NOT', 'AND', 'OR', 'XOR', 'XNOR', 'SPLIT', 'JOIN'],
-    hints: [
-      '1 位 MUX 公式为 (A1 ∧ ¬S) ∨ (B1 ∧ S)。',
-      '使用 4 位 SPLIT 将 A4、B4 分别拆出 b0 (LSB) 到 b3，逐位复用 1 位 MUX，再用 4 位 JOIN 拼回 Y4。',
-      '也可以将 1 位 S 用 JOIN(4) 复制成 4 位掩码，直接用 4 位 AND/OR/NOT 并行选择。',
-    ],
-    rewardName: 'MUX4',
     expectedOutputs: ({ A1, B1, A4, B4, S }) => ({ Y1: S ? B1 : A1, Y4: S ? B4 : A4 }),
   },
   {
     id: 'L04',
-    order: 4,
-    ...metaOf('L04'),
-    chapter: '二、算术与补码溢出',
-    goal: '用门级电路或封装的全加器实现 4 位串行进位加法器：计算 A + B + Cin，输出 4 位 Sum 与最高进位 Cout。',
-    formula: 'Sum + 16·Cout = A + B + Cin',
     mode: 'combinational',
     inputPorts: toPorts([
       ['A', 4],
@@ -533,12 +398,6 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
       ['Cout', 1],
     ]),
     allowed: COMBINATIONAL_ALL,
-    hints: [
-      '单个全加器：Sum = A ⊕ B ⊕ Cin，Cout = (A∧B) ∨ ((A⊕B)∧Cin)。',
-      '将 A、B 通过 4 位 SPLIT 拆开，按 b0→b1→b2→b3 串联 4 级全加器（低位 Cout 接高位 Cin）。',
-      '也可直接从左侧教学组件库拖入 4 个全加器并标注别名 FA[0]..FA[3]。',
-    ],
-    rewardName: 'Adder4',
     expectedOutputs: ({ A, B, Cin }) => {
       const total = A + B + Cin;
       return { Sum: total & 15, Cout: (total >> 4) & 1 };
@@ -546,11 +405,6 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
   },
   {
     id: 'L05',
-    order: 5,
-    ...metaOf('L05'),
-    chapter: '二、算术与补码溢出',
-    goal: '实现 4 位补码减法器 A + ¬B + 1：输出低 4 位差值 Diff、加法器最高进位 Carry（无符号不借位 A≥B）与有符号补码溢出 V。',
-    formula: 'Diff + 16·Carry = A + ¬B + 1；V = (A3 = ¬B3) ∧ (Diff3 ≠ A3)',
     mode: 'combinational',
     inputPorts: toPorts([
       ['A', 4],
@@ -562,22 +416,10 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
       ['V', 1],
     ]),
     allowed: COMBINATIONAL_ALL,
-    hints: [
-      '补码减法将 A - B 转化为 A + (¬B) + 1：先用 4 位 NOT 反转 B，再送入 4 位加法器并把 Cin 接 CONST 1。',
-      '加法器的 Cout 直接就是 Carry（无符号不借位，Borrow = ¬Carry）。',
-      '拆出 A、¬B 与 Diff 的最高位（b3）：当 A3 与 ¬B3 相同但 Diff3 与 A3 不同时，V = XNOR(A3, ¬B3) ∧ XOR(A3, Diff3) = 1。',
-    ],
-    rewardName: 'Subtractor4',
-    courseContrast: CONTRAST_CARRY_VS_V,
     expectedOutputs: ({ A, B }) => subtractor4Oracle(A, B),
   },
   {
     id: 'L06',
-    order: 6,
-    ...metaOf('L06'),
-    chapter: '三、时序状态与存储',
-    goal: '用边沿触发器 DFF 实现带同步复位与使能的 1 位寄存器：时钟上升沿上 R=1 优先清零，否则 E=1 锁存 D，E=0 保持原值。',
-    formula: '沿上 Q ← R ? 0 : (E ? D : Q)；无沿保持',
     mode: 'sequential',
     inputPorts: toPorts([
       ['D', 1],
@@ -586,23 +428,11 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
     ]),
     outputPorts: toPorts([['Q', 1]]),
     allowed: SEQUENTIAL_ALL,
-    hints: [
-      'DFF.rst 为高电平时会在下一个时钟上升沿优先清零 q。',
-      '要实现 E=0 时保持旧值，只需用 1 位 MUX 在 DFF.q（E=0）和 D（E=1）之间选择后送入 DFF.d。',
-      '试着不按单步直接拨动 D 和 R，观察 Q 为何纹丝不动，再点击“时钟单步”观察上升沿采样。',
-    ],
-    rewardName: 'Register1',
-    courseContrast: CONTRAST_LATCH_VS_DFF,
     expectedOutputs: (inputs) => sequentialOracle('L06')(inputs, true),
     sequences: () => buildSequentialSequences('L06', toPorts([['D', 1], ['E', 1], ['R', 1]])),
   },
   {
     id: 'L07',
-    order: 7,
-    ...metaOf('L07'),
-    chapter: '三、时序状态与存储',
-    goal: '并行实现 8 位使能寄存器（RegQ）与 4 位可逆计数器（CntQ）：Down=0 递增、Down=1 递减、模 16 回绕；R 同步清零两者。',
-    formula: 'RegQ ← R?0:RegE?D:RegQ；CntQ ← R?0:CntE?(CntQ±1) mod 16:CntQ',
     mode: 'sequential',
     inputPorts: toPorts([
       ['D', 8],
@@ -616,12 +446,6 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
       ['CntQ', 4],
     ]),
     allowed: SEQUENTIAL_ALL,
-    hints: [
-      '8 位寄存器直接用 8 位 DFF + 8 位 MUX（由 RegE 控制），同步复位接 R。',
-      '4 位可逆计数器的技巧：模 16 下减 1 等价于加 15（1111₂）！用 Down 在 CONST(1, 4bit) 和 CONST(15, 4bit) 间二选一，与当前 CntQ 做 4 位加法。',
-      '加法结果再经 CntE 控制的 4 位 MUX 反馈到 4 位 DFF.d，实现 E=0 保持、R=1 优先清零。',
-    ],
-    rewardName: 'Reg8AndCounter4',
     expectedOutputs: (inputs) => sequentialOracle('L07')(inputs, true),
     sequences: () =>
       buildSequentialSequences(
@@ -637,11 +461,6 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
   },
   {
     id: 'L08',
-    order: 8,
-    ...metaOf('L08'),
-    chapter: '三、时序状态与存储',
-    goal: '串联两个 4 位使能寄存器组成两级流水线：同一时钟沿上 Stage1 采样 D，Q 同时采样沿发生前的旧 Stage1。',
-    formula: '沿上 Stage1 ← D；Q ← 旧 Stage1（E=1, R=0）',
     mode: 'sequential',
     inputPorts: toPorts([
       ['D', 4],
@@ -653,22 +472,11 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
       ['Q', 4],
     ]),
     allowed: SEQUENTIAL_ALL,
-    hints: [
-      '两个 4 位使能寄存器共享相同的 E 和 R。',
-      '第一级输出既连到 Stage1 输出端口，也连到第二级寄存器的 D 输入。',
-      '在下方波形视图中连续单步，可亲眼看到数据延迟一拍流动——证明所有 DFF 先采样旧值再同时更新。',
-    ],
-    rewardName: 'Pipeline4',
     expectedOutputs: (inputs) => sequentialOracle('L08')(inputs, true),
     sequences: () => buildSequentialSequences('L08', toPorts([['D', 4], ['E', 1], ['R', 1]])),
   },
   {
     id: 'L09',
-    order: 9,
-    ...metaOf('L09'),
-    chapter: '三、时序状态与存储',
-    goal: '不用内置 RAM，用 4 个 4 位寄存器与地址译码器搭出 4 格可寻址存储器：沿上仅写选中单元，切换 Addr 立即组合读出 Q，R 清空全部 4 格。',
-    formula: 'Q = M[Addr]；沿上 M[Addr] ← D（W=1）；R 清零 4 格',
     mode: 'sequential',
     inputPorts: toPorts([
       ['Addr', 2],
@@ -678,23 +486,12 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
     ]),
     outputPorts: toPorts([['Q', 4]]),
     allowed: SEQUENTIAL_ALL,
-    hints: [
-      '用 2 位 SPLIT 将 Addr 拆为 a0、a1，生成 4 条独热地址选通线 sel0..sel3。',
-      '每格的写使能为 W ∧ sel_i；4 个 4 位寄存器共享数据线 D 和复位线 R（可标注别名 CELL[0]..CELL[3]）。',
-      '读取通路用两层 4 位 MUX：先用 a0 选出 (CELL[0]/CELL[1]) 与 (CELL[2]/CELL[3])，再用 a1 选出最终 Q。',
-    ],
-    rewardName: 'Memory4x4',
     expectedOutputs: (inputs) => sequentialOracle('L09')(inputs, true),
     sequences: () =>
       buildSequentialSequences('L09', toPorts([['Addr', 2], ['D', 4], ['W', 1], ['R', 1]])),
   },
   {
     id: 'L10',
-    order: 10,
-    ...metaOf('L10'),
-    chapter: '四、CPU 微架构与门级计算机',
-    goal: '构造 8 位全能 ALU：Op=00(ADD)、01(SUB)、10(AND)、11(XOR)，并同步输出完整四标志位 Z（零）、C（加进位/减借位）、N（负号位 Y7）、V（有符号补码溢出）。',
-    formula: 'Y=ALU(A,B,Op)；Z=(Y=0)；N=Y7；C/V 仅算术运算有效',
     mode: 'combinational',
     inputPorts: toPorts([
       ['A', 8],
@@ -709,23 +506,11 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
       ['V', 1],
     ]),
     allowed: COMBINATIONAL_ALL,
-    hints: [
-      'Op 的低位 op0 控制加/减（Sub）与 AND/XOR 选择，高位 op1 选择算术通路还是逻辑通路。',
-      '在 8 位加减器中：C_arith = Cout ⊕ Sub（ADD 输出进位，SUB 输出无符号借位），V_arith = XNOR(A7, Beff7) ∧ XOR(A7, Y7)。',
-      '逻辑运算（op1=1）时需用 ¬op1 将 C 和 V 门控为 0；Z 与 N 始终基于最终选出的 Y 计算。',
-    ],
-    rewardName: 'ALU8',
-    courseContrast: CONTRAST_CARRY_VS_V,
     expectedOutputs: ({ A, B, Op }) => byteALU4Flags(A, B, Op),
     cases: aluCases,
   },
   {
     id: 'L11',
-    order: 11,
-    ...metaOf('L11'),
-    chapter: '四、CPU 微架构与门级计算机',
-    goal: '组装程序计数器与取指电路：使能沿上 IR 捕获旧 PC 对应的 ROM 指令字，同时 PC 递增（PC+1）或跳转到 Target；R 优先清零 PC 与 IR。',
-    formula: '沿上 IR ← ROM[旧PC]；PC ← Jump ? Target : (PC+1) mod 256',
     mode: 'sequential',
     inputPorts: toPorts([
       ['E', 1],
@@ -740,24 +525,12 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
     allowed: FETCH_ALL,
     fixedRomId: 'program',
     defaultProgram: [...architecturePrograms[0].words],
-    hints: [
-      '保留固定 ROM 节点 program：将 PC 输出接到 program.addr，program.q 接到 16 位使能寄存器 IR 的 D 端。',
-      'PC 与 IR 共享 E 和 R：同一上升沿到来时，IR 读取的是变化前旧 PC 寻址的 ROM 指令。',
-      'PC 需支持 255 + 1 回绕到 0，且 Jump=1 时写入 Target。',
-    ],
-    rewardName: 'InstructionFetch',
-    courseContrast: CONTRAST_WORD_VS_BYTE_PC,
     expectedOutputs: (inputs) => sequentialOracle('L11')(inputs, true),
     sequences: () =>
       buildSequentialSequences('L11', toPorts([['E', 1], ['Jump', 1], ['Target', 8], ['R', 1]])),
   },
   {
     id: 'L12',
-    order: 12,
-    ...metaOf('L12'),
-    chapter: '四、CPU 微架构与门级计算机',
-    goal: '构造三阶段时序（Fetch 0 → Decode 1 → Execute 2）与指令控制器（CU）：仅合法指令在 Phase=2 时激活对应控制信号；Invalid 不受 Phase 影响。',
-    formula: 'Phase ← (Phase+1) mod 3；执行控制 = Valid ∧ (Phase=2) ∧ 译码',
     mode: 'sequential',
     inputPorts: toPorts([
       ['Instruction', 16],
@@ -780,12 +553,6 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
       ['Invalid', 1],
     ]),
     allowed: SEQUENTIAL_ALL,
-    hints: [
-      '2 位 DFF 记录 Phase（00→01→10→00）：next0 = ¬(q0 ∨ q1)，next1 = q0 ∧ ¬q1；由 E ∧ ¬Stop 门控。',
-      '16 位指令拆分为 Opcode(15..12)、Param(11..8)、Imm(7..0)：合法操作码为 0..9，且保留位必须为 0。',
-      'JZ(7) 需同时满足 Z=1 才产生 Jump；ALUOp 仅在合法 SUB(3) 且 Phase=2 时为 01。',
-    ],
-    rewardName: 'TimingAndCU',
     expectedOutputs: (inputs) => ({
       Phase: 0,
       Execute: 0,
@@ -805,11 +572,6 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
   },
   {
     id: 'L13',
-    order: 13,
-    ...metaOf('L13'),
-    chapter: '四、CPU 微架构与门级计算机',
-    goal: '将 PC、ROM、IR、三阶段时序、指令控制器、数据通路与 256 字节 RAM 装配为完整可运行的门级 8 位 CPU！',
-    formula: 'Fetch(0) → Decode(1) → Execute(2)；门级网表真实执行全部 10 条指令',
     mode: 'sequential',
     inputPorts: toPorts([
       ['E', 1],
@@ -830,23 +592,11 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
     allowed: CPU_ALL,
     fixedRomId: 'program',
     defaultProgram: [...architecturePrograms[0].words],
-    hints: [
-      'ROM 节点固定 ID 为 program；阶段 0（Phase=0）且未停机时使能 IR 捕获 ROM[PC]。',
-      '阶段 2（Execute=1）时驱动数据通路执行，并在非 Halt/Fault 时推进 PC（顺序 +1 或跳转 Target）。',
-      'RAM 接收数据通路的 Addr、Store、MemWrite 与全局 R，并将 RAM.q 接回 Data 与顶层输出 Memory。',
-    ],
-    rewardName: 'Computer8',
-    courseContrast: CONTRAST_WORD_VS_BYTE_PC,
     expectedOutputs: (inputs) => sequentialOracle('L13')(inputs, true),
     sequences: () => buildSequentialSequences('L13', toPorts([['E', 1], ['R', 1]])),
   },
   {
     id: 'L14',
-    order: 14,
-    ...metaOf('L14'),
-    chapter: '四、CPU 微架构与门级计算机',
-    goal: '在固定的 8 位门级参考机上编写汇编。读取 RAM[240] 中的 n，备份到 RAM[242]，再倒数输出到 0 并执行 HLT。',
-    formula: 'RAM[242] ← n；OUT 序列 = [n, n−1, …, 0]；HLT 停机',
     mode: 'program',
     inputPorts: toPorts([
       ['E', 1],
@@ -867,12 +617,6 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
     allowed: CPU_ALL,
     fixedRomId: 'program',
     defaultProgram: [],
-    hints: [
-      'LOAD 240 读取初值 n 到 A（同时更新零标志 Z），随后 STORE 242 将其备份到 RAM[242]。',
-      'MOVI B, 1 准备递减步长 1（写 B 不会破坏 Z 标志！），然后进入 loop: OUT → JZ done → SUB → JMP loop。',
-      '完成后你也可以体会仅 2 个寄存器与直接寻址的局限，直接进入下一阶段 CS-RISC-16！',
-    ],
-    courseContrast: CONTRAST_WORD_VS_BYTE_PC,
     expectedOutputs: () => ({
       PC: 0,
       IR: 0,
@@ -889,11 +633,6 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
   },
   {
     id: 'S-LOGIC',
-    order: 99,
-    ...metaOf('S-LOGIC'),
-    chapter: '自由沙盒',
-    goal: '自由实验区：任意增删输入/输出端口（1/2/4/8/16 位）、逻辑门、DFF、ROM、RAM 与教学复用组件，实时观察波形与诊断。',
-    formula: '自由门级实验室（DigitalJS + 编译求值器）',
     mode: 'sandbox',
     inputPorts: toPorts([
       ['A', 1],
@@ -905,10 +644,6 @@ export const LOGIC_LEVEL_SPECS: readonly LogicLevelSpec[] = [
       ['BusY', 4],
     ]),
     allowed: CPU_ALL,
-    hints: [
-      '可使用画布工具栏自由添加任意位宽的 INPUT / OUTPUT 端口与所有 12 种基础元件。',
-      '选中多个逻辑门后点击“封装组件”，即可创建自己的可复用子电路模块。',
-    ],
     expectedOutputs: () => ({ Y: 0, BusY: 0 }),
   },
 ];

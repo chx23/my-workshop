@@ -55,6 +55,11 @@
   align-items: center;
   gap: 4px;
 }
+/* twenty chips would push the board out of the dock */
+.lg-palette__chips {
+  max-height: 114px;
+  overflow-y: auto;
+}
 .lg-palette__label {
   font-size: var(--t-xs);
   margin-right: 2px;
@@ -590,6 +595,10 @@
 .lg-prog__status[data-tone='bad'] {
   color: var(--coral);
 }
+.lg-prog__row > [aria-pressed='true'] { color: var(--accent) }
+.lg-prog__own { flex: 1 1 14em; color: var(--ink-2) }
+.lg-prog__own[data-tone='good'] { color: var(--green) }
+.lg-prog__own[data-tone='bad'] { color: var(--coral) }
 .lg-prog__regs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -628,3 +637,24 @@
   padding: 5px;
 }
 .lg-patch select:first-child { color: var(--gold) }
+.lg-guess {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.lg-guess[data-tone='good'] { border-color: var(--green) }
+.lg-guess[data-tone='bad'] { border-color: var(--coral) }
+.lg-guess[data-tone='off'] { border-color: var(--gold) }
+.lg-guess__text {
+  flex: 1 1 12em;
+  margin: 0;
+  font-size: var(--t-xs);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.lg-guess__text strong { color: var(--ink) }
+.lg-guess__next { display: block; color: var(--ink-3) }
+.lg-guess__options { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 4px; justify-content: flex-end }

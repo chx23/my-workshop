@@ -1,16 +1,20 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { CodeEditor } from '../../../platform/ui/CodeEditor.tsx';
 import { Button, ChipPanel, Segmented } from '../../../platform/ui/kit.tsx';
 import { instructionLabel } from '../engine/architectureSpec.ts';
 import { CASES, currentLine, type ProgramAction, type ProgramFocus, type ProgramState } from '../levels/programRuntime.ts';
+import type { CircuitState } from '../levels/circuitRuntime.ts';
+import { ownCpuFrom } from '../levels/ownCpu.ts';
 import { prefetchJudge } from '../levels/prefetchJudge.ts';
+import { cpuNote, programCard } from '../scenes/lab/words.ts';
+import { GuessStrip } from './GuessStrip.tsx';
 import './logic.css';
 
 const PLAY_MS = 260;
 
 /** Assembly editor + run controls for the gate-level CPU (L14). */
-export function ProgramWorkbench({ state, dispatch, autoPlaying, grade }: LevelViewProps<ProgramState, ProgramAction>) {
+export function ProgramWorkbench({ state, dispatch, autoPlaying, grade, chapter }: LevelViewProps<ProgramState, ProgramAction>) {
   useEffect(prefetchJudge, []);
   const m = state.machine;
   const pins = m?.pins;
@@ -36,6 +40,9 @@ export function ProgramWorkbench({ state, dispatch, autoPlaying, grade }: LevelV
             : `第 ${m.runtime.cycle} 拍，${['取指', '译码', '执行'][num('Phase')] ?? ''}：${instructionLabel(num('IR'))}`;
   const tone = !state.assembled.ok || m?.stop === 'fault' || m?.stop === 'budget' ? 'bad' : m?.stop === 'halt' ? 'done' : 'info';
   const expected = CASES[state.caseIndex].expectedOutput;
+  const l13 = chapter.acts[3];
+  const mount = useMemo(() => ownCpuFrom(l13?.state as CircuitState | undefined, Boolean(l13?.record)), [l13]);
+  const note = cpuNote(state, mount);
 
   return (
     <div className="lg-prog" data-testid="logic-panel">
@@ -52,7 +59,8 @@ export function ProgramWorkbench({ state, dispatch, autoPlaying, grade }: LevelV
         {!state.assembled.ok ? <p className="lg-prog__err">{state.assembled.error}</p> : null}
         {focus?.kind === 'program' ? <p className="lg-prog__err">没通过的那组：{CASES[focus.caseIndex].label}。{focus.reason}</p> : null}
       </ChipPanel>
-      <ChipPanel className="lg-prog__run" title="在你的 CPU 上运行">
+      <GuessStrip card={programCard(state)} dispatch={dispatch} disabled={autoPlaying} />
+      <ChipPanel className="lg-prog__run" title="开机运行">
         <div className="lg-prog__row">
           <span className="faint">RAM[240] 里的 n</span>
           <Segmented
@@ -75,10 +83,10 @@ export function ProgramWorkbench({ state, dispatch, autoPlaying, grade }: LevelV
             走一条
           </Button>
           <Button size="sm" disabled={!state.assembled.ok || autoPlaying} data-testid="logic-play" onClick={() => dispatch({ type: 'play', on: !state.playing })}>
-            {state.playing ? '暂停' : '慢放'}
+            {state.playing ? '暂停' : '连续'}
           </Button>
           <Button size="sm" disabled={!state.assembled.ok || autoPlaying} data-testid="logic-run" onClick={() => dispatch({ type: 'run' })}>
-            一口气跑完
+            跑完
           </Button>
           <Button size="sm" variant="quiet" disabled={!m || autoPlaying} data-testid="logic-machine-reset" onClick={() => dispatch({ type: 'resetMachine' })}>
             复位
@@ -87,6 +95,17 @@ export function ProgramWorkbench({ state, dispatch, autoPlaying, grade }: LevelV
         <p className="lg-prog__status" data-tone={tone} data-testid="logic-prog-status">
           {status}
         </p>
+        <div className="lg-prog__row" data-testid="logic-own-cpu">
+          <Button size="sm" variant="quiet" aria-pressed={!state.own} disabled={autoPlaying} data-testid="logic-cpu-ref" onClick={() => dispatch({ type: 'mount', cpu: null })}>
+            只用参考机
+          </Button>
+          <Button size="sm" variant="quiet" aria-pressed={Boolean(state.own)} disabled={autoPlaying || !('cpu' in mount)} data-testid="logic-cpu-own" onClick={() => 'cpu' in mount && dispatch({ type: 'mount', cpu: mount.cpu })}>
+            装进我搭的 CPU
+          </Button>
+          <span className="lg-prog__own" data-tone={note.tone} data-testid="logic-own-note" aria-live="polite">
+            {note.text}
+          </span>
+        </div>
         <dl className="lg-prog__regs mono">
           <div>
             <dt>PC</dt>

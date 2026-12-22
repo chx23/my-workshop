@@ -13,7 +13,6 @@ import {
   focusSnapshot,
   formatInputs,
   fullLibrary,
-  hasPatchBay,
   isClocked,
   liveSnapshot,
   probeOf,
@@ -23,6 +22,8 @@ import {
 } from '../levels/circuitRuntime.ts';
 import { CircuitEditor } from './CircuitEditor.tsx';
 import { nodeTitle } from './GateNode.tsx';
+import { circuitCard } from '../scenes/lab/words.ts';
+import { GuessStrip } from './GuessStrip.tsx';
 import { KeyboardPatch } from './KeyboardPatch.tsx';
 import { Palette } from './Palette.tsx';
 import { TruthTable, Waveform } from './SignalViews.tsx';
@@ -109,18 +110,20 @@ export function CircuitWorkbench({ state, dispatch, autoPlaying, grade }: LevelV
 
   const snapshot = useMemo(() => (focus?.kind === 'row' ? focusSnapshot(state, focus) : null) ?? liveSnapshot(state), [state, focus]);
   const cone = useMemo(() => (focus?.kind === 'row' ? feedingCone(state.circuit, focus.mismatches) : new Set<string>()), [state.circuit, focus]);
+  const question = useMemo(() => circuitCard(state), [state]);
   const { error: circuitError } = probeOf(state.circuit, lib);
   const dangling = useMemo(() => findUnconnectedInputPorts(state.circuit, lib), [state.circuit, lib]);
 
   const chips = useMemo<ChipEntry[]>(
     () => [
       ...Object.entries(state.custom).map(([key, def]) => ({ key, name: def.name, from: def.sourceLevel ?? state.levelId, given: false })),
-      ...visibleChips(state.levelId),
+      // the newest first: this board is most likely to need them
+      ...[...visibleChips(state.levelId)].reverse(),
     ],
     [state.custom, state.levelId]
   );
   const gates = spec.allowed.filter((g) => !(g === 'ROM' && spec.fixedRomId));
-  const showBits = spec.inputPorts.some((p) => p.bits > 1) || spec.mode === 'sandbox';
+  const showBits = [...spec.inputPorts, ...spec.outputPorts].some((p) => p.bits > 1) || spec.mode === 'sandbox';
 
   useEffect(() => {
     if (!autoClock || autoPlaying) return undefined;
@@ -138,8 +141,9 @@ export function CircuitWorkbench({ state, dispatch, autoPlaying, grade }: LevelV
     <div className="lg" data-testid="logic-panel">
       <ReactFlowProvider>
         <ChipPanel className="lg-top" bodyClassName="lg-top__body">
-          <Palette circuit={state.circuit} gates={gates} chips={chips} bits={bits} showBits={showBits} onBits={setBits} disabled={autoPlaying} dispatch={dispatch} />
-          {hasPatchBay(state.levelId) && <KeyboardPatch state={state} dispatch={dispatch} disabled={autoPlaying} />}
+          <Palette circuit={state.circuit} gates={gates} chips={chips} bits={bits} showBits={showBits} shared={state.levelId === 'S-LOGIC'} onBits={setBits} disabled={autoPlaying} dispatch={dispatch} />
+          <KeyboardPatch state={state} dispatch={dispatch} disabled={autoPlaying} />
+          <GuessStrip card={question} dispatch={dispatch} disabled={autoPlaying} />
         </ChipPanel>
 
         <ChipPanel

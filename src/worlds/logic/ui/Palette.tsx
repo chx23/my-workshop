@@ -4,25 +4,12 @@ import type { Circuit, GateType } from '../engine/contracts.ts';
 import { createId } from '../engine/id.ts';
 import type { ChipEntry } from '../levels/chips.ts';
 import type { CircuitAction, NodeKind } from '../levels/circuitRuntime.ts';
+import { freeSpot } from '../levels/placing.ts';
 import { DND_MIME, type PaletteDrop } from './CircuitEditor.tsx';
 import { GATE_LABEL, GateGlyph } from './GateGlyph.tsx';
 
 const BIT_OPTIONS = [1, 2, 4, 8, 16] as const;
 const FIXED_WIDTH: readonly GateType[] = ['ROM', 'RAM'];
-
-/** Finds an empty spot near the middle of the current view. */
-function freeSpot(circuit: Circuit, centre: { x: number; y: number }) {
-  const taken = (x: number, y: number) => circuit.nodes.some((n) => Math.abs(n.position.x - x) < 150 && Math.abs(n.position.y - y) < 90);
-  for (let r = 0; r < 12; r += 1) {
-    for (let k = 0; k <= r * 4; k += 1) {
-      const angle = (k / Math.max(1, r * 4)) * Math.PI * 2;
-      const x = Math.round(centre.x + Math.cos(angle) * r * 120);
-      const y = Math.round(centre.y + Math.sin(angle) * r * 80);
-      if (!taken(x, y)) return { x, y };
-    }
-  }
-  return centre;
-}
 
 export interface PaletteProps {
   readonly circuit: Circuit;
@@ -30,12 +17,14 @@ export interface PaletteProps {
   readonly chips: readonly ChipEntry[];
   readonly bits: number;
   readonly showBits: boolean;
+  /** The free bench: chips of every lesson, whoever made them. */
+  readonly shared: boolean;
   readonly onBits: (bits: number) => void;
   readonly disabled: boolean;
   readonly dispatch: (action: CircuitAction) => void;
 }
 
-export function Palette({ circuit, gates, chips, bits, showBits, onBits, disabled, dispatch }: PaletteProps) {
+export function Palette({ circuit, gates, chips, bits, showBits, shared, onBits, disabled, dispatch }: PaletteProps) {
   const rf = useReactFlow();
   const add = (part: PaletteDrop) => {
     const el = document.querySelector('[data-testid="logic-canvas"]');
@@ -89,8 +78,8 @@ export function Palette({ circuit, gates, chips, bits, showBits, onBits, disable
         ) : null}
       </div>
       {chips.length > 0 ? (
-        <div className="lg-palette__row lg-palette__chips" role="toolbar" aria-label="你的芯片">
-          <span className="faint lg-palette__label">你的芯片</span>
+        <div className="lg-palette__row lg-palette__chips" role="toolbar" aria-label={shared ? '各关的芯片' : '你的芯片'}>
+          <span className="faint lg-palette__label">{shared ? '各关的芯片' : '你的芯片'}</span>
           {chips.map((c) => (
             <button
               key={c.key}
@@ -102,7 +91,7 @@ export function Palette({ circuit, gates, chips, bits, showBits, onBits, disable
               onDragStart={drag({ kind: 'COMPONENT', componentKey: c.key })}
               onClick={() => add({ kind: 'COMPONENT', componentKey: c.key })}
               data-testid={`palette-chip-${c.key}`}
-              title={c.given ? `${c.name}：本关直接提供` : c.from ? `${c.name}：你在 ${c.from} 做过` : c.name}
+              title={c.given ? `${c.name}：本关直接提供` : c.from ? `${c.name}：${shared ? `出自 ${c.from}` : `你在 ${c.from} 做过`}` : c.name}
             >
               {c.name}
             </button>

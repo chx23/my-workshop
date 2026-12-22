@@ -4,6 +4,7 @@ import { Script, type Pin } from './script.ts';
 /**
  * One scripted solution per circuit lesson, written the way a person would build it:
  * place a part, wire it, say why. `Script.build()` turns it into reducer actions.
+ * The question on the tray is asked after this, so no board may come to rest on what it asks about.
  */
 
 const T = (id: string) => `teaching-${id}@1`;
@@ -13,7 +14,7 @@ function L01(s: Script) {
   s.say('NAND 的两个输入接同一个信号时，它只剩“取反”这一件事。');
   const g = s.gate('NAND', A, A, { id: 'nand' });
   s.say('把它的输出接到 Y。').output(g, 'Y');
-  s.say('拨一下 A：A 是 1，Y 就是 0。').setInputs({ A: 1 });
+  s.say('拨一下 A，再拨回来，看 Y 怎么跟着变。').setInputs({ A: 1 }).setInputs({ A: 0 });
   s.say('把这个非门封装起来，它就是你的第一块芯片。');
   s.pack(['nand'], '我的非门', 'mine-not@1', 'myNot', ['A'], ['Y']);
 }
@@ -21,7 +22,7 @@ function L01(s: Script) {
 function L02(s: Script) {
   const A = s.pin('A');
   const B = s.pin('B');
-  s.say('先算 t = NAND(A, B)，三种门都要用到它。');
+  s.say('先算 t = NAND(A, B)，AND 和 XOR 都要用到它。');
   const t = s.gate('NAND', A, B, { id: 'nandAB' });
   s.say('AND 就是 NAND 再取一次反。');
   s.output(s.not(t), 'AND');
@@ -74,7 +75,7 @@ function L04(s: Script) {
   s.say('4 个和位拼回 4 位的 Sum，最高位的进位就是 Cout。');
   s.output(s.join(sums, 'Sum 拼位'), 'Sum');
   s.output(carry, 'Cout');
-  s.say('试 15 + 1：进位从最低位一路传到最高位，Sum 变成 0，Cout 亮起。').setInputs({ A: 15, B: 1, Cin: 0 });
+  s.say('试 7 + 1：最低位满了就往上进，进位连过三块，Sum 变成 8。').setInputs({ A: 7, B: 1, Cin: 0 });
 }
 
 function L05(s: Script) {
@@ -93,7 +94,8 @@ function L05(s: Script) {
   const same = s.gate('XNOR', a[3], nb[3]);
   const flip = s.gate('XOR', a[3], d[3]);
   s.output(s.gate('AND', same, flip), 'V');
-  s.say('试 7 − (−1)：答案 8 超出了 4 位补码的范围，V 亮起。').setInputs({ A: 7, B: 15 });
+  s.say('试 −8 − 1：答案 −9 超出了 4 位补码的范围，V 亮起。').setInputs({ A: 8, B: 1 }).pause(900);
+  s.say('换成 5 − 3：得 2，放得下，V 灭。Carry 是 1，说明没有借位。').setInputs({ A: 5, B: 3 });
 }
 
 function L06(s: Script) {
@@ -105,6 +107,7 @@ function L06(s: Script) {
   s.output(reg.q, 'Q');
   s.say('D=1、E=1，打一个时钟：Q 记住了 1。').setInputs({ D: 1, E: 1 }).clock();
   s.say('关掉 E 再把 D 拨回 0，打时钟：Q 纹丝不动。').setInputs({ D: 0, E: 0 }).clock();
+  s.say('R 拨到 1 再打一拍：Q 清零。').setInputs({ R: 1 }).clock().setInputs({ R: 0 });
 }
 
 function L07(s: Script) {
@@ -133,7 +136,7 @@ function L08(s: Script) {
   const s2 = s.chip(T('register4'), { D: s1('Q'), E: s.pin('E'), R: s.pin('R') }, { id: 'stage2', alias: '第二级' });
   s.output(s1('Q'), 'Stage1');
   s.output(s2('Q'), 'Q');
-  s.say('E=1，送入 5 打一拍，再送入 9 打一拍：Q 晚一拍才拿到 5。').setInputs({ E: 1, D: 5 }).clock().setInputs({ D: 9 }).clock();
+  s.say('E=1，送入 5 打一拍，再送入 12 打一拍：Q 晚一拍才拿到 5。').setInputs({ E: 1, D: 5 }).clock().setInputs({ D: 12 }).clock();
 }
 
 function L09(s: Script) {
@@ -151,8 +154,8 @@ function L09(s: Script) {
   const lo = s.chip(T('mux4'), { A: cells[0], B: cells[1], S: a[0] })('Y');
   const hi = s.chip(T('mux4'), { A: cells[2], B: cells[3], S: a[0] })('Y');
   s.output(s.chip(T('mux4'), { A: lo, B: hi, S: a[1] })('Y'), 'Q');
-  s.say('往第 2 格写入 9：W=1、Addr=2、D=9，打一个时钟。').setInputs({ W: 1, Addr: 2, D: 9 }).clock();
-  s.say('关掉 W 换到第 0 格，Q 是 0；再换回第 2 格，9 还在。').setInputs({ W: 0, Addr: 0 }).setInputs({ Addr: 2 });
+  s.say('往 2 号格写入 6：W=1、Addr=2、D=6，打一个时钟。').setInputs({ W: 1, Addr: 2, D: 6 }).clock();
+  s.say('关掉 W 换到 0 号格，Q 是 0；再换回 2 号格，6 还在。').setInputs({ W: 0, Addr: 0 }).setInputs({ Addr: 2 });
 }
 
 function L10(s: Script) {
@@ -187,7 +190,8 @@ function L10(s: Script) {
   const bb = s.split(beff, 8, 'B′ 拆位');
   const ov = s.gate('AND', s.gate('XNOR', ab[7], bb[7]), s.gate('XOR', ab[7], yb[7]));
   s.output(s.gate('AND', ov, nop1), 'V');
-  s.say('试 127 + 1：结果 128 当成有符号数是 −128，V 和 N 一起亮。').setInputs({ A: 127, B: 1, Op: 0 });
+  s.say('试 255 + 1：八位放不下 256，结果是 0，Z 和 C 一起亮。').setInputs({ A: 255, B: 1, Op: 0 }).pause(900);
+  s.say('换成 3 − 5：不够减要借位，C 亮；结果是 −2，N 也亮。').setInputs({ A: 3, B: 5, Op: 1 });
 }
 
 function L11(s: Script) {
@@ -199,13 +203,13 @@ function L11(s: Script) {
   s.wire(next('Y'), 'pcReg', 'D');
   s.say('PC 送到 ROM 的地址口，ROM 立刻读出那一格的指令。');
   s.wire(pc('Q'), 'program', 'addr');
-  s.say('IR 是 16 位寄存器：同一个时钟沿，它抄下旧 PC 对应的指令。');
+  s.say('IR 是 16 位寄存器，E=1 时在时钟沿抄下 ROM 送出的指令。');
   const ir = s.dff(16, s.pin('R'), { id: 'irReg', alias: 'IR' });
   const irm = s.chip(T('mux16'), { A: ir.q, B: s.pin('program', 'q'), S: s.pin('E') }, { alias: '取指使能' });
   s.wire(irm('Y'), ir.id, 'd');
   s.output(pc('Q'), 'PC');
   s.output(ir.q, 'IR');
-  s.say('E=1 连打 3 拍：PC 数到 3，IR 里是第 2 条指令。').setInputs({ E: 1 }).clock(3);
+  s.say('E=1 连打 3 拍：PC 一格一格往前数，IR 每拍换一条指令。').setInputs({ E: 1 }).clock(3);
 }
 
 function L12(s: Script) {
@@ -247,7 +251,7 @@ function L12(s: Script) {
 function L13(s: Script) {
   const E = s.pin('E');
   const R = s.pin('R');
-  s.say('先摆上你做过的大部件：指令寄存器、三拍时序和数据通路。');
+  s.say('先摆大部件：你搭过的指令寄存器和三拍时序，还有发给你的数据通路。');
   const ir = s.chip(T('register16'), { R }, { id: 'ir', alias: 'IR' });
   const phase = s.chip(T('phase'), { E, R }, { id: 'phase', alias: '三拍时序' });
   const data = s.chip(T('datapath'), { Instruction: ir('Q'), R }, { id: 'datapath', alias: '数据通路' });

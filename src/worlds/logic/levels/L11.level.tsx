@@ -3,7 +3,13 @@ import { createCircuitLevel } from './circuitModule.tsx';
 export default createCircuitLevel({
   id: 'L11',
   brief: {
-    goal: '搭出取指电路：每打一拍，IR 抄下当前 PC 指向的那条指令，同时 PC 加一（Jump=1 时改成 Target）。',
+    goal: '搭出取指电路：每打一拍，IR 从 ROM 抄来一条指令，同时 PC 加一（Jump=1 时改成 Target）。',
+    steps: [
+      '用一个 8 位寄存器当 PC，输出接到 ROM 的地址口',
+      '用 +1 器和选择器算出下一个地址：平时加一，Jump=1 时换成 Target',
+      '用一个 16 位寄存器当 IR，E=1 时抄下 ROM 送出的指令',
+      '打几拍，对照 PC 和 IR',
+    ],
     hints: [
       'PC 是一个 8 位寄存器，它的输出接到 ROM 的地址口。',
       '下一条地址：平时 PC + 1，Jump=1 时换成 Target，用 +1 器和选择器来做。',

@@ -140,10 +140,10 @@ export function CellWindow({ words, address, size, position, tone }: { words: re
 
 export type Casing = 'gate' | 'own' | 'given';
 const CASE = {
-  gate: { mat: 'plastic', tint: '#171b20', ink: '#e9ede6' },
+  gate: { mat: 'plastic', tint: '#171b20', ink: '#b3bbb4' },
   // what the player sealed: a ceramic body under a gilded lid, like an early hand-made part
   own: { mat: 'ceramic', tint: '#d9d0be', ink: '#1d1204' },
-  given: { mat: 'plastic', tint: '#26313a', ink: '#dfe9ea' },
+  given: { mat: 'plastic', tint: '#26313a', ink: '#aebabb' },
 } as const;
 
 const notchGeometry = new THREE.CylinderGeometry(0.1, 0.1, 0.012, 20);
@@ -153,7 +153,7 @@ const amiss = new THREE.MeshBasicMaterial({ color: CORAL, toneMapped: false });
 const warmed = new THREE.MeshBasicMaterial({ color: '#ffd37a', toneMapped: false });
 
 /** One packaged part lying at the origin, front pins towards +z. Used on the board and in the parts tray. */
-export function Package({ name, w, d, casing, plain = false, h = CHIP_H, nameX = 0, nameZ = 0, nameW = w, nameD = d, ink = 0.41 }: { name: string; w: number; d: number; casing: Casing; plain?: boolean; h?: number; nameX?: number; nameZ?: number; nameW?: number; nameD?: number; /** Height a name needs to be read from where the player stands. */ ink?: number }) {
+export function Package({ name, w, d, casing, plain = false, h = CHIP_H, nameX = 0, nameZ = 0, nameW = w, nameD = d, ink = 0.41, legs = 0 }: { /** Legs along either side, where no board shows them. */ legs?: number; name: string; w: number; d: number; casing: Casing; plain?: boolean; h?: number; nameX?: number; nameZ?: number; nameW?: number; nameD?: number; /** Height a name needs to be read from where the player stands. */ ink?: number }) {
   const c = CASE[casing];
   const lid = casing === 'own';
   // the letters themselves are three quarters of a line high
@@ -168,6 +168,15 @@ export function Package({ name, w, d, casing, plain = false, h = CHIP_H, nameX =
     <group>
       <Block mat={c.mat} tint={c.tint} size={[w, h, d]} position={[0, h / 2, 0]} bevel={0.05} />
       {lid ? <Block mat="enamel" tint="#d9ab55" size={[w - 0.2, 0.05, Math.max(0.3, d - 0.2)]} position={[0, h + 0.012, 0]} bevel={0.02} cast={false} /> : null}
+      {Array.from({ length: legs * 2 }, (_, i) => {
+        const [k, s] = [i % legs, i < legs ? -1 : 1];
+        return (
+          <group key={`leg${i}`} position={[(k - (legs - 1) / 2) * ((w - 0.3) / Math.max(1, legs - 1)), 0, s * (d / 2 + 0.02)]}>
+            <mesh geometry={cellGeometry} material={legMaterial} position={[0, h * 0.5, 0.0]} scale={[0.1, 0.035, 0.14]} />
+            <mesh geometry={cellGeometry} material={legMaterial} position={[0, h * 0.18, s * 0.06]} scale={[0.085, h * 0.68, 0.035]} />
+          </group>
+        );
+      })}
       {lid ? null : <mesh geometry={notchGeometry} material={notchMaterial} position={[-w / 2 + 0.02, h - 0.002, 0]} />}
       {plain
         ? null

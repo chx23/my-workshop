@@ -25,7 +25,7 @@ export function AdderLab(props: LevelViewProps<CircuitState, CircuitAction>) {
         </group>
       ))}
       <Trolley x={lab.index * STEP + 4.75} z={backOf(PLAIN) - 0.9}>
-        <Slate position={[0, 0.09, 0]} tags sum={{ a: inputs.A ?? 0, b: inputs.B ?? 0, carryIn: signed ? 1 : (inputs.Cin ?? 0), signed, got: signed ? out?.Diff : out?.Sum }} />
+        <Slate position={[0, 0.09, 0]} sum={{ a: inputs.A ?? 0, b: inputs.B ?? 0, carryIn: signed ? 1 : (inputs.Cin ?? 0), signed, got: signed ? out?.Diff : out?.Sum }} />
       </Trolley>
     </group>
   );

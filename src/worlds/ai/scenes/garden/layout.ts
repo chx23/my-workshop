@@ -6,6 +6,8 @@ export const REACH = 5.15;
 /** Where the trays stand along the front of the table. */
 export const TRAY_X = [-5.15, -1.9, 1.35] as const;
 export const TRAY_Z = 4.0;
+/** How far a tray tips back when it is being worked on. */
+export const LEAN = -1.1;
 export const CONSOLE = [5.7, 0, 3.9] as const;
 
 export const GARDEN_CAMERA = { position: [2.1, 7.9, 18.4], target: [2.1, 2.55, 0] } as const;

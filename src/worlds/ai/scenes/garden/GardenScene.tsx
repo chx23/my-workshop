@@ -19,7 +19,7 @@ import { DOUBTED, I03_GUESSES, I03_POSITION, I03_ROUNDS, ITERATION_OPTIONS, MANU
 import { Shell } from '../observatory/Shell.tsx';
 import { Console, GuessRow, KeyRow, Plate, Thumbwheel } from '../observatory/parts.tsx';
 import { GameTray } from './Game.tsx';
-import { CONSOLE, HUB, TRAY_X, TRAY_Z, arcsFor } from './layout.ts';
+import { CONSOLE, HUB, LEAN, TRAY_X, TRAY_Z, arcsFor } from './layout.ts';
 import { Plaque } from './Plaques.tsx';
 import { HAND_ARCS, HAND_DEPTH, PLAQUES, SAMPLED_ARCS, blindRun, boardNumber, canopy, canopyGrowth, deepest, estimateReady, guidedCourse, guidedGrowth, lastGuided, manualGrowth, runGrowth, sampledGrowth, sampledTree, type Growth } from './plant.ts';
 import { PuzzleTray } from './Tray.tsx';
@@ -28,7 +28,6 @@ import { treeRoute, useWalk } from './useWalk.ts';
 import { Buckets, Wheel } from './Wheel.tsx';
 
 const IDLE = () => undefined;
-const LEAN = -1.1;
 
 /** A tree of puzzle positions, as the trays and the buckets need it. */
 interface Orchard {

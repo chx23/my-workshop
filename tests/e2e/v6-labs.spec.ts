@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DIAL_AT, GO_AT, LANE_W, LANE_X, LANES, PLATE_X, QUANTUM_ARC, R_QUANTUM } from '../../src/worlds/os/scenes/clock/layout.ts';
 import { RACK_HOMES } from '../../src/worlds/os/scenes/flat/layout.ts';
+import { LEAN, TRAY_X, TRAY_Z } from '../../src/worlds/ai/scenes/garden/layout.ts';
 import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, originOf, skipIntro, useLocalChrome } from './helpers.ts';
 
 useLocalChrome();
@@ -128,7 +129,10 @@ test('L01 drags a 3D lead, unplugs it, then wires a NAND using the accessible co
 test('L04 compares reference carry lamps against an as yet unconnected circuit', async ({ page }) => {
   const guards = await lab(page, 'logic', 'L04');
   await page.locator('.lg-patch').getByRole('button', { name: '试 15 + 1' }).click();
-  await expect(page.locator('.stage .s-label').filter({ hasText: /^C[1-4] 1$/ })).toHaveCount(4);
+  // the carries are chalked on the slate, one over each column
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __stage: { scene: { getObjectByName(n: string): { userData: { carries: number[] } } | undefined } } }).__stage.scene.getObjectByName('slate')?.userData.carries))
+    .toEqual([1, 1, 1, 1]);
   await expect(page.locator('.stage .s-label').filter({ hasText: 'Cout 还没接线' })).toBeVisible();
   await expectNoErrors(guards);
 });
@@ -180,8 +184,9 @@ test('I01 can expand a candidate directly from the physical queue', async ({ pag
 
 test('I02 exposes a single tile distance without selecting a predicted answer', async ({ page }) => {
   const guards = await lab(page, 'ai', 'I02');
-  // tile 5 in the top row of the first tray
-  await page.mouse.click(226, 614);
+  // tile 5 in the middle of the top row of the first tray, one cell up the leaning board
+  const [up, out] = [0.86, 0.26];
+  await page.mouse.click(...(await onStage(page, TRAY_X[0], 0.2 + 1.48 * Math.cos(LEAN) + up * Math.cos(LEAN) - out * Math.sin(LEAN), TRAY_Z + up * Math.sin(LEAN) + out * Math.cos(LEAN))));
   await expect(page.getByTestId('i02-score-0')).toHaveText('?');
   await expect(page.getByTestId('i02-distance')).toHaveText('棋盘 1 的 5 号棋子离目标 1 格');
   await expectNoErrors(guards);

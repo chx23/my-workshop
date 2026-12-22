@@ -2,6 +2,8 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { sfx } from '../../../../platform/audio/sfx.ts';
+import { printed } from '../../../../platform/exhibits/forge.tsx';
+import { CANVAS_CODE } from '../../../../platform/three/canvasText.ts';
 import { Block } from '../../../../platform/three/kit/displays.tsx';
 import { Label } from '../../../../platform/three/primitives.tsx';
 import { stageBridge } from '../../../../platform/three/stageBridge.ts';
@@ -68,6 +70,64 @@ const maskMaterial = () =>
     }),
   }));
 
+/**
+ * What is printed on the plate, and what years of use left on it: a bare border with the numbers of
+ * the holes, a tinned rail, a mark at pin one, dark edges and fine scratches. Kept per size.
+ */
+const prints = new Map<string, THREE.Material>();
+function printMaterial(w: number, d: number, flat: boolean) {
+  const key = `${w.toFixed(2)}:${d.toFixed(2)}:${flat}`;
+  let m = prints.get(key);
+  if (m) return m;
+  const px = Math.min(84, 1200 / Math.max(w, d));
+  const map = printed(Math.round(w * px), Math.round(d * px), (c) => {
+    let seed = Math.round(w * 977 + d * 131);
+    const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    c.scale(px, px);
+    const ink = 'rgba(214,226,214,0.72)';
+    // handled edges are darker
+    const shade = c.createRadialGradient(w / 2, d / 2, Math.min(w, d) * 0.25, w / 2, d / 2, Math.hypot(w, d) * 0.56);
+    shade.addColorStop(0, 'rgba(6,24,20,0)');
+    shade.addColorStop(1, 'rgba(3,14,14,0.5)');
+    c.fillStyle = shade;
+    c.fillRect(0, 0, w, d);
+    c.lineCap = 'round';
+    for (let i = 0; i < 26; i += 1) {
+      const [x, y, a, l] = [r() * w, r() * d, r() * 6.3, 0.2 + r() * 0.9];
+      c.strokeStyle = `rgba(215,235,220,${0.04 + r() * 0.06})`;
+      c.lineWidth = 0.012 + r() * 0.014;
+      c.beginPath();
+      c.moveTo(x, y);
+      c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+      c.stroke();
+    }
+    const rim = 0.4;
+    c.fillStyle = flat ? '#0d3138' : '#1b4437';
+    c.beginPath();
+    c.rect(0, 0, w, d);
+    c.rect(rim, rim, w - rim * 2, d - rim * 2);
+    c.fill('evenodd');
+    // a tinned rail all the way round, as on a real prototyping board
+    c.strokeStyle = 'rgba(176,150,96,0.85)';
+    c.lineWidth = 0.05;
+    c.strokeRect(rim, rim, w - rim * 2, d - rim * 2);
+    c.fillStyle = ink;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.font = `600 0.25px ${CANVAS_CODE}`;
+    for (let k = 4; (k + 0.5) * HOLE < w - 1.1; k += 5) for (const y of [rim / 2, d - rim / 2]) if ((k + 0.5) * HOLE > 1) c.fillText(String(k + 1), (k + 0.5) * HOLE, y);
+    for (let k = 4; (k + 0.5) * HOLE < d - 1.1; k += 5) for (const x of [rim / 2, w - rim / 2]) if ((k + 0.5) * HOLE > 1) c.fillText(String.fromCharCode(65 + (k % 26)), x, d - (k + 0.5) * HOLE);
+    // pin one is here
+    c.beginPath();
+    c.moveTo(0.62, d - rim * 0.78);
+    c.lineTo(0.84, d - rim / 2);
+    c.lineTo(0.62, d - rim * 0.22);
+    c.fill();
+  });
+  prints.set(key, (m = new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.7, envMapIntensity: 0.6, polygonOffset: true, polygonOffsetFactor: -1 })));
+  return m;
+}
+
 export function Plate({ width, depth, flat = false }: { width: number; depth: number; flat?: boolean }) {
   const [w, d] = [width + 0.7, depth + 0.7];
   const top = useMemo(() => {
@@ -82,6 +142,9 @@ export function Plate({ width, depth, flat = false }: { width: number; depth: nu
     <group>
       <Block mat="enamel" tint={flat ? '#0e3036' : '#1d463a'} size={[w, 0.16, d]} position={[0, BOARD_TOP - 0.081, 0]} bevel={0.04} />
       <mesh geometry={top} material={flat ? maskMaterial() : perfMaterial()} position={[0, BOARD_TOP + 0.001, 0]} receiveShadow />
+      <mesh material={printMaterial(w - 0.12, d - 0.12, flat)} position={[0, BOARD_TOP + 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow raycast={unseen}>
+        <planeGeometry args={[w - 0.12, d - 0.12]} />
+      </mesh>
       {[-1, 1].flatMap((i) => [-1, 1].map((j) => (
         <group key={`${i}${j}`} position={[i * (w / 2 - 0.2), 0, j * (d / 2 - 0.2)]}>
           <Block mat="brass" size={[0.26, BOARD_TOP - 0.1, 0.26]} position={[0, (BOARD_TOP - 0.1) / 2, 0]} />
@@ -92,6 +155,7 @@ export function Plate({ width, depth, flat = false }: { width: number; depth: nu
     </group>
   );
 }
+const unseen = () => undefined;
 const screwHead = new THREE.CylinderGeometry(0.13, 0.15, 0.06, 20);
 const screwSlot = new THREE.BoxGeometry(0.2, 0.008, 0.03);
 const screwMetal = new THREE.MeshStandardMaterial({ color: '#c8a566', metalness: 0.9, roughness: 0.35 });

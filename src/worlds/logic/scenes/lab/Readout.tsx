@@ -58,7 +58,7 @@ function Lamp({ on, dead }: { on: boolean; dead: boolean }) {
 function Unit({ spot, value, delay, wrong, expected, wired, tags, tight }: { spot: PartSpot; value: Signal | undefined; delay: number; wrong: boolean; expected?: number; wired: boolean; tags: boolean; tight: boolean }) {
   const v = useShown(value, delay);
   const bits = spot.node.bits ?? 1;
-  const text = !wired ? `${spot.name} ${tight ? '没接' : '还没接线'}` : `${spot.name} = ${showValue(v, bits)}${wrong && expected !== undefined ? `，应为 ${expected}` : ''}`;
+  const text = !wired ? `${spot.name} ${tight ? '?' : '还没接线'}` : `${spot.name} = ${showValue(v, bits)}${wrong && expected !== undefined ? `，应为 ${expected}` : ''}`;
   const pitch = Math.min(0.36, (spot.w - 0.3) / bits);
   return (
     <group position={[spot.x, 0, 0]}>

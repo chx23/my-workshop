@@ -143,7 +143,7 @@ export function SwitchPanel({ plan, z, values, disabled, tags, untagged, onSet }
   return (
     <group position={panelAt(z)}>
       <group rotation={[PANEL_TILT, 0, 0]}>
-        <Block mat="aluminium" tint="#b6bec4" size={[w, 0.3, PANEL_D]} position={[0, 0.05, 0]} bevel={0.05} />
+        <Block mat="iron" tint="#66727a" size={[w, 0.3, PANEL_D]} position={[0, 0.05, 0]} bevel={0.05} />
         {[-1, 1].map((s) => (
           <mesh key={s} geometry={rivet} material={material('blackSteel')} position={[s * (w / 2 - 0.2), 0.21, 0.82]} />
         ))}

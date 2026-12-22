@@ -69,7 +69,7 @@ function Well({ part, name, x, z, w, d, disabled, onPlace, onCarry }: { part: Tr
       <Block mat="rubber" tint="#1b2326" size={[w - 0.12, 0.05, d - 0.12]} position={[0, 0.16, 0]} cast={false} />
       <group position={[0, 0.2, 0]}>
         <group ref={body} {...handlers} onPointerDown={disabled ? undefined : down} userData={{ tray: part.id }}>
-          <Package name={name} w={cw} d={Math.min(0.98, d - 0.24)} h={0.32} casing={part.own ? 'own' : part.kind === 'COMPONENT' ? 'given' : 'gate'} />
+          <Package name={name} w={cw} d={Math.min(0.92, d - 0.36)} h={0.32} casing={part.own ? 'own' : part.kind === 'COMPONENT' ? 'given' : 'gate'} legs={Math.max(3, Math.round(cw / 0.42))} />
           <mesh visible={false} position={[0, 0.2, 0]}>
             <boxGeometry args={[w - 0.14, 0.5, d - 0.1]} />
           </mesh>

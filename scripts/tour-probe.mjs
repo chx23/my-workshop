@@ -6,6 +6,8 @@ if (new URL(base).hostname !== '127.0.0.1') throw Error('Run on loopback');
 await mkdir(folder, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu-rasterization'] });
 const p = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+// The first-run guide would cover the first click. It is a device preference, not progress.
+await p.addInitScript(() => localStorage.getItem('cs-workshop:prefs:v1') ?? localStorage.setItem('cs-workshop:prefs:v1', JSON.stringify({ guide: { welcome: true, home: true, world: true, level: true } })));
 const errors = [];
 p.on('pageerror', e => errors.push(String(e)));
 const remote = await p.context().newCDPSession(p);
@@ -38,7 +40,7 @@ try {
   });
   await measure('home');
   for (let n=0; n<Number(process.argv[4]??8); n++) {
-    for (const [i,sel] of ['[data-testid=world-link-bits]','[data-testid=rail-lesson-D01]','.topbar__crumbs button','.topbar__brand'].entries()) {
+    for (const [i,sel] of ['[data-testid=open-atlas]','[data-testid=world-link-bits]','[data-testid=rail-lesson-D01]','.topbar__crumbs button','.topbar__brand'].entries()) {
       await p.evaluate(()=>{
         const app=document.querySelector('.app'), prev=document.querySelector('.stage canvas');
         let feedback, pressed;
@@ -78,12 +80,12 @@ try {
       await p.waitForFunction(()=>window.tourMarks?.idle,null,{ timeout:7500 });
       const step=await p.evaluate(()=>({...window.tourMarks, eventDuration:window.tourEvents[0]??null, target:location.hash}));
       report.steps.push(step);
-      if (i===1) {
+      if (i===2) {
         const skip=p.getByTestId('skip-intro-btn');
         if(await skip.isVisible()) await skip.click();
       }
       await p.waitForTimeout(350);
-      if(n===0 && (i===0 || i===1)) await measure(i===0?'bits':'D01');
+      if(n===0 && i<3) await measure(['atlas','bits','D01'][i]);
     }
     await remote.send('HeapProfiler.collectGarbage');
     const counts=await remote.send('Memory.getDOMCounters');
@@ -91,7 +93,7 @@ try {
     const resources=await p.locator('.stage canvas').evaluate(c=>({ canvases:document.querySelectorAll('.stage canvas').length, renderer:c.dataset.resources }));
     report.samples.push({ ...counts, bytes:heap.usedSize,...resources });
   }
-  const hot=report.steps.slice(4).map(s=>s.idle);
+  const hot=report.steps.slice(5).map(s=>s.idle);
   report.hot={p50:percentile(hot,.5),p95:percentile(hot,.95), max:Math.max(...hot)};
 } finally {
   console.log(JSON.stringify(report,null,2));

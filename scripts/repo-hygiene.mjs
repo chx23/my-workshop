@@ -196,12 +196,18 @@ const srcFiles = walkFiles(
 // v3 boundaries (see AGENTS.md §2):
 //  - src/worlds/<w>/engine/** is pure TS: no React / three / UI libs, no platform or ui/scenes imports (own levels data is allowed).
 //  - worlds never import each other, except compiler/os -> src/worlds/cpu/engine (cross-world demos).
-//  - src/platform/** reaches world code only through src/worlds/registry.ts.
+//  - src/platform/** reaches world code only through src/worlds/registry.ts, and applications only through src/apps/registry.ts.
+//  - applications never import each other; of the worlds they may read engines only. Their own engine is pure TS as well.
 const ENGINE_FORBIDDEN_PACKAGES = [/^react($|\/)/, /^react-dom($|\/)/, /^three($|\/)/, /^@react-three\//, /^zustand($|\/)/, /^motion($|\/)/, /^@codemirror\//, /^@xyflow\//];
 const CROSS_WORLD_ALLOW = { compiler: ['src/worlds/cpu/engine'], os: ['src/worlds/cpu/engine'] };
 
 function worldOf(rel) {
   const m = /^src\/worlds\/([^/]+)\//.exec(rel);
+  return m ? m[1] : null;
+}
+
+function appOf(rel) {
+  const m = /^src\/apps\/([^/]+)\//.exec(rel);
   return m ? m[1] : null;
 }
 
@@ -216,9 +222,10 @@ let importsChecked = 0;
 for (const file of srcFiles) {
   const fromRel = relFromRoot(file);
   const fromWorld = worldOf(fromRel);
-  const isEngine = /^src\/worlds\/[^/]+\/engine\//.test(fromRel);
+  const fromApp = appOf(fromRel);
+  const isEngine = /^src\/(?:worlds|apps)\/[^/]+\/engine\//.test(fromRel);
   const isPlatform = fromRel.startsWith('src/platform/');
-  if (!fromWorld && !isPlatform) continue;
+  if (!fromWorld && !fromApp && !isPlatform) continue;
 
   const specifiers = extractImportSpecifiers(readFileSync(file, 'utf8'));
   for (const spec of specifiers) {
@@ -234,8 +241,23 @@ for (const file of srcFiles) {
     if (isPlatform && targetRel.startsWith('src/worlds/') && !/^src\/worlds\/registry(\.ts)?$/.test(targetRel)) {
       errors.push(`[import-boundary:platform-via-registry] ${fromRel} imports "${spec}" (platform may only import src/worlds/registry.ts)`);
     }
-    if (isEngine && (targetRel.startsWith('src/platform/') || /^src\/worlds\/[^/]+\/(ui|scenes)\//.test(targetRel))) {
+    if (isEngine && (targetRel.startsWith('src/platform/') || /^src\/(?:worlds|apps)\/[^/]+\/(ui|scenes)\//.test(targetRel))) {
       errors.push(`[import-boundary:engine-pure] ${fromRel} imports "${spec}" (engines must not import platform, ui or scenes)`);
+    }
+    if (isPlatform && targetRel.startsWith('src/apps/') && !/^src\/apps\/registry(\.ts)?$/.test(targetRel)) {
+      errors.push(`[import-boundary:platform-via-registry] ${fromRel} imports "${spec}" (platform may only import src/apps/registry.ts)`);
+    }
+    if (fromApp && targetRel.startsWith('src/worlds/') && !/^src\/worlds\/[^/]+\/engine\//.test(targetRel)) {
+      errors.push(`[import-boundary:app-engines-only] ${fromRel} imports "${spec}" (applications may only read world engines)`);
+    }
+    if (fromApp && targetRel.startsWith('src/apps/') && appOf(targetRel) !== fromApp) {
+      errors.push(`[import-boundary:cross-app] ${fromRel} imports "${spec}" (applications are isolated)`);
+    }
+    if (fromApp && targetRel.startsWith('src/platform/shell/')) {
+      errors.push(`[import-boundary:app-no-shell] ${fromRel} imports "${spec}" (applications must not depend on the app shell)`);
+    }
+    if (fromWorld && targetRel.startsWith('src/apps/')) {
+      errors.push(`[import-boundary:world-no-app] ${fromRel} imports "${spec}" (worlds must not depend on applications)`);
     }
     if (fromWorld && targetWorld && targetWorld !== fromWorld) {
       const allowed = (CROSS_WORLD_ALLOW[fromWorld] ?? []).some((prefix) => targetRel === prefix || targetRel.startsWith(`${prefix}/`));

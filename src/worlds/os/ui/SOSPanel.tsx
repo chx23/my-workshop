@@ -8,7 +8,7 @@ import { OsDock, PROC_CSS, Readout } from './OsKit.tsx';
 export function SOSPanel({ state, dispatch }: LevelViewProps<SOSState, SOSAction>) {
   const sim = simOf(state);
   return (
-    <OsDock title="调度沙盒" testId="os-panel" actions={<span className="faint">读盘填 0 表示不读盘</span>}>
+    <OsDock title="调度沙盒" testId="os-panel" actions={<span className="faint">读盘填 0 就是不读；读完盘还要再运行几格</span>}>
       <div className="os-row os-row--top">
         <table className="os-table" data-testid="sos-procs">
           <thead>
@@ -36,6 +36,7 @@ export function SOSPanel({ state, dispatch }: LevelViewProps<SOSState, SOSAction
                       min={FIELD_RANGE[f][0]}
                       max={FIELD_RANGE[f][1]}
                       value={p[f]}
+                      disabled={f === 'cpu2' && p.io === 0}
                       aria-label={`P${i + 1} ${FIELD_NAMES[f]}`}
                       data-testid={`sos-${i}-${f}`}
                       onChange={(e) => dispatch({ type: 'setField', index: i, field: f, value: Number(e.target.value) })}

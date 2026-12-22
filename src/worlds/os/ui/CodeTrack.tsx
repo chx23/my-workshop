@@ -2,13 +2,13 @@ import type { ExecState, System } from '../engine/interleave.ts';
 import { isBlocked } from '../engine/interleave.ts';
 
 /** A process's code as a list, with its next step highlighted (coral when it is blocked). */
-export function CodeTrack({ sys, state, proc, testId }: { sys: System; state: ExecState; proc: number; testId: string }) {
+export function CodeTrack({ sys, state, proc, testId, name }: { sys: System; state: ExecState; proc: number; testId: string; name?: string }) {
   const prog = sys.programs[proc];
   const blocked = isBlocked(sys, state, proc);
   return (
     <ol className="os-code" data-testid={testId}>
       <li className="os-code__title">
-        {prog.name}
+        {name ?? prog.name}
         {state.pcs[proc] >= prog.code.length ? '（做完了）' : blocked ? '（被挡住）' : ''}
       </li>
       {prog.code.map((ins, k) => (

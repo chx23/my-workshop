@@ -37,7 +37,7 @@ export function explainIllegal(from: PState, to: PState): string {
   if (from === to) return `它已经在「${PSTATE_NAMES[to]}」了。`;
   if (from === 'terminated') return '退出的进程已经从系统里消失，不会再回来。';
   if (to === 'new') return '「创建」只发生在进程刚出生的时候，回不去。';
-  if (from === 'new') return '新建的进程要先进入就绪队列，排队等 CPU。';
+  if (from === 'new') return '刚创建的进程要先进入就绪队列，排队等 CPU。';
   if (from === 'waiting' && to === 'running') return '等待的进程等到事件后，要先回到就绪队列排队，不能直接上 CPU。';
   if (from === 'waiting' && to === 'terminated') return '进程只能在运行时结束，等待中的进程先要被唤醒、再被调度。';
   if (from === 'ready' && to === 'waiting') return '只有正在运行的进程自己才知道要等什么，就绪的进程不会去等待。';

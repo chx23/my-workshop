@@ -1,58 +1,14 @@
 import { useFrame } from '@react-three/fiber';
-import { useLayoutEffect, useMemo, useRef, type MutableRefObject, type ReactNode } from 'react';
-import * as THREE from 'three';
-import { COLORS, glowColor, Label, type V3 } from '../../../platform/three/primitives.tsx';
-import { prefersReducedMotion } from '../../../platform/three/quality.ts';
+import { useRef, type MutableRefObject } from 'react';
+import type * as THREE from 'three';
+import { COLORS, Label, type V3 } from '../../../platform/three/primitives.tsx';
 import type { Segment } from '../engine/scheduler.ts';
 
 /** Process colours (violet is reserved for auto-solve). Mirrors PROC_CSS in ui/OsKit.tsx. */
-export const PROC_COLORS: readonly string[] = [COLORS.gold, COLORS.cyan, COLORS.green, COLORS.world.algo, COLORS.world.ai, COLORS.world.cpu];
+const PROC_COLORS: readonly string[] = [COLORS.gold, COLORS.cyan, COLORS.green, COLORS.world.algo, COLORS.world.ai, COLORS.world.cpu];
 
-export function procColor(i: number): string {
+function procColor(i: number): string {
   return PROC_COLORS[((i % PROC_COLORS.length) + PROC_COLORS.length) % PROC_COLORS.length];
-}
-
-/** Flat glowing arc in the XY plane, measured clockwise from 12 o'clock (radians). */
-export function Arc({ from, to, inner, outer, color, strength = 1.6, opacity = 1, z = 0 }: { from: number; to: number; inner: number; outer: number; color: string; strength?: number; opacity?: number; z?: number }) {
-  const len = Math.max(0.0005, to - from);
-  const start = Math.PI / 2 - to;
-  const col = useMemo(() => glowColor(color, strength), [color, strength]);
-  return (
-    <mesh position={[0, 0, z]}>
-      <ringGeometry args={[inner, outer, Math.max(2, Math.ceil(len * 24)), 1, start, len]} />
-      <meshBasicMaterial color={col} toneMapped={false} transparent={opacity < 1} opacity={opacity} side={THREE.DoubleSide} />
-    </mesh>
-  );
-}
-
-/** A quantity that eases toward `target` every frame (instant under reduced motion). */
-export function useEased(target: number, speed = 6): MutableRefObject<number> {
-  const v = useRef(target);
-  const reduced = prefersReducedMotion();
-  useFrame((_, dt) => {
-    v.current = reduced ? target : v.current + (target - v.current) * Math.min(1, dt * speed);
-  });
-  return v;
-}
-
-/** A group that glides to `position` instead of jumping. */
-export function Glide({ position, children, speed = 5 }: { position: V3; children: ReactNode; speed?: number }) {
-  const ref = useRef<THREE.Group>(null);
-  const reduced = prefersReducedMotion();
-  const target = useMemo(() => new THREE.Vector3(...position), [position[0], position[1], position[2]]);
-  useLayoutEffect(() => {
-    if (ref.current && ref.current.userData.placed !== true) {
-      ref.current.position.copy(target);
-      ref.current.userData.placed = true;
-    }
-  }, [target]);
-  useFrame((_, dt) => {
-    const g = ref.current;
-    if (!g) return;
-    if (reduced) g.position.copy(target);
-    else g.position.lerp(target, Math.min(1, dt * speed));
-  });
-  return <group ref={ref}>{children}</group>;
 }
 
 /**
@@ -118,22 +74,4 @@ export function GanttLane({
         : null}
     </group>
   );
-}
-
-/** Animated 0→1 sweep that restarts whenever `trigger` changes. */
-export function useSweep(trigger: unknown, seconds: number, startDone = false): MutableRefObject<number> {
-  const p = useRef(startDone ? 1 : 0);
-  const reduced = prefersReducedMotion();
-  const first = useRef(true);
-  useLayoutEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    p.current = reduced ? 1 : 0;
-  }, [trigger, reduced]);
-  useFrame((_, dt) => {
-    if (p.current < 1) p.current = Math.min(1, p.current + dt / seconds);
-  });
-  return p;
 }

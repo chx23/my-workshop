@@ -35,7 +35,12 @@ export interface O02State {
   readonly lastError: string | null;
   /** Bumps on every rejection so the scene can flash. */
   readonly errorTick: number;
+  /** The move that was refused last: the gate goes up at its destination. */
+  readonly lastTry: DrillMove | null;
 }
+
+/** What the three programs are. The first is the one the machine starts by itself. */
+export const O02_NAMES: Readonly<Record<string, string>> = { P1: '画图程序', P2: '写作业', P3: '听音乐' };
 
 export type O02Action =
   | { readonly type: 'select'; readonly pid: string | null }
@@ -49,7 +54,7 @@ export function drillOf(s: O02State): DrillState {
 }
 
 export function createO02State(draft?: unknown): O02State {
-  const base: O02State = { log: [], selected: null, rejects: 0, lastError: null, errorTick: 0 };
+  const base: O02State = { log: [], selected: null, rejects: 0, lastError: null, errorTick: 0, lastTry: null };
   if (!isRecord(draft)) return base;
   const log = listOf(draft.log, O02_EVENTS.length, isMove);
   if (!log || !isIntIn(draft.rejects, 0, 9999) || replayDrill(O02_PIDS, O02_EVENTS, log).failedAt !== null) return base;
@@ -62,8 +67,8 @@ export function serializeO02(s: O02State): unknown {
 
 function tryMove(s: O02State, m: DrillMove): O02State {
   const r = applyMove(drillOf(s), O02_EVENTS, m);
-  if (!r.ok) return { ...s, rejects: s.rejects + 1, lastError: r.reason, errorTick: s.errorTick + 1 };
-  return { ...s, log: [...s.log, m], selected: null, lastError: null };
+  if (!r.ok) return { ...s, rejects: s.rejects + 1, lastError: r.reason, errorTick: s.errorTick + 1, lastTry: m };
+  return { ...s, log: [...s.log, m], selected: null, lastError: null, lastTry: null };
 }
 
 export function reduceO02(s: O02State, a: O02Action): O02State {
@@ -74,7 +79,7 @@ export function reduceO02(s: O02State, a: O02Action): O02State {
       return O02_PIDS.includes(a.pid) && PSTATES.includes(a.to) ? tryMove(s, { pid: a.pid, to: a.to }) : s;
     case 'moveSelected':
       if (!PSTATES.includes(a.to)) return s;
-      if (s.selected === null) return { ...s, lastError: '先点一个进程，再点它要去的区域。', errorTick: s.errorTick + 1 };
+      if (s.selected === null) return { ...s, lastError: '先点一个进程，再点它要去的地方。', errorTick: s.errorTick + 1, lastTry: null };
       return tryMove(s, { pid: s.selected, to: a.to });
     default:
       return s;
@@ -118,7 +123,7 @@ export function gradeO02(s: O02State): GradeResult {
 
 const WHY: Readonly<Record<OsEvent['kind'], string>> = {
   arrive: '新进程先进入就绪队列排队。',
-  cpuIdle: 'CPU 空了，调度器从就绪队列挑一个送上 CPU。',
+  cpuIdle: 'CPU 空了，调度器从就绪队列挑一个，把时间片发给它。',
   ioRequest: '要等磁盘，就让出 CPU，进入等待。',
   ioDone: '等的事件发生了：回到就绪队列，而不是直接上 CPU。',
   timer: '时间片用完被抢占：运行 → 就绪。',

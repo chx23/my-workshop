@@ -9,7 +9,6 @@ export const OS_WORLD: WorldMeta = {
   chapterRefs: '第 3 章 操作系统',
   accentVar: '--w-os',
   prerequisiteWorlds: ['cpu'],
-  mapSlot: [5, 3, 4, 3],
 };
 
 export const OS_LESSONS = buildLessons(

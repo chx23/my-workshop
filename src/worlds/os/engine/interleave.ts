@@ -289,3 +289,35 @@ export function countInterleavings(sys: System, limit = 1_000_000): number | nul
   const n = visit(initialState(sys));
   return cyclic ? null : n;
 }
+
+/**
+ * How many complete interleavings end with each value of variable `v`, or null when a busy-wait
+ * loop makes the count unbounded. Shows how rare a bad interleaving is.
+ */
+export function countByOutcome(sys: System, v: string): ReadonlyMap<number, number> | null {
+  const memo = new Map<string, ReadonlyMap<number, number>>();
+  const onPath = new Set<string>();
+  let cyclic = false;
+  const visit = (s: ExecState): ReadonlyMap<number, number> => {
+    const k = keyOf(s);
+    const known = memo.get(k);
+    if (known) return known;
+    if (onPath.has(k)) cyclic = true;
+    if (cyclic) return new Map();
+    onPath.add(k);
+    const sum = new Map<number, number>();
+    let moved = false;
+    for (let i = 0; i < sys.programs.length; i += 1) {
+      const n = step(sys, s, i);
+      if (!n) continue;
+      moved = true;
+      for (const [value, ways] of visit(n)) sum.set(value, (sum.get(value) ?? 0) + ways);
+    }
+    if (!moved) sum.set(s.vars[v] ?? 0, 1);
+    onPath.delete(k);
+    memo.set(k, sum);
+    return sum;
+  };
+  const out = visit(initialState(sys));
+  return cyclic ? null : out;
+}

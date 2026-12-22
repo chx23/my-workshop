@@ -165,6 +165,11 @@ export function simulate(procs: readonly ProcSpec[], policy: Policy, opts: SimOp
         admitUpTo(t);
       }
       loaded = p;
+      // someone shorter came in while the switch was going on
+      if (policy.kind === 'srtf' && ready.some((q) => q.rem < p.rem)) {
+        ready.push(p);
+        continue;
+      }
       running = p;
       sliceLeft = policy.kind === 'rr' ? policy.quantum : Infinity;
       if (p.firstRun === null) p.firstRun = t;

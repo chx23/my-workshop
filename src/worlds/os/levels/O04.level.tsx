@@ -1,5 +1,7 @@
 import type { LevelModule } from '../../../platform/contracts.ts';
-import { GanttRaceScene } from '../scenes/GanttRaceScene.tsx';
+import { ClockScene } from '../scenes/clock/ClockScene.tsx';
+import { CLOCK_CAMERAS, CLOCK_CLOSING, CLOCK_KEEPSAKES, CLOCK_SETS } from '../scenes/clock/layout.ts';
+import { timetableRelic } from '../scenes/clock/relic.ts';
 import { O04Panel } from '../ui/O04Panel.tsx';
 import { autoSolveO04, createO04State, gradeO04, reduceO04, serializeO04, type O04Action, type O04State } from './O04.runtime.ts';
 
@@ -7,30 +9,35 @@ const O04: LevelModule<O04State, O04Action> = {
   id: 'O04',
   layout: 'stage',
   brief: {
-    goal: '预测先来先服务、时间片轮转、短作业优先谁的平均等待最短，开跑验证，再亲手算一次短作业优先。',
-    steps: ['看清每个进程何时到、要多久', '选出你认为平均等待最短的算法，按开跑', '在课本例题上算出短作业优先的平均等待'],
+    goal: '同一批作业交给三种策略。先猜谁让大家等得最短，再开跑，最后亲手算一次。',
+    steps: ['看前排的钢棒：棒越长，作业要得越久', '点你猜的那根轴，按「开跑」，数一数每根轴攒了多少等待珠', '第三题自己算：四个作业同时到，短作业优先的平均等待是几格', '算完再把 P1 换成 20 格的长作业，看哪根轴的等待珠多得最厉害（不计分）'],
     hints: [
       '等待时间是在就绪队列里干等的时间。长作业挡在前面，后面的人都得陪着等。',
       '短作业优先不抢占：已经开始的长作业不会被打断。轮转每隔一个时间片就让出 CPU。',
       '第一题短作业优先；第二题时间片轮转；第三题顺序 P4、P1、P3、P2，等待 0、3、9、16，平均 7。',
     ],
     contrast: {
-      course: '课件 p50 介绍调度器按策略从就绪队列挑选进程，时间片到了由定时器中断切换。',
-      here: '这一关让三种常见策略在同一批作业上赛跑：每条甘特道、每个等待时间都由离散事件调度器现场算出，答案随作业变化，没有一种算法永远最好。',
+      course: '课件 p50 画出两个进程轮流用时间片，p53 问就绪队列里有好几个进程时“如何选择？”。先来先服务、短作业优先是这里补的拓展。',
+      here: '这一关让三种常见策略在同一批作业上赛跑。每段套筒、每颗等待珠都是调度程序现场排出来的。换一批作业，赢家也会换，没有一种策略永远最好。这里没算换人花的时间；真机器上轮转换人最勤，总时间会长一点。',
     },
-    takeaway: '短作业优先能让平均等待最短，但前提是短作业来得及排队；轮转牺牲一点总时间，换来谁都不会等太久。',
+    takeaway: '作业同时到，先做短的，平均等待最短。短作业晚到，不抢占就帮不上忙，轮转能让它很快插进来。',
   },
   createInitialState: createO04State,
   reduce: reduceO04,
   grade: gradeO04,
   autoSolve: autoSolveO04,
   serializeDraft: serializeO04,
-  Scene: GanttRaceScene,
+  stageKey: 'clock-loft',
+  set: CLOCK_SETS[1],
+  keepsakes: CLOCK_KEEPSAKES,
+  Scene: ClockScene,
   Panel: O04Panel,
-  camera: { position: [2.4, 15.5, 11.5], target: [2.4, -2.6, -1.2] },
+  camera: CLOCK_CAMERAS[1],
+  closing: CLOCK_CLOSING,
+  relic: timetableRelic,
   intro: [
-    { position: [-6, 4, 6], target: [-3, 0.3, -0.4], durationMs: 2400, caption: '三条赛道，同一批作业，三种调度算法。' },
-    { position: [8, 4, 5], target: [6, 0.6, -0.4], durationMs: 2200, caption: '终点的柱子是平均等待时间，越矮越好。' },
+    { position: [12.4, 4.0, 12.0], target: [13.4, 1.3, 3.4], durationMs: 2400, caption: '还是同一颗 CPU。前排这几根棒是要做的作业，棒多长就要做多久。' },
+    { position: [16.6, 6.2, 10.6], target: [16.8, 3.9, 0], durationMs: 2600, caption: '三根轴，三种规矩，同时开工。没轮到的人每等一格，就多攒一颗珠子。' },
   ],
 };
 

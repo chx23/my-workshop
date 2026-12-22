@@ -91,6 +91,23 @@ export function breadSystem(plan: BreadPlan): System {
   };
 }
 
+/** The table of 课件 p63: no agreement at all, and one shopping trip is several steps long. */
+export function casualBreadSystem(): System {
+  const code = (): Instr[] => [
+    { op: 'jumpIf', cond: c('bread', '!=', 0), to: 4, text: '查看冰箱' },
+    { op: 'noop', text: '离开家' },
+    { op: 'noop', text: '购买面包' },
+    { op: 'add', v: 'bread', by: 1, text: '放进冰箱' },
+  ];
+  return {
+    programs: [
+      { name: 'A', code: code() },
+      { name: 'B', code: code() },
+    ],
+    init: { bread: 0, note: 0, note1: 0, note2: 0, lock: 0 },
+  };
+}
+
 /* ---------------- 生产者–消费者 ---------------- */
 
 export interface PcConfig {

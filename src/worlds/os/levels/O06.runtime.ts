@@ -68,16 +68,21 @@ export function exploreCfg(cfg: PcConfig): ExploreResult {
   return r;
 }
 
-/** How full the producer alone can get the buffer before something stops it. */
-export function maxFill(cfg: PcConfig): number {
+/** Only the producer works, until something stops it. */
+export function soloFill(cfg: PcConfig): number[] {
   const sys = pcSystem(cfg);
   let s: ExecState = replay(sys, []).final;
-  let best = 0;
-  for (let k = 0; k < 200 && canStep(sys, s, 0); k += 1) {
+  const out: number[] = [];
+  while (out.length < 200 && canStep(sys, s, 0)) {
     s = step(sys, s, 0) as ExecState;
-    best = Math.max(best, s.vars.count);
+    out.push(0);
   }
-  return best;
+  return out;
+}
+
+/** How full the producer alone can get the buffer before something stops it. */
+export function maxFill(cfg: PcConfig): number {
+  return Math.max(...replay(pcSystem(cfg), soloFill(cfg)).states.map((s) => s.vars.count));
 }
 
 export interface CfgVerdict {
@@ -207,7 +212,7 @@ export function autoSolveO06(start: O06State): TimedAction<O06Action>[] {
     push({ type: 'selectRound', index: 1 }, 2200, s.cfg.producerOrder === 'mutexFirst' ? '现在生产者先 P(mutex) 再 P(empty)：缓冲区满时它握着 mutex 等空位，消费者进不来腾位置。' : '第二小题：先看看现在这组初值哪里不对。');
     push({ type: 'check' }, 2400, `检查一下：${now.reason}。`);
   }
-  if (s.cfg.producerOrder !== 'emptyFirst') push({ type: 'setOrder', order: 'emptyFirst' }, 2200, '先等空位，再进门：被挡住时手里不握 mutex。');
+  if (s.cfg.producerOrder !== 'emptyFirst') push({ type: 'setOrder', order: 'emptyFirst' }, 6400, '先等空位，再拿钥匙：被挡住时手里不握 mutex。');
   const target = PC_CORRECT(BUFFER, ITEMS);
   for (const f of SEM_FIELDS) {
     if (s.cfg[f] !== target[f]) push({ type: 'setSem', field: f, value: target[f] }, 1000, `${f} = ${target[f]}`);

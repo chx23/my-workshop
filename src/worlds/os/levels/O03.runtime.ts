@@ -163,7 +163,7 @@ export function gradeO03(s: O03State): GradeResult {
     { round: 2, label: '每个进程运行 1 µs 就读盘时的 CPU 利用率', passed: pickOk(2, s.picks[2], SIM_IO), detail: pickDetail(2, SIM_IO) },
     {
       round: 3,
-      label: `时间片 ${s.quantum} ms：利用率 ≥ ${pct(TUNE.targetU, 0)} 且每次轮到间隔 ≤ ${TUNE.maxGap} ms`,
+      label: `时间片 ${s.quantum} ms：利用率至少 ${pct(TUNE.targetU, 0)}，再轮到自己最多等 ${TUNE.maxGap} ms`,
       passed: v.okU && v.okGap,
       detail: `利用率 ${pct(v.u, 2)}${v.okU ? '' : '（不够）'}，最长要等 ${v.gap} ms${v.okGap ? '' : '（太久）'}`,
     },

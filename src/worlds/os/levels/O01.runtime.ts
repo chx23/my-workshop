@@ -101,7 +101,7 @@ export function autoSolveO01(start: O01State): TimedAction<O01Action>[] {
   const why: Record<BootField, string> = {
     startSector: `磁盘上内核从第 ${target.startSector} 号扇区开始。`,
     sectorCount: `内核一共占 ${target.sectorCount} 个扇区，一个都不能少。`,
-    loadAddr: `内核是按 ${hex(target.loadAddr)} 链接的，就装到 ${hex(target.loadAddr)}。`,
+    loadAddr: `内核写好时就认定自己住在 ${hex(target.loadAddr)}，就装到 ${hex(target.loadAddr)}。`,
     entry: `入口就是内核的第一条指令，跳到 ${hex(target.entry)}。`,
   };
   (['startSector', 'sectorCount', 'loadAddr', 'entry'] as BootField[]).forEach((f) => {

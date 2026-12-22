@@ -9,13 +9,14 @@ export interface RoundItem {
   readonly state: 'todo' | 'done' | 'fail';
 }
 
-export function RoundPicker({ rounds, value, onChange, disabled, testId }: { rounds: readonly RoundItem[]; value: number; onChange: (i: number) => void; disabled?: boolean; testId: string }) {
+/** `order` lists the round numbers in reading order when it is not simply 0, 1, 2. */
+export function RoundPicker({ rounds, order = rounds.map((_, i) => i), value, onChange, disabled, testId }: { rounds: readonly RoundItem[]; order?: readonly number[]; value: number; onChange: (i: number) => void; disabled?: boolean; testId: string }) {
   return (
     <div className="os-rounds" role="tablist" aria-label="小题" data-testid={testId}>
-      {rounds.map((r, i) => (
-        <button type="button" role="tab" key={i} className="os-round" aria-selected={i === value} data-state={r.state} data-testid={`${testId}-${i}`} disabled={disabled} onClick={() => onChange(i)}>
+      {order.map((i) => (
+        <button type="button" role="tab" key={i} className="os-round" aria-selected={i === value} data-state={rounds[i].state} data-testid={`${testId}-${i}`} disabled={disabled} onClick={() => onChange(i)}>
           <span className="os-round__dot" aria-hidden />
-          {r.label}
+          {rounds[i].label}
         </button>
       ))}
     </div>
@@ -25,6 +26,15 @@ export function RoundPicker({ rounds, value, onChange, disabled, testId }: { rou
 export function OsDock({ title, actions, children, testId }: { title: ReactNode; actions?: ReactNode; children: ReactNode; testId: string }) {
   return (
     <ChipPanel className="os-dock" title={title} actions={actions} data-testid={testId} bodyClassName="os-dock__body">
+      {children}
+    </ChipPanel>
+  );
+}
+
+/** The slim strip under a room: one or two rows of exact controls, no title. */
+export function OsStrip({ label, children, testId }: { label: string; children: ReactNode; testId: string }) {
+  return (
+    <ChipPanel className="os-strip" aria-label={label} data-testid={testId} bodyClassName="os-dock__body">
       {children}
     </ChipPanel>
   );

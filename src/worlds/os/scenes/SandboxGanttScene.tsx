@@ -14,6 +14,8 @@ import { GanttLane } from './common.tsx';
  */
 
 const WIDTH = 12;
+/** From one disk row to the next. */
+const ROW = 0.84;
 const X0 = -6.4;
 
 export function SandboxGanttScene({ state }: LevelViewProps<SOSState, SOSAction>) {
@@ -21,7 +23,16 @@ export function SandboxGanttScene({ state }: LevelViewProps<SOSState, SOSAction>
   const span = Math.max(1, sim.makespan);
   const ids = sim.procs.map((p) => p.id);
   const pidIndex = (pid: string) => Math.max(0, ids.indexOf(pid));
-  const ioSegments: Segment[] = useMemo(() => sim.io.map((r) => ({ kind: 'run', pid: r.pid, start: r.start, end: r.end })), [sim]);
+  // the disk serves several at once: reads that overlap get a row each
+  const ioRows = useMemo(() => {
+    const rows: Segment[][] = [[]];
+    for (const r of [...sim.io].sort((a, b) => a.start - b.start)) {
+      const row = rows.find((x) => !x.length || x[x.length - 1].end <= r.start) ?? rows[rows.push([]) - 1];
+      row.push({ kind: 'run', pid: r.pid, start: r.start, end: r.end });
+    }
+    return rows;
+  }, [sim]);
+  const down = (ioRows.length - 1) * ROW;
   const progress = useRef(1);
   const reduced = prefersReducedMotion();
   const key = JSON.stringify([state.procs, state.policy, state.quantum, state.switchCost, state.runTick]);
@@ -45,13 +56,15 @@ export function SandboxGanttScene({ state }: LevelViewProps<SOSState, SOSAction>
       <Label position={[X0 - 1.1, 0.2, -1.0]} tone="cyan">
         磁盘
       </Label>
-      <GanttLane segments={ioSegments} span={span} width={WIDTH} position={[X0, 0, -1.0]} pidIndex={pidIndex} progress={progress} height={0.2} />
+      {ioRows.map((row, i) => (
+        <GanttLane key={i} segments={row} span={span} width={WIDTH} position={[X0, 0, -1.0 + i * ROW]} pidIndex={pidIndex} progress={progress} height={0.2} />
+      ))}
       {ticks.map((t) => (
-        <Label key={t} position={[X0 + (t / span) * WIDTH, 0.1, -0.2]} size="sm" tone="dim">
+        <Label key={t} position={[X0 + (t / span) * WIDTH, 0.1, -0.2 + down]} size="sm" tone="dim">
           {t}
         </Label>
       ))}
-      <Label position={[X0 + WIDTH / 2, 0.2, 0.7]} tone="gold">
+      <Label position={[X0 + WIDTH / 2, 0.2, 0.7 + down]} tone="gold">
         平均等待 {num(sim.avgWaiting)} · 平均周转 {num(sim.avgTurnaround)} · CPU 利用率 {pct(sim.utilisation)}
       </Label>
     </group>

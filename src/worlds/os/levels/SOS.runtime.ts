@@ -64,7 +64,15 @@ export function reduceSOS(s: SOSState, a: SOSAction): SOSState {
       if (!isIntIn(a.index, 0, s.procs.length - 1) || !PROC_FIELDS.includes(a.field)) return s;
       const [lo, hi] = FIELD_RANGE[a.field];
       const value = Math.max(lo, Math.min(hi, Math.round(Number.isFinite(a.value) ? a.value : lo)));
-      return { ...s, procs: s.procs.map((p, i) => (i === a.index ? { ...p, [a.field]: value } : p)) };
+      return {
+        ...s,
+        procs: s.procs.map((p, i) => {
+          if (i !== a.index) return p;
+          const next = { ...p, [a.field]: value };
+          // a process that reads the disk has something to do with what it read
+          return next.io > 0 && next.cpu2 === 0 ? { ...next, cpu2: 1 } : next;
+        }),
+      };
     }
     case 'addProc':
       return s.procs.length < MAX_PROCS ? { ...s, procs: [...s.procs, { arrival: s.procs.length, cpu1: 3, io: 0, cpu2: 0 }] } : s;

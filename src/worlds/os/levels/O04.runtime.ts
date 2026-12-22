@@ -5,7 +5,7 @@ import { arrayOf, gradeRounds, isIntIn, isRecord, nullOr, num, setAt } from './c
 /**
  * O04 调度算法: three schedulers race on the same workload as Gantt lanes. The player predicts
  * which one gives the lowest average waiting time, then runs the race; the last round asks for
- * SJF's average wait on the classic 6/8/7/3 example. Everything is recomputed by the scheduler.
+ * SJF's average wait on four jobs (6/8/7/3) that arrive together. Everything is recomputed by the scheduler.
  */
 
 export type RaceKind = 'fcfs' | 'rr' | 'sjf';
@@ -23,8 +23,16 @@ const job = (id: string, arrival: number, burst: number): ProcSpec => ({ id, arr
 export const WORKLOADS: readonly Workload[] = [
   { title: '一个大作业先到', story: 'P1 要 24，P2、P3 各要 3，同时到达，P1 排在最前。', procs: [job('P1', 0, 24), job('P2', 0, 3), job('P3', 0, 3)], quantum: 4 },
   { title: '短作业晚到一步', story: 'P1 要 10，时刻 0 到；P2、P3 各要 1，在时刻 1、2 才到。', procs: [job('P1', 0, 10), job('P2', 1, 1), job('P3', 2, 1)], quantum: 2 },
-  { title: '课本例题', story: 'P1 6、P2 8、P3 7、P4 3，同时到达。', procs: [job('P1', 0, 6), job('P2', 0, 8), job('P3', 0, 7), job('P4', 0, 3)], quantum: 4 },
+  { title: '四个作业同时到', story: 'P1 6、P2 8、P3 7、P4 3，同时到达。', procs: [job('P1', 0, 6), job('P2', 0, 8), job('P3', 0, 7), job('P4', 0, 3)], quantum: 4 },
 ];
+
+/** After the last question: the same four jobs, except that the one in front has grown. Nothing here is graded. */
+export const RUSH_LOAD: Workload = {
+  title: '排第一的变成长作业',
+  story: 'P1 从 6 变成 20，还排在最前。',
+  procs: WORKLOADS[2].procs.map((p, i) => (i ? p : { ...p, bursts: [20] })),
+  quantum: WORKLOADS[2].quantum,
+};
 
 export function policyOf(kind: RaceKind, w: Workload): Policy {
   return kind === 'rr' ? { kind: 'rr', quantum: w.quantum } : { kind };
@@ -52,13 +60,19 @@ export interface O04State {
   readonly raceTick: number;
   /** Optional timeline inspection, separate from the scored prediction. */
   readonly inspect?: { policy: RaceKind; time: number };
+  /** The long job stands in front (never saved, never graded). */
+  readonly rush?: boolean;
 }
+
+/** The jobs on the shafts right now. */
+export const loadOf = (s: O04State): Workload => (s.rush ? RUSH_LOAD : WORKLOADS[s.round]);
 
 export type O04Action =
   | { readonly type: 'selectRound'; readonly index: number }
   | { readonly type: 'pick'; readonly policy: RaceKind }
   | { readonly type: 'setAnswer'; readonly text: string }
   | { readonly type: 'race' }
+  | { readonly type: 'rush'; readonly on: boolean }
   | { readonly type: 'inspect'; readonly policy: RaceKind; readonly time: number };
 
 const isKind = (v: unknown): v is RaceKind => RACE_KINDS.includes(v as RaceKind);
@@ -102,14 +116,17 @@ export function queueAt(run: SimResult, time: number) {
 export function reduceO04(s: O04State, a: O04Action): O04State {
   switch (a.type) {
     case 'selectRound':
-      return isIntIn(a.index, 0, N - 1) ? { ...s, round: a.index, inspect: undefined } : s;
+      return isIntIn(a.index, 0, N - 1) ? { ...s, round: a.index, inspect: undefined, rush: false } : s;
     case 'inspect':
-      if (!s.raced[s.round] || !isKind(a.policy) || !isIntIn(a.time, 0, raceOf(WORKLOADS[s.round])[a.policy].makespan)) return s;
+      if (!s.raced[s.round] || !isKind(a.policy) || !isIntIn(a.time, 0, raceOf(loadOf(s))[a.policy].makespan)) return s;
       return { ...s, inspect: { policy: a.policy, time: a.time } };
     case 'pick':
       return s.round < 2 && isKind(a.policy) ? { ...s, picks: setAt(s.picks, s.round, a.policy) } : s;
     case 'setAnswer':
       return { ...s, answer: a.text.slice(0, 20) };
+    case 'rush':
+      // only once the question is answered: the long job leaves the short ones' waits as they were
+      return s.round === N - 1 && s.raced[s.round] ? { ...s, rush: a.on, inspect: undefined, raceTick: s.raceTick + 1 } : s;
     case 'race': {
       const p = prediction(s, s.round);
       if (p === null) return s;
@@ -146,7 +163,7 @@ export function gradeO04(s: O04State): GradeResult {
     ...checks,
     {
       round: 2,
-      label: '课本例题里短作业优先的平均等待时间',
+      label: `「${WORKLOADS[2].title}」时短作业优先的平均等待`,
       passed: answerOk(s.answer),
       detail: v === null ? '填一个数' : `各进程等待 ${sjf.procs.map((p) => `${p.id} ${p.waiting}`).join('、')}，平均 ${num(sjf.avgWaiting)}；你填的是 ${num(v)}`,
     },
@@ -162,7 +179,7 @@ export function autoSolveO04(start: O04State): TimedAction<O04Action>[] {
     s = reduceO04(s, action);
   };
   const why = [
-    '先来先服务让两个短作业在 24 后面干等（护航效应）；短作业优先先把短的做完。',
+    '先来先服务让两个短作业在 24 后面干等；短作业优先先把短的做完。',
     '短作业到的时候 P1 已经开始了：不抢占的短作业优先帮不上忙，轮转每 2 个单位就让一次，短作业很快就能插进来。',
   ];
   [0, 1].forEach((r) => {

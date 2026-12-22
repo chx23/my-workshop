@@ -8,7 +8,7 @@ import { fromEvent, lessonRoute, navigate } from '../router.ts';
 import { useWorkspace } from '../store.ts';
 import { Button } from '../ui/kit.tsx';
 import { EXHIBITS } from './catalog.ts';
-import { table, useStand } from './stand.ts';
+import { useStand, walk } from './stand.ts';
 
 /** The words beside an application: what it is, what it is made of, and the way in. */
 export function Placard({ i, onEnter, warmAtlas }: { i: number; onEnter: (i: number) => void; warmAtlas: () => void }) {
@@ -71,12 +71,15 @@ const ICONS: Readonly<Record<string, string>> = {
   lock: 'M5 11h14v10H5z M8 11V7.5a4 4 0 0 1 7.8-1.2 M12 15v2.5',
 };
 
-/** The guide strip: every exhibit in walking order, always reachable by keyboard. */
-export function GuideStrip({ onPick }: { onPick: (i: number) => void }) {
+/**
+ * Every exhibit, always reachable by keyboard. In the whole hall each button lies over the brass
+ * plate of its machine (Hall.tsx moves them there); beside an exhibit they form a strip at the foot.
+ */
+export function GuideStrip({ onPick, off }: { onPick: (i: number) => void; off: boolean }) {
   const front = useStand((s) => s.front);
   const acts = useJourney((s) => s.journey);
   return (
-    <nav className="strip" aria-label="展品导览" data-guide="home-strip">
+    <nav className="strip" aria-label="展品导览" data-guide="home-strip" data-on-stage inert={off}>
       <ol>
         {EXHIBITS.map((e, i) => {
           const point = () => useStand.setState({ hover: i });
@@ -85,6 +88,7 @@ export function GuideStrip({ onPick }: { onPick: (i: number) => void }) {
             <li key={e.id}>
               <button
                 type="button"
+                id={`plate-${i}`}
                 className="strip__item"
                 data-testid={`exhibit-${e.id}`}
                 data-done={e.app ? appDone(acts, e.id) : undefined}
@@ -95,7 +99,7 @@ export function GuideStrip({ onPick }: { onPick: (i: number) => void }) {
                 onFocus={point}
                 onBlur={leave}
                 onClick={() => {
-                  table.held = false;
+                  walk.held = false;
                   onPick(i);
                 }}
               >

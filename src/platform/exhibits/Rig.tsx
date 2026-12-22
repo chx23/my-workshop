@@ -2,25 +2,37 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { sfx } from '../audio/sfx.ts';
+import { pixelAt } from '../console/pixels.ts';
 import { useStageCamera } from '../three/Stage.tsx';
 import { stageBridge } from '../three/stageBridge.ts';
-import { arrival, syncFront, table, useStand } from './stand.ts';
-import { advance, COUNT, offset, placeOf, release } from './turntable.ts';
-import { LEAN, LIFT, pose, VIEWS } from './view.ts';
+import { advance, goBy, release, wrap } from './arc.ts';
+import { opening, shot, stepOpening } from './opening.ts';
+import { arrival, syncFront, useStand, walk } from './stand.ts';
+import { LEAN, LIFT, onConsole, openingPose, pose, SCREEN_Y, VIEWS } from './view.ts';
 
 export const DIVE_SECONDS = 0.62;
 /** How far the visitor has raised or lowered their head, and whether the view is being dragged. */
 export const gaze = { lift: 0, goal: 0 };
 
-/** Turns the table, flies the camera, and hands both over the moment the visitor touches them. */
-export function Rig({ active, onArrive }: { active: boolean; onArrive: (i: number) => void }) {
+/** Critically damped: leaves gently, arrives without passing its mark, and can be sent elsewhere at any moment. */
+function damp(at: THREE.Vector3, speed: THREE.Vector3, goal: THREE.Vector3, time: number, dt: number) {
+  const w = 2 / time, x = w * dt, k = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  for (const a of ['x', 'y', 'z'] as const) {
+    const away = at[a] - goal[a], t = (speed[a] + w * away) * dt;
+    speed[a] = (speed[a] - w * t) * k;
+    at[a] = goal[a] + (away + t) * k;
+  }
+}
+
+/** Flies the camera through the hall, and hands it over the moment the visitor touches it. */
+export function Rig({ active, focus, onArrive }: { active: boolean; /** The console's pixel the opening begins with. */ focus: number; onArrive: (i: number) => void }) {
   const controls = useStageCamera((s) => s.controls);
   const entering = useStand((s) => s.entering);
   const done = useRef(onArrive);
   done.current = onArrive;
   const [s] = useState(() => {
     const v = () => new THREE.Vector3();
-    return { eye: v(), target: v(), eyeA: v(), targetA: v(), eyeB: v(), targetB: v(), near: v(), live: false, t: 0, dive: 0, out: arrival.from >= 0 ? 1 : 0, fired: false, last: table.pos };
+    return { eye: v(), target: v(), eyeV: v(), targetV: v(), eyeA: v(), targetA: v(), eyeB: v(), targetB: v(), near: v(), live: false, t: 0, dive: 0, out: arrival.from >= 0 ? 1 : 0, fired: false, last: walk.pos };
   });
   useEffect(() => {
     arrival.from = -1;
@@ -31,14 +43,14 @@ export function Rig({ active, onArrive }: { active: boolean; onArrive: (i: numbe
   useEffect(() => {
     if (!active) s.live = false;
   }, [active, s]);
-  useFrame(({ gl }, dt) => {
-    const still = stageBridge.motionReduced();
-    if (advance(table, dt, still)) gl.shadowMap.needsUpdate = true;
-    if (Math.round(s.last - 0.5) !== Math.round(table.pos - 0.5)) sfx('tick', { gain: 0.8, pitch: 0.7 });
-    s.last = table.pos;
+  useFrame((_, dt) => {
+    advance(walk, dt, stageBridge.motionReduced());
+    if (Math.round(s.last - 0.5) !== Math.round(walk.pos - 0.5)) sfx('tick', { gain: 0.8, pitch: 0.7 });
+    s.last = walk.pos;
     syncFront();
+    stepOpening(dt);
   }, -2);
-  useFrame(({ pointer, size }, raw) => {
+  useFrame(({ pointer, size, camera }, raw) => {
     if (!controls || !active || stageBridge.transfer().phase === 'out') {
       s.live = false;
       return;
@@ -46,29 +58,52 @@ export function Rig({ active, onArrive }: { active: boolean; onArrive: (i: numbe
     const still = stageBridge.motionReduced();
     const dt = Math.min(raw, 0.05);
     const aspect = size.width / size.height;
+    if (opening.mode !== 'none') {
+      openingPose(shot(), focus, aspect, s.eye, s.target);
+      s.eyeV.set(0, 0, 0);
+      s.targetV.set(0, 0, 0);
+      s.live = true;
+      s.t = 0;
+      void controls.setLookAt(s.eye.x, s.eye.y, s.eye.z, s.target.x, s.target.y, s.target.z, false);
+      const [x, , z] = pixelAt(focus, 0);
+      onConsole(x, SCREEN_Y, z, s.near).project(camera);
+      opening.x = s.near.x;
+      opening.y = s.near.y;
+      return;
+    }
     s.t += still ? 0 : dt;
     gaze.lift += (gaze.goal - gaze.lift) * (still ? 1 : 1 - Math.exp(-9 * dt));
-    const a = Math.floor(table.pos), k = THREE.MathUtils.smoothstep(table.pos - a, 0, 1);
-    pose(((a % COUNT) + COUNT) % COUNT, aspect, gaze.lift, s.eyeA, s.targetA);
-    pose((((a + 1) % COUNT) + COUNT) % COUNT, aspect, gaze.lift, s.eyeB, s.targetB);
-    s.eyeA.lerp(s.eyeB, k);
-    s.targetA.lerp(s.targetB, k);
-    // between two exhibits the camera leans back to take in the turning table
-    s.near.copy(s.eyeA).sub(s.targetA);
-    s.eyeA.addScaledVector(s.near, 0.11 * Math.sin(Math.PI * k));
+    const a = Math.floor(walk.pos), k = THREE.MathUtils.smoothstep(walk.pos - a, 0, 1);
+    pose(wrap(a), aspect, gaze.lift, s.eyeA, s.targetA);
+    if (k > 0) {
+      pose(wrap(a + 1), aspect, gaze.lift, s.eyeB, s.targetB);
+      s.eyeA.lerp(s.eyeB, k);
+      s.targetA.lerp(s.targetB, k);
+    }
     if (!still) {
-      s.eyeA.x += pointer.x * 0.5 + Math.sin(s.t * 0.23) * 0.42;
-      s.eyeA.y += pointer.y * 0.32 + Math.sin(s.t * 0.31) * 0.2;
+      // the further back the visitor stands, the more a step to the side has to be to be felt; it grows from rest
+      const sway = (wrap(walk.pos) === 0 ? 3.2 : 1) * Math.min(1, s.t / 2.5);
+      s.eyeA.x += (pointer.x * 0.5 + Math.sin(s.t * 0.23) * 0.42) * sway;
+      s.eyeA.y += (pointer.y * 0.32 + Math.sin(s.t * 0.31) * 0.2) * sway;
     }
     if (!s.live) {
       controls.getPosition(s.eye, false);
       controls.getTarget(s.target, false);
+      s.eyeV.set(0, 0, 0);
+      s.targetV.set(0, 0, 0);
       s.live = true;
       if (s.out) s.eye.copy(s.eyeA), s.target.copy(s.targetA);
     }
-    const w = still ? 1 : 1 - Math.exp(-6.5 * dt);
-    s.eye.lerp(s.eyeA, w);
-    s.target.lerp(s.targetA, w);
+    if (still) {
+      s.eye.copy(s.eyeA);
+      s.target.copy(s.targetA);
+    } else {
+      // a long flight passes over the console, not through it
+      s.eyeA.y += Math.min(4.5, Math.max(0, s.eye.distanceTo(s.eyeA) - 5) * 0.16);
+      const time = walk.held ? 0.1 : 0.36;
+      damp(s.eye, s.eyeV, s.eyeA, time, dt);
+      damp(s.target, s.targetV, s.targetA, time * 0.9, dt);
+    }
     // into a machine, or back out of the one just left
     const id = entering ?? (s.out > 0 ? useStand.getState().front : null);
     s.dive = entering === null ? 0 : Math.min(1, s.dive + (still ? 1 : raw / DIVE_SECONDS));
@@ -91,7 +126,7 @@ export function Rig({ active, onArrive }: { active: boolean; onArrive: (i: numbe
   return null;
 }
 
-/** The visitor's hand on the table: sideways it turns, up and down it raises the view a little. */
+/** The visitor's hand on the picture: sideways it leads to the next exhibit, up and down it raises the view a little. */
 export function Grip({ active, onTouch }: { active: boolean; onTouch: () => void }) {
   const gl = useThree((s) => s.gl);
   const controls = useStageCamera((s) => s.controls);
@@ -109,7 +144,7 @@ export function Grip({ active, onTouch }: { active: boolean; onTouch: () => void
     const down = (e: PointerEvent) => {
       if (e.button !== 0 || !e.isPrimary) return;
       touch.current();
-      from = { x: e.clientX, y: e.clientY, pos: table.pos, lift: gaze.goal, id: e.pointerId };
+      from = { x: e.clientX, y: e.clientY, pos: walk.pos, lift: gaze.goal, id: e.pointerId };
       turning = false;
     };
     const move = (e: PointerEvent) => {
@@ -123,23 +158,23 @@ export function Grip({ active, onTouch }: { active: boolean; onTouch: () => void
           return;
         }
         turning = true;
-        table.held = true;
-        table.v = 0;
+        walk.held = true;
+        walk.v = 0;
         from.x = e.clientX;
-        from.pos = table.pos;
+        from.pos = walk.pos;
         at = performance.now();
-        last = table.pos;
+        last = walk.pos;
         speed = 0;
         el.setPointerCapture(e.pointerId);
         document.body.style.cursor = 'grabbing';
         return;
       }
-      table.pos = from.pos - (e.clientX - from.x) / Math.max(420, el.clientWidth * 0.4);
+      walk.pos = from.pos - (e.clientX - from.x) / Math.max(420, el.clientWidth * 0.4);
       gaze.goal = THREE.MathUtils.clamp(from.lift + dy * 0.0016, -0.2, 0.3);
       const now = performance.now();
       if (now - at > 8) {
-        speed = THREE.MathUtils.lerp(speed, ((table.pos - last) * 1000) / (now - at), 0.5);
-        last = table.pos;
+        speed = THREE.MathUtils.lerp(speed, ((walk.pos - last) * 1000) / (now - at), 0.5);
+        last = walk.pos;
         at = now;
       }
     };
@@ -148,7 +183,7 @@ export function Grip({ active, onTouch }: { active: boolean; onTouch: () => void
       from = null;
       if (!turning) return;
       document.body.style.cursor = '';
-      release(table, performance.now() - at > 90 ? 0 : speed);
+      release(walk, performance.now() - at > 90 ? 0 : speed);
     };
     // a sideways swipe on a trackpad turns it too, one exhibit a gesture
     let swept = 0, sweptAt = 0, spent = false;
@@ -162,7 +197,7 @@ export function Grip({ active, onTouch }: { active: boolean; onTouch: () => void
       if (spent || Math.abs(swept) < 40) return;
       spent = true;
       touch.current();
-      table.goal += Math.sign(swept);
+      goBy(walk, Math.sign(swept));
     };
     el.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);
@@ -177,7 +212,7 @@ export function Grip({ active, onTouch }: { active: boolean; onTouch: () => void
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
       el.removeEventListener('wheel', wheel);
-      if (table.held) release(table, 0);
+      if (walk.held) release(walk, 0);
       if (turning) document.body.style.cursor = '';
     };
   }, [active, controls, gl]);
@@ -186,24 +221,18 @@ export function Grip({ active, onTouch }: { active: boolean; onTouch: () => void
 
 /** Carries the console: on the leaning cradle in the hall, level under the lens inside. */
 export function ConsoleMount({ home, children }: { home: boolean; children: ReactNode }) {
-  const seat = useRef<THREE.Group>(null);
   const lean = useRef<THREE.Group>(null);
   const k = useRef(home ? 1 : 0);
   useFrame((_, raw) => {
+    if (k.current === Number(home)) return;
     k.current += (Number(home) - k.current) * (stageBridge.motionReduced() ? 1 : 1 - Math.exp(-7 * Math.min(raw, 0.05)));
     if (Math.abs(Number(home) - k.current) < 1e-4) k.current = Number(home);
     lean.current!.rotation.x = LEAN * k.current;
     lean.current!.position.y = LIFT * k.current;
-    const p = placeOf(0, home ? table.pos : 0);
-    seat.current!.position.set(p.x, 0, p.z);
-    seat.current!.rotation.y = p.yaw;
-    seat.current!.visible = Math.abs(offset(0, table.pos)) < 2.6 || !home;
   });
   return (
-    <group ref={seat}>
-      <group ref={lean} rotation={[home ? LEAN : 0, 0, 0]} position={[0, home ? LIFT : 0, 0]}>
-        {children}
-      </group>
+    <group ref={lean} rotation={[home ? LEAN : 0, 0, 0]} position={[0, home ? LIFT : 0, 0]}>
+      {children}
     </group>
   );
 }

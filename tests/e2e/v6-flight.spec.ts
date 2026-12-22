@@ -8,7 +8,7 @@ test('a confirmed departure can be reversed before it changes the URL', async ({
   await openApp(page);
   await expectCanvasPainted(page);
   const home = page.url();
-  const launch = page.getByRole('button', { name: /从第一课开始/ });
+  const launch = page.getByTestId('open-atlas');
   const box = (await launch.boundingBox())!;
   const brand = (await page.locator('.topbar__brand').boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);

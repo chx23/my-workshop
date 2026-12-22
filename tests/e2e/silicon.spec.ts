@@ -13,7 +13,7 @@ test('wheel hands the chip to the player, assembly and system motion changes sta
   await expectCanvasPainted(page);
   const map = page.getByTestId('map-page');
   await page.mouse.move(800, 300);
-  await page.mouse.wheel(0, 100);
+  await page.mouse.wheel(0, -100);
   await expect(map).toHaveAttribute('data-paused', 'true');
   await page.getByRole('button', { name: '拆解芯片' }).click();
   await expect(map).toHaveAttribute('data-act', 'layers');
@@ -22,7 +22,7 @@ test('wheel hands the chip to the player, assembly and system motion changes sta
   await expect(map).toHaveAttribute('data-paused', 'false');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(map).toHaveAttribute('data-paused', 'true');
-  await expect(page.getByText('动效已减弱')).toBeDisabled();
+  await expect(page.getByRole('button', { name: '动效已减弱' })).toBeDisabled();
   await page.getByTestId('open-atlas').click();
   await page.getByTestId('world-link-bits').click();
   await expect(page.getByTestId('world-page')).toBeVisible();

@@ -25,24 +25,6 @@
 .console .map-index__item[data-active='true'] {
   border-color: var(--accent);
 }
-.console .map-caption {
-  max-width: 58%;
-  font-size: var(--t-sm);
-  bottom: calc(var(--rail) + 21px);
-}
-.console .map-caption > span:first-child {
-  white-space: nowrap;
-}
-.console .map-caption > span:last-child {
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
-  color: var(--ink-2);
-}
-.console .map-controls {
-  bottom: calc(var(--rail) + 16px);
-}
-.opening,
 .readout {
   position: absolute;
   z-index: 4;
@@ -62,34 +44,6 @@
   display: block;
   width: 100%;
 }
-.film-sub {
-  margin: clamp(15px, 2.6vh, 35px) 0 0;
-  font-weight: 500;
-  font-size: var(--t-xl);
-  letter-spacing: 0.42em;
-  color: var(--gold);
-}
-.film-pitch {
-  margin: clamp(24px, 4.7vh, 70px) 0 clamp(24px, 4vh, 68px);
-  font-size: var(--t-lg);
-  color: var(--ink-2);
-  line-height: 1.95;
-  letter-spacing: 0.045em;
-}
-.opening .row {
-  gap: 14px;
-}
-.opening .btn {
-  height: clamp(50px, 6.35vh, 72px);
-  padding-inline: clamp(21px, 2.04vw, 42px);
-  font-size: var(--t-lg);
-  letter-spacing: 0.07em;
-  border-radius: var(--r-sm);
-}
-.opening .btn--primary {
-  box-shadow: 0 8px 36px color-mix(in srgb, var(--gold) 12%, transparent);
-}
-.course-resume,
 .trace-link {
   padding: 0;
   background: none;
@@ -98,10 +52,6 @@
   font-size: var(--t-sm);
   cursor: pointer;
 }
-.course-resume {
-  margin-top: clamp(15px, 2.4vh, 36px);
-}
-.course-resume:hover,
 .trace-link:hover {
   color: var(--gold);
 }
@@ -344,12 +294,6 @@
   color: var(--gold);
 }
 @media (max-width: 1050px) {
-  .opening {
-    width: 39%;
-  }
-  .opening .btn {
-    padding-inline: 12px;
-  }
   .console {
     --margin: 30px;
   }
@@ -376,7 +320,6 @@
   .console {
     --rail: 130px;
   }
-  .opening,
   .readout {
     top: 48%;
     transform: none;
@@ -384,28 +327,13 @@
     left: 4%;
     max-height: 32%;
   }
-  .opening .film-title {
-    width: 45%;
-  }
-  .film-pitch,
-  .film-sub,
-  .console .map-caption,
   .wheel-tip {
     display: none;
   }
   .layer-nav {
     flex-wrap: wrap;
   }
-  .opening .row {
-    margin-top: 14px;
-  }
   .layer-nav button .mono {
-    display: none;
-  }
-  .console .map-controls {
-    justify-content: end;
-  }
-  .course-resume {
     display: none;
   }
 }

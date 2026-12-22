@@ -17,9 +17,11 @@ export interface Prefs {
   readonly guide: GuideSeen;
   /** Keep the code or circuit editor open beside the scene in lessons that can also be played without it. */
   readonly editor: boolean;
+  /** The long opening of the front page has been seen. */
+  readonly opening: boolean;
 }
 
-export const DEFAULT_PREFS: Prefs = { sound: true, motion: 'system', music: 54, effects: 72, guide: GUIDE_NONE, editor: false };
+export const DEFAULT_PREFS: Prefs = { sound: true, motion: 'system', music: 54, effects: 72, guide: GUIDE_NONE, editor: false, opening: false };
 const volume = (v: unknown, fallback: number) => typeof v === 'number' && v >= 0 && v <= 100 ? v : fallback;
 function guideSeen(v: unknown): GuideSeen {
   if (!v || typeof v !== 'object') return GUIDE_NONE;
@@ -38,6 +40,7 @@ export function parsePrefs(raw: string | null | undefined): Prefs {
       effects: volume(v.effects, DEFAULT_PREFS.effects),
       guide: guideSeen(v.guide),
       editor: v.editor === true,
+      opening: v.opening === true,
     };
   } catch {
     return DEFAULT_PREFS;
@@ -57,6 +60,7 @@ interface PrefsStore extends Prefs {
   setMotion(m: Prefs['motion']): void;
   setVolume(bus: 'music' | 'effects', gain: number): void;
   setEditor(open: boolean): void;
+  markOpening(): void;
   markGuide(key: GuideKey): void;
   /** Start the first-run guide over (settings menu). */
   replayGuide(): void;
@@ -65,9 +69,9 @@ interface PrefsStore extends Prefs {
 export const usePrefs = create<PrefsStore>((set, get) => {
   const update = (patch: Partial<Prefs>) => {
     set(patch);
-    const { sound, motion, music, effects, guide, editor } = get();
+    const { sound, motion, music, effects, guide, editor, opening } = get();
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify({ sound, motion, music, effects, guide, editor }));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ sound, motion, music, effects, guide, editor, opening }));
     } catch {
       // Private mode or quota. The preference still applies for this visit.
     }
@@ -78,6 +82,7 @@ export const usePrefs = create<PrefsStore>((set, get) => {
     setMotion: (motion) => update({ motion }),
     setVolume: (bus, gain) => update({ [bus]: volume(gain, get()[bus]) }),
     setEditor: (editor) => update({ editor }),
+    markOpening: () => update({ opening: true }),
     markGuide: (key) => {
       if (!get().guide[key]) update({ guide: { ...get().guide, [key]: true } });
     },

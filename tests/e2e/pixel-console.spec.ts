@@ -69,12 +69,12 @@ test('reverse wheel takes over before settling and native scrolling stays in the
   await expectCanvasPainted(page);
   const canvas = await page.locator('.stage canvas').elementHandle();
   await page.mouse.move(970, 400);
-  await page.mouse.wheel(0, -160);
+  await page.mouse.wheel(0, 160);
   await expect(page).toHaveURL(/play\/pixel$/);
-  await page.mouse.wheel(0, 150);
+  await page.mouse.wheel(0, -150);
   await expect(page).toHaveURL(/play\/maze$/);
   await page.mouse.move(210, 350);
-  await page.mouse.wheel(0, -150);
+  await page.mouse.wheel(0, 150);
   await expect(page).toHaveURL(/play\/maze$/);
   await page.locator('.layer-nav button').filter({ hasText: '电路' }).click();
   await page.locator('.layer-nav button').filter({ hasText: '显存' }).click();
@@ -145,10 +145,10 @@ test('wheel over a real map node drills into the lesson and reverses back', asyn
   const n = new Vector3(-7.5, 1.04, 3.1).project(lens);
   await page.mouse.move(box.x + (box.width * (n.x + 1)) / 2, box.y + (box.height * (1 - n.y)) / 2);
   await expect(page.getByTestId('rail-lesson-D01')).toHaveAttribute('data-hover', 'true');
-  await page.mouse.wheel(0, -145);
+  await page.mouse.wheel(0, 145);
   await expect(page.getByTestId('d01-value')).toBeVisible();
   await page.mouse.move(400, 380);
-  await page.mouse.wheel(0, 145);
+  await page.mouse.wheel(0, -145);
   await expect(page).toHaveURL(/#\/w\/bits$/);
   await expectNoErrors(guards);
 });

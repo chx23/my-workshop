@@ -5,7 +5,9 @@ import { fxFlags } from '../../src/platform/three/fxStore.ts';
 
 describe('device preferences', () => {
   it('defaults to sound on and system motion', () => {
-    expect(DEFAULT_PREFS).toEqual({ sound: true, motion: 'system', music: 54, effects: 72, guide: { welcome: false, home: false, world: false, level: false }, editor: false });
+    expect(DEFAULT_PREFS).toEqual({ sound: true, motion: 'system', music: 54, effects: 72, guide: { welcome: false, home: false, world: false, level: false }, editor: false, opening: false });
+    expect(parsePrefs('{"opening":true}').opening).toBe(true);
+    expect(parsePrefs('{"opening":1}').opening).toBe(false);
     expect(parsePrefs('{"editor":true}').editor).toBe(true);
     expect(parsePrefs('{"editor":"yes"}').editor).toBe(false);
     expect(parsePrefs(null)).toEqual(DEFAULT_PREFS);
@@ -71,7 +73,7 @@ describe('first-run guide preference', () => {
       music: 10,
       effects: 20,
       guide: { welcome: false, home: false, world: false, level: false },
-      editor: false,
+      editor: false, opening: false,
     });
   });
 

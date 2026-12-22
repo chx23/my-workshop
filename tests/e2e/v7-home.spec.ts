@@ -52,14 +52,22 @@ test('every machine can be brought to the front, with its words and its way in',
     await expect(page.getByTestId(`app-link-${id}`)).toBeVisible();
   }
   await expect(map(page)).toHaveAttribute('data-paused', 'true');
+  await page.getByTestId('exhibit-prev').click();
+  await expect(map(page)).toHaveAttribute('data-focus', 'tree');
+  await page.getByTestId('exhibit-next').click();
+  await expect(map(page)).toHaveAttribute('data-focus', 'lock');
+  // past the last one the whole hall comes back, and there every plate is a way in again
   await page.getByTestId('exhibit-next').click();
   await expect(map(page)).toHaveAttribute('data-focus', 'console');
-  await page.getByTestId('exhibit-prev').click();
+  await expect(page.getByTestId('exhibit-next')).toHaveCount(0);
+  await page.getByTestId('exhibit-lock').click();
   await expect(map(page)).toHaveAttribute('data-focus', 'lock');
+  await page.getByRole('button', { name: '回到大厅' }).click();
+  await expect(map(page)).toHaveAttribute('data-focus', 'console');
   await expectNoErrors(guards);
 });
 
-test('a real drag turns the table: a slow one moves one place, a throw runs further', async ({ page }) => {
+test('a real drag leads along the exhibits: a slow one moves one place, a throw runs further', async ({ page }) => {
   const guards = attachErrorGuards(page);
   await openApp(page, '#/', workspace());
   await ready(page);
@@ -69,17 +77,17 @@ test('a real drag turns the table: a slow one moves one place, a throw runs furt
   // to the right it comes back
   await pull(page, 380, 40);
   await expect(map(page)).toHaveAttribute('data-focus', 'console');
-  // a tremble is not a drag, and the undrawn machines behind the axis do not take the click
+  // a tremble is not a drag, and nothing behind the bare floor takes the click
   await pull(page, 3, 2);
   await page.waitForTimeout(500);
   await expect(map(page)).toHaveAttribute('data-focus', 'console');
-  // the same short way, thrown: the table runs on past the next machine
+  // the same short way, thrown: it runs on past the next machine
   await pull(page, -260, 3);
   await expect(map(page)).toHaveAttribute('data-focus', /^(video|boot)$/);
   await expectNoErrors(guards);
 });
 
-test('the console keeps its own controls: pulling the stick walks, it does not turn the table', async ({ page }) => {
+test('the console keeps its own controls: pulling the stick walks, it does not leave the console', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openApp(page, '#/', workspace());
   await ready(page);
@@ -93,7 +101,7 @@ test('the console keeps its own controls: pulling the stick walks, it does not t
   await expect(page.getByTestId('maze-position')).toContainText('(2, 1)　1 步');
 });
 
-test('arrows walk the maze in front of the console and turn the table in front of the others', async ({ page }) => {
+test('arrows walk the maze in front of the console and lead on from the others', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openApp(page, '#/', workspace());
   await ready(page);
@@ -149,7 +157,7 @@ test('the wheel goes into whatever is in front, and a hand on the table calls th
   await expect(map(page)).toHaveAttribute('data-focus', 'arm');
   await page.waitForTimeout(700);
   await page.mouse.move(960, 330);
-  await page.mouse.wheel(0, -120);
+  await page.mouse.wheel(0, 120);
   await expect(page).toHaveURL(/#\/app\/arm$/);
   await page.goBack();
   await expect(map(page)).toHaveAttribute('data-focus', 'arm');
@@ -157,7 +165,7 @@ test('the wheel goes into whatever is in front, and a hand on the table calls th
   await expect(map(page)).toHaveAttribute('data-focus', 'console');
   await page.waitForTimeout(700);
   await page.mouse.move(960, 330);
-  await page.mouse.wheel(0, -120);
+  await page.mouse.wheel(0, 120);
   await expect(page).toHaveURL(/#\/play\/maze$/);
   await expect(page.getByTestId('maze-position')).toBeVisible();
 });

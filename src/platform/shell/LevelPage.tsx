@@ -342,6 +342,7 @@ function LevelRuntime({ module, lesson, chapter, quality, ready }: { module: Lev
           variant="primary"
           size="sm"
           data-testid="submit-grade-btn"
+          aria-busy={phase === 'grading'}
           data-guide="level-submit"
           disabled={autoPlaying || phase === 'grading' || phase === 'intro'}
           onClick={submit}

@@ -1,7 +1,7 @@
 import type { StageSet } from '../three/sets/types.ts';
 import { waferSet } from '../three/sets/wafer.ts';
 
-/** Top of the turntable. The console stays at the origin, a little above it. */
+/** The floor of the hall. The console stays at the origin, a little above it. */
 export const TABLE_Y = -3.3;
 /** Top of the plinths. */
 export const PLINTH_Y = -2.1;
@@ -20,15 +20,16 @@ const env: StageSet['env'] = {
     { size: [16, 1.1], color: '#ffc27d', power: 1.7, at: [0, 1.4, 18] },
   ],
 };
-export const SUN = { at: [-10, 21, 13], look: [0, -1, 0] } as const;
+/** High in front, a little to the left; every exhibit gets its share of it through a plate with holes (Hall.tsx). */
+export const SUN = { at: [-9, 34, 9], look: [0, -1, -13] } as const;
 export const hallSet: StageSet = {
   id: 'hall',
   background: '#05060c',
-  fog: [21, 47],
+  fog: [54, 128],
   exposure: 1.06,
   ambient: 0.05,
   sky: ['#c9d6ea', '#1a120a', 0.16],
-  sun: { ...SUN, color: '#ffeed6', intensity: 4.1, span: 17 },
+  sun: { ...SUN, color: '#ffeed6', intensity: 4.1, span: 33 },
   lamp: { at: [7.5, 3.4, 6], color: '#ffb469', intensity: 46, distance: 20 },
   env,
 };

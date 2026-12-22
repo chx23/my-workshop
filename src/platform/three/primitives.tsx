@@ -85,7 +85,7 @@ export function Starfield({ count = 1200, radius = 140 }: { count?: number; radi
 
 // Own the reflection target explicitly. Repeated route changes must release
 // the off-screen textures and geometry even when the renderer stays alive.
-function Reflection({ size, y }: { size: number; y: number }) {
+export function Reflection({ size, y }: { size: number; y: number }) {
   const plane = useMemo(() => new Reflector(new THREE.PlaneGeometry(size, size), {
     color: 0x384052, textureWidth: 512, textureHeight: 512, multisample: 0, clipBias: 0.002,
   }), [size]);

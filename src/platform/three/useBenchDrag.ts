@@ -64,7 +64,9 @@ export function useBenchDrag(active: boolean) {
     const up = (e: PointerEvent) => {
       if (e.pointerId !== pointerId) return;
       update(e);
-      finish(document.elementFromPoint(e.clientX, e.clientY) === canvas);
+      // let go over a panel is a change of mind; a label that belongs to the picture is not a panel
+      const over = document.elementFromPoint(e.clientX, e.clientY);
+      finish(over === canvas || !!over?.closest('[data-on-stage]'));
     };
     cancel.current = () => finish(false, true);
     canvas.addEventListener('pointermove', move);

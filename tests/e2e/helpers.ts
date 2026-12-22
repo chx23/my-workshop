@@ -108,7 +108,7 @@ export async function expectCanvasPainted(page: Page, selector = '[data-testid$=
 /** Starts the app with a given saved workspace (or none) and low graphics quality. */
 /** Device prefs with the first-run guide already seen, so it never covers what a test drives. */
 export const PREFS_KEY = 'cs-workshop:prefs:v1';
-export const GUIDE_SEEN = { guide: { welcome: true, home: true, world: true, level: true } };
+export const GUIDE_SEEN = { guide: { welcome: true, home: true, world: true, level: true }, opening: true };
 
 /**
  * Lessons with an editor open with it folded away. Tests that work in the editor start as a player

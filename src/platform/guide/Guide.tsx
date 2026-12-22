@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GUIDE_KEYS, usePrefs } from '../audio/prefs.ts';
+import { useOpening } from '../exhibits/opening.ts';
 import type { Route } from '../router.ts';
 import { useTransitionState } from '../transition/runtime.ts';
 import { Button, Modal } from '../ui/kit.tsx';
@@ -34,7 +35,8 @@ function pageReady(page: GuidePage): boolean {
 export function GuideHost({ route }: { route: Route }) {
   const guide = usePrefs((s) => s.guide);
   const markGuide = usePrefs((s) => s.markGuide);
-  const travelling = useTransitionState((s) => s.phase) !== 'idle';
+  const opening = useOpening((s) => s.mode) !== 'none';
+  const travelling = useTransitionState((s) => s.phase) !== 'idle' || opening;
   const page = pageOf(route);
   // Steps are resolved for one page visit; a tour found for another route never renders here.
   const [found, setFound] = useState<{ key: string; steps: readonly SpotStep[] } | null>(null);

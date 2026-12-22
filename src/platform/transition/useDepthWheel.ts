@@ -38,7 +38,8 @@ export function useDepthWheel(action: (deeper: boolean) => void, enabled = true)
       e.stopPropagation();
       if (!latched && Math.abs(sum) >= 36) {
         latched = true;
-        latest.current(sum < 0);
+        // scrolling on goes further in, as on any page
+        latest.current(sum > 0);
       }
     };
     document.addEventListener('wheel', wheel, { capture: true, passive: false });

@@ -24,7 +24,7 @@ export const WELCOME: readonly WelcomeCard[] = [
   {
     title: '欢迎来到像素之下',
     body: [
-      '转台上有八件东西：一台发光迷宫游戏机，七件用课本知识做成的应用。左右拖动就能转，点一下走进去。',
+      '大厅中间是一台发光迷宫游戏机，身后七件应用都用课本知识做成。点哪一件，就走到它面前。',
       '游戏机可以一层层拆开。跟着屏幕上的一颗像素，能看到显存、处理器、源码和电路。',
     ],
   },
@@ -46,11 +46,11 @@ export const WELCOME: readonly WelcomeCard[] = [
 
 export const SPOTS: Readonly<Record<GuidePage, readonly SpotStep[]>> = {
   home: [
-    { anchor: 'home-strip', title: '八件展品', body: '每一格是转台上的一件。点一下就转过去，也可以直接拖动画面。' },
+    { anchor: 'home-strip', title: '八件展品', body: '每件展品前都有一块铭牌。点铭牌或展品，就走到它面前；左右拖动去看下一件。' },
     { anchor: 'home-start', title: '从游戏机开始', body: '点「启动游戏机」，走一座发光迷宫。这是最快看懂整台计算机的入口。' },
-    { anchor: 'home-keys', title: '怎么操作', body: '面对游戏机时，方向键走迷宫；面对别的展品时，左右键转动展台，滚轮向上走进去。' },
+    { anchor: 'home-keys', title: '怎么操作', body: '面对游戏机时，方向键走迷宫；站在别的展品前，左右键去下一件。滚轮向下，走进眼前这一件。' },
     { anchor: 'home-atlas', title: '旅程图', body: '想按顺序学，就从这里上车。二十五站、八个世界和你的成果架都在里面。' },
-    { anchor: 'topbar-mode', title: '闯关还是全部解锁', body: '「闯关」要按顺序打开关卡；「全部解锁」可以直接去看任何一关。随时可以切换。' },
+    { anchor: 'topbar-mode', title: '闯关还是全部解锁', body: '在设置里选。「闯关」要按顺序打开关卡；「全部解锁」可以直接去看任何一关。随时可以切换。' },
   ],
   world: [
     { anchor: 'world-list', title: '这个世界的关卡', body: '左边列表和三维舞台上的节点一一对应。指到哪一关，舞台就照亮哪一关。' },

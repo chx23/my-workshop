@@ -7,26 +7,22 @@ import { Vector3 } from 'three';
 import { loadAdder, loadMaze, type Direction } from '../../worlds/registry.ts';
 import { APP_BY_ID } from '../apps.ts';
 import { sfx, setSoundDepth } from '../audio/sfx.ts';
-import { ALL_LESSONS, LESSON_BY_ID, warmLesson } from '../catalog.ts';
-import { nextStation } from '../map/progress.ts';
-import { chapterProgress, continueAt } from '../chapters.ts';
 import { Interior, viewFor } from '../console/Interior.tsx';
 import { Readout } from '../console/Readout.tsx';
 import { search, type Machine, type Strategy } from '../console/search.ts';
 import { advance, depthOf, goDepth, loadSession, persist, start, titles, type Replay, type Session } from '../console/session.ts';
 import { Title } from '../console/Title.tsx';
-import { computeTrackProgress, type ResolvedQuality } from '../contracts.ts';
+import type { ResolvedQuality } from '../contracts.ts';
 import { EXHIBITS } from '../exhibits/catalog.ts';
 import { depthSets, hallSet } from '../exhibits/hallSet.ts';
 import { GuideStrip, Placard } from '../exhibits/Placard.tsx';
 import { ConsoleMount, gaze, Grip, Rig } from '../exhibits/Rig.tsx';
-import { placeExhibit, showExhibit, stepExhibit, table, useStand } from '../exhibits/stand.ts';
-import { dwell, inFront } from '../exhibits/turntable.ts';
+import { dwell, inFront } from '../exhibits/arc.ts';
+import { beginOpening, dueOpening, hurryOpening, opening, useOpening } from '../exhibits/opening.ts';
+import { FirstPixel } from '../exhibits/FirstPixel.tsx';
+import { placeExhibit, showExhibit, stepExhibit, useStand, walk } from '../exhibits/stand.ts';
 import { heartOf, homeView } from '../exhibits/view.ts';
-import { useJourney } from '../journey.ts';
-import { appProgress } from '../journeys.ts';
-import { fromEvent, lessonRoute, navigate, type MapView } from '../router.ts';
-import { useWorkspace } from '../store.ts';
+import { fromEvent, navigate, type MapView } from '../router.ts';
 import { useStageCamera } from '../three/Stage.tsx';
 import { Stage } from '../three/Surface.tsx';
 import { motionReduced, useTransitionState } from '../transition/runtime.ts';
@@ -37,7 +33,7 @@ const AtlasPage = lazy(() => loadAtlas().then((m) => ({ default: m.AtlasPage }))
 const Hall = lazy(() => import('../exhibits/Hall.tsx'));
 
 /** The console taken apart: the camera then orbits freely around the lifted boards. */
-const APART = { position: [-17.5, 13, 25] as const, target: [-6.4, 3.1, 1.2] as const };
+const APART = { position: [-10.5, 13.5, 27] as const, target: [0, 3.4, 0.6] as const };
 const keyMap: Record<string, Direction> = {
   w: 'up',
   a: 'left',
@@ -84,13 +80,13 @@ export function MapPage({ quality, view }: { quality: ResolvedQuality; view?: Ma
   if (!machine || !current)
     return (
       <main className="page page--map boot">
-        <Title />
         {error ? (
           <div role="alert">
+            <Title />
             {error} <Button onClick={() => location.reload()}>重新装载</Button>
           </div>
         ) : (
-          <span role="status">游戏机上电中…</span>
+          <FirstPixel label="游戏机上电中…" />
         )}
       </main>
     );
@@ -117,7 +113,7 @@ function usePatrol(active: boolean) {
       // someone is reading: a dialog is open or a control is in use
       if (document.hidden || document.querySelector('[role=dialog]') || document.querySelector('.page--map :is(button, a):is(:hover, :focus-visible)')) return stir();
       rest += 0.25;
-      if (rest < dwell(inFront(table))) return;
+      if (rest < dwell(inFront(walk))) return;
       stir();
       stepExhibit(1);
     }, 250);
@@ -131,11 +127,12 @@ function usePatrol(active: boolean) {
 let hallReady = false;
 
 function Console({ machine, initial, quality, depth }: { machine: Machine; initial: Session; quality: ResolvedQuality; depth: number }) {
-  const ws = useWorkspace((s) => s.ws);
   const [session, setSession] = useState(initial);
   const [preview, setPreview] = useState<Session>();
   const [paused, pause] = useState(false);
   const [hall, openHall] = useState(hallReady);
+  // decided before the first picture, so nothing of the hall is seen ahead of its opening
+  useState(() => depth < 0 && beginOpening(dueOpening(motionReduced())));
   const [open, expand] = useState(false);
   const [phase, setPhase] = useState(0);
   const [carry, setCarry] = useState(0);
@@ -149,16 +146,20 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
 
   const still = motionReduced();
   const home = depth < 0;
+  const shot = useOpening((s) => s.mode);
+  // only the full opening takes the page over; the short one is a camera move the visitor may cut into
+  const showing = home && shot === 'full';
   const front = useStand((s) => s.front);
   const entering = useStand((s) => s.entering);
   const atConsole = front === 0;
-  const auto = home && !paused && !still && !open;
+  const hovered = useStand((s) => (s.hover ? EXHIBITS[s.hover].app : null));
+  const auto = home && !paused && !still && !open && !showing;
   usePatrol(auto && hall && entering === null);
   const data = auto && atConsole && preview ? preview : session;
   const { frame, focus } = data;
   const selected = frame.last[focus];
   const exploded = home && open;
-  const camera = useMemo(() => (exploded ? APART : home ? homeView(inFront(table), innerWidth / innerHeight) : viewFor(depth, focus)), [exploded, home, depth, focus]);
+  const camera = useMemo(() => (exploded ? APART : home ? homeView(inFront(walk), innerWidth / innerHeight) : viewFor(depth, focus)), [exploded, home, depth, focus]);
   const steps = useMemo(() => (replay ? search(machine, replay.origin, replay.strategy) : []), [machine, replay?.origin, replay?.strategy]);
   const snapshot = replay ? steps[replay.cursor] : undefined;
   const directionTimer = useRef(0);
@@ -328,6 +329,21 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
     void c.setLookAt(eye.x, eye.y, eye.z, target.x, target.y, target.z, false);
   }, [home, still]);
   useEffect(() => () => useStand.setState({ entering: null, hover: null }), []);
+  // any sign of the visitor's hand brings the opening to its end; the same press does nothing else
+  useEffect(() => {
+    if (!home || shot === 'none') return;
+    const hurry = (e: Event) => {
+      if (shot === 'short') return hurryOpening();
+      if (e instanceof KeyboardEvent && (e.metaKey || e.ctrlKey || e.altKey || e.key === 'Tab' || e.key === 'Shift')) return;
+      if ((e.target as Element).closest?.('.topbar, [role=dialog]')) return;
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
+      hurryOpening();
+    };
+    const kinds = ['pointerdown', 'keydown', 'wheel'] as const;
+    kinds.forEach((k) => window.addEventListener(k, hurry, { capture: true, passive: false }));
+    return () => kinds.forEach((k) => window.removeEventListener(k, hurry, true));
+  }, [home, shot]);
   useEffect(() => {
     if (!replay?.running || depth !== 0) return;
     const timer = setInterval(
@@ -340,7 +356,7 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
   }, [replay?.running, depth, still]);
   useDepthWheel((deeper) => {
     const target = depthOf(location.hash) + (deeper ? 1 : -1);
-    if (home && deeper && inFront(table) !== 0) enter(inFront(table));
+    if (home && deeper && inFront(walk) !== 0) enter(inFront(walk));
     else if (target < -1) touch();
     else if (target <= 5) go(target);
   });
@@ -351,7 +367,7 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
       const d = keyMap[e.key.toLowerCase()];
       const layer = depthOf(location.hash);
       if (e.defaultPrevented) return;
-      const at = inFront(table);
+      const at = inFront(walk);
       if (layer < 0 && at !== 0) {
         // the arrows walk the maze only while the console is in front
         const on = target.closest('button, a');
@@ -374,10 +390,6 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
       window.removeEventListener('keydown', key);
     };
   }, []);
-  const earned = chapterProgress(ws);
-  const progress = computeTrackProgress(ALL_LESSONS, ws.completions);
-  // the same place the tram waits at on the journey map
-  const resume = LESSON_BY_ID[continueAt(nextStation(ws.completions), ws)];
   const step = () => {
     setPhase((v) => (v + 1) % 3);
     sfx('relay');
@@ -392,7 +404,6 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
     setPrior(undefined);
     save(start(machine));
   };
-  const apps = appProgress(useJourney((s) => s.journey));
   const near = EXHIBITS[front];
   return (
     <main
@@ -403,6 +414,7 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
       data-focus={home ? near.id : undefined}
       data-hall={hall ? 'open' : 'dark'}
       data-paused={paused || still}
+      data-opening={showing ? 'full' : undefined}
     >
       <Stage
         quality={quality}
@@ -411,13 +423,13 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
         fog={home ? hallSet.fog : [26, 74]}
         ariaLabel={
           home
-            ? `应用陈列台，正对着${near.name}。左右拖动转台，点展品走进去`
+            ? front ? `应用大厅，站在${near.name}前面。左右拖动去看下一件，点它走进去` : '应用大厅：迷宫游戏机在中间，七件应用围成半圆。点哪一件，就走到它面前'
             : '发光迷宫游戏机，拖动摇杆或按方向键，点选屏幕像素可追踪写入'
         }
         testId="map-stage"
         glow={0.68}
       >
-        <Rig active={home && !exploded} onArrive={arrive} />
+        <Rig active={home && !exploded} focus={focus} onArrive={arrive} />
         <Grip active={home && !exploded} onTouch={touch} />
         <ConsoleMount home={home}>
           <Interior
@@ -442,96 +454,66 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
         </ConsoleMount>
         {hall ? (
           <Suspense fallback={null}>
-            <Hall home={home && !exploded} high={quality === 'high'} onEnter={enter} />
+            <Hall home={home && !exploded} high={quality === 'high'} focus={focus} onEnter={enter} />
           </Suspense>
         ) : (
           <FirstPicture onDrawn={() => openHall((hallReady = true))} />
         )}
       </Stage>
+      {showing ? <FirstPixel /> : null}
       {home ? (
         <>
           {atConsole ? (
-            <section className="opening">
-              <Title />
-              <p className="film-sub">把计算机拆开来看</p>
-              <p className="film-pitch">
-                走出一座发光的迷宫。
-                <br />
-                跟随一颗像素，看见代码如何变成光。
-              </p>
+            <section className="opening" inert={showing}>
+              <h1 className="sr-only">像素之下</h1>
+              <p className="opening__line">{hovered ? hovered.pitch : '从一格像素，走进一台计算机'}</p>
               <div className="row">
                 <Button variant="primary" size="lg" data-testid="hero-primary-cta" data-guide="home-start" onClick={() => go(0)} data-silent>
-                  <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor" aria-hidden>
-                    <path d="M4 2 L18 10 L4 18Z" />
-                  </svg>
                   {session.inputs.length ? '继续这局' : '启动游戏机'}
                 </Button>
                 <Button size="lg" data-testid="open-atlas" data-guide="home-atlas" onPointerEnter={loadAtlas} onFocus={loadAtlas} onClick={(e) => navigate({ name: 'map', view: 'atlas' }, fromEvent(e))}>
                   旅程图
                 </Button>
               </div>
-              <button
-                className="course-resume"
-                onPointerEnter={() => warmLesson(resume.id)}
-                onClick={(e) => navigate(lessonRoute(resume.id), fromEvent(e))}
-              >
-                {progress.completed ? '继续课程' : '从第一课开始'}　{resume.id}　{resume.title}
-              </button>
             </section>
           ) : (
             <Placard i={front} onEnter={enter} warmAtlas={loadAtlas} />
           )}
-          <div className="map-caption">
-            <span data-testid="home-overall-progress">
-              大关 <span className="mono">{earned.completed} / {earned.total}</span>　检查点 <span className="mono">{progress.completed} / {progress.total}</span>　应用 <span className="mono">{apps.completed} / {apps.total}</span>
-            </span>
-            <span className="key-hints" data-guide="home-keys">
-              {atConsole ? (
-                <>
-                  <span><kbd>方向键</kbd>走迷宫</span>
-                  <span><kbd>点击</kbd>像素深入</span>
-                </>
-              ) : (
-                <>
-                  <span><kbd>←</kbd><kbd>→</kbd>转动展台</span>
-                  <span><kbd>滚轮↑</kbd>走进去</span>
-                </>
-              )}
-            </span>
-          </div>
-          <div className="map-controls">
-            <button
-              disabled={still}
-              onClick={() => {
-                expand(false);
-                pause(!paused);
-              }}
-            >
-              {still ? '动效已减弱' : paused ? '继续巡视' : '暂停巡视'}
-            </button>
+          <div className="hall-tools" role="group" aria-label="大厅" data-guide="home-keys" inert={showing}>
             {atConsole ? (
               <button
+                type="button"
+                className="tool"
                 aria-pressed={exploded}
+                aria-label={exploded ? '重新组装' : '拆解芯片'}
                 onClick={() => {
                   pause(true);
                   expand(!exploded);
                   sfx('relay');
                 }}
               >
-                {exploded ? '重新组装' : '拆解芯片'}
+                <svg viewBox="0 0 24 24" aria-hidden><path d={exploded ? 'M4 12l8-4 8 4-8 4z M4 12v3l8 4 8-4v-3' : 'M4 7l8-4 8 4-8 4z M4 12l8 4 8-4 M4 17l8 4 8-4'} /></svg>
               </button>
             ) : null}
             <button
+              type="button"
+              className="tool"
+              disabled={still}
+              aria-label={still ? '动效已减弱' : paused ? '继续巡视' : '暂停巡视'}
               onClick={() => {
-                take();
-                gaze.goal = 0;
-                showExhibit(inFront(table));
+                expand(false);
+                pause(!paused);
               }}
             >
-              视角复位
+              <svg viewBox="0 0 24 24" aria-hidden><path d={paused || still ? 'M8 5l11 7-11 7z' : 'M8.5 5v14 M15.5 5v14'} /></svg>
             </button>
+            {atConsole ? null : (
+              <button type="button" className="tool" aria-label="回到大厅" onClick={() => visit(0)}>
+                <svg viewBox="0 0 24 24" aria-hidden><path d="M9 4v5H4 M15 4v5h5 M9 20v-5H4 M15 20v-5h5" /></svg>
+              </button>
+            )}
           </div>
-          {exploded ? null : (
+          {atConsole ? null : (
             <>
               <button type="button" className="turn turn--back" aria-label="上一件展品" data-testid="exhibit-prev" onClick={() => nudge(-1)}>
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M15 5l-7 7 7 7" /></svg>
@@ -541,7 +523,7 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
               </button>
             </>
           )}
-          <GuideStrip onPick={visit} />
+          <GuideStrip onPick={visit} off={showing || exploded} />
         </>
       ) : (
         <>
@@ -608,8 +590,8 @@ function Console({ machine, initial, quality, depth }: { machine: Machine; initi
             <button onClick={() => useStageCamera.getState().focus(camera.position, camera.target)}>视角复位</button>
           </nav>
           <span className="wheel-tip key-hints">
-            <span><kbd>滚轮↑</kbd>深入</span>
-            <span><kbd>滚轮↓</kbd>返回</span>
+            <span><kbd>滚轮↓</kbd>深入</span>
+            <span><kbd>滚轮↑</kbd>返回</span>
             <span><kbd>Esc</kbd>退出一层</span>
           </span>
         </>

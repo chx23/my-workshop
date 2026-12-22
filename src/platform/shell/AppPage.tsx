@@ -324,7 +324,8 @@ function AppRuntime({ module, appId, act, quality }: { module: AppModule; appId:
                     {demo ? '返回我的进度' : '重来'}
                   </Button>
                   {act.ends === 'submit' ? (
-                    <Button size="sm" variant="primary" onClick={submit} disabled={autoPlaying || phase === 'grading'} data-testid="submit-grade-btn">
+                    <Button size="sm" variant="primary" onClick={submit} disabled={autoPlaying || phase === 'grading'} data-testid="submit-grade-btn"
+          aria-busy={phase === 'grading'}>
                       {phase === 'grading' ? '判题中…' : '提交判题'}
                     </Button>
                   ) : null}

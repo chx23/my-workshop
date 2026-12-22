@@ -5,14 +5,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import * as T from 'three';
 import type { Direction, MazeFrame } from '../../worlds/registry.ts';
 import { useBenchDrag } from '../three/useBenchDrag.ts';
+import { pitch, pixelAt } from './pixels.ts';
 import { COLORS, FlowPath, InstancedCells, Label, type V3 } from '../three/primitives.tsx';
 import { Parts, STEEL, GOLD, GRAPHITE, MicroCells } from '../map/Hardware.tsx';
 import { CANVAS_CODE, drawWithFonts } from '../three/canvasText.ts';
 import { circuitTexture } from '../three/textures.ts';
 import type { Snapshot } from './search.ts';
 
-export const pitch = 0.42;
-export const pixelAt = (i: number, y: number): V3 => [((i % 16) - 7.5) * pitch, y, ((i >> 4) - 7.5) * pitch];
 const graphite = '#222d41',
   black = '#0a101b',
   silver = '#afbbca',
@@ -222,8 +221,11 @@ function Stick({ move, take, dir, active }: { active: boolean; move: (d: Directi
     begin(e, {
       plane,
       move(point) {
-        lean.current.z = T.MathUtils.clamp((hit.x - point.x) * 0.75, -0.46, 0.46);
-        lean.current.x = T.MathUtils.clamp((point.z - hit.z) * 0.75, -0.46, 0.46);
+        // seen from far off, a pull straight up also drifts sideways: the larger of the two has to stay the larger
+        const z = (hit.x - point.x) * 0.75, x = (point.z - hit.z) * 0.75;
+        const k = Math.min(1, 0.46 / Math.max(Math.abs(x), Math.abs(z), 1e-6));
+        lean.current.z = z * k;
+        lean.current.x = x * k;
       },
       finish(commit) {
         const { x, z } = lean.current;

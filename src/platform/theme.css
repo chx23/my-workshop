@@ -2,6 +2,8 @@
 @import '@fontsource-variable/jetbrains-mono/wght.css';
 /* Chinese: Noto Sans SC (OFL), split by unicode-range so a page only downloads the glyphs it shows */
 @import '@fontsource-variable/noto-sans-sc/wght.css';
+/* Titles: WD-XL Lubrifont SC (OFL), squared strokes like the drawn word mark. One weight, 24 px and up. */
+@import '@fontsource/wdxl-lubrifont-sc/400.css';
 
 /*
  * CS Workshop v5 — "深入硅片" tokens. Palette sampled from silicon die micrographs:
@@ -50,6 +52,7 @@
   /* type */
   --font-ui: 'Space Grotesk Variable', 'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-code: 'JetBrains Mono Variable', 'Noto Sans SC Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-title: 'WDXL Lubrifont SC', 'Noto Sans SC Variable', 'PingFang SC', sans-serif;
   /*
    * One type ladder, fixed px. Panels, menus and dialogs have fixed widths, so text that grew with
    * the window would crowd or overflow them on wide screens; large screens zoom the whole page.
@@ -60,7 +63,7 @@
   --t-md: 15px; /* UI body */
   --t-read: 16px; /* reading prose: task, hints, hero copy */
   --t-lg: 18px; /* panel and brand titles */
-  --t-xl: 24px; /* page titles */
+  --t-xl: 28px; /* page titles */
   --t-2xl: 34px; /* lesson codes, world titles */
   --t-3xl: 56px; /* payoff code */
 
@@ -88,6 +91,13 @@ body,
 #root {
   height: 100%;
   margin: 0;
+}
+
+h1,
+.title {
+  font-family: var(--font-title);
+  font-weight: 400;
+  letter-spacing: 0.02em;
 }
 
 body {

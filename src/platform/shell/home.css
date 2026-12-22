@@ -9,7 +9,7 @@
 .page--map::after {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: calc(-1 * var(--topbar-h)) 0 0;
   background:
     linear-gradient(90deg, var(--wafer) 0%, color-mix(in srgb, var(--wafer) 88%, transparent) 19%, transparent 48%),
     linear-gradient(0deg, var(--wafer) 3%, transparent 27%);
@@ -84,26 +84,6 @@
   color: var(--ink-3);
   cursor: default;
 }
-.map-caption {
-  position: absolute;
-  z-index: 4;
-  left: var(--margin);
-  bottom: calc(var(--rail) + 26px);
-  color: var(--ink-2);
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  font-size: var(--t-sm);
-  pointer-events: none;
-}
-.map-caption .mono {
-  color: var(--ink);
-  padding-right: 16px;
-  border-right: 1px solid var(--line-strong);
-}
-.map-caption strong {
-  margin-right: 12px;
-}
 .map-index {
   position: absolute;
   z-index: 5;
@@ -174,15 +154,6 @@
     gap: 4px;
     padding: 6px 10px;
   }
-  .map-caption {
-    flex-direction: column-reverse;
-    align-items: flex-start;
-    gap: 10px;
-    white-space: nowrap;
-  }
-  .map-caption .mono:last-child {
-    border: 0;
-  }
 }
 @media (max-width: 760px) {
   .page--map {
@@ -200,8 +171,7 @@
   .map-hero__title {
     font-size: var(--t-2xl);
   }
-  .map-hero__pitch,
-  .map-caption {
+  .map-hero__pitch {
     display: none;
   }
   .map-hero button {
@@ -268,19 +238,156 @@
   margin-bottom: clamp(18px, 3vh, 32px);
 }
 
-/* ---------------- the hall: one stage behind everything, words on its dark side ---------------- */
+/* ---------------- the hall ---------------- */
 .console[data-depth='-1'] {
-  --rail: clamp(84px, 10.6vh, 112px);
+  --rail: clamp(76px, 9.6vh, 104px);
 }
 .console[data-depth='-1'] .stage-slot {
-  left: 0;
-  bottom: 0;
+  inset: calc(-1 * var(--topbar-h)) 0 0;
 }
+/* beside an exhibit the words stand on the dark side; the whole hall needs no veil but at its foot */
 .console[data-depth='-1']::after {
   background:
-    linear-gradient(90deg, color-mix(in srgb, var(--wafer) 78%, black) 0%, color-mix(in srgb, color-mix(in srgb, var(--wafer) 78%, black) 80%, transparent) 26%, transparent 46%),
-    linear-gradient(0deg, color-mix(in srgb, var(--wafer) 78%, black) 0%, color-mix(in srgb, color-mix(in srgb, var(--wafer) 78%, black) 82%, transparent) calc(var(--rail) * 0.8), transparent calc(var(--rail) + 90px)),
-    linear-gradient(180deg, var(--wafer), transparent 13%);
+    linear-gradient(90deg, var(--veil) 0%, color-mix(in srgb, var(--veil) 94%, transparent) 27%, transparent 46%),
+    linear-gradient(0deg, var(--veil) 0%, color-mix(in srgb, var(--veil) 82%, transparent) calc(var(--rail) * 0.8), transparent calc(var(--rail) + 90px));
+  --veil: color-mix(in srgb, var(--wafer) 78%, black);
+}
+.console[data-focus='console']::after {
+  background: linear-gradient(0deg, var(--veil) 0%, color-mix(in srgb, var(--veil) 70%, transparent) 9%, transparent 24%);
+}
+.opening {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: clamp(26px, 4.4vh, 52px);
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  width: max-content;
+  max-width: 92%;
+  translate: -50% 0;
+  transition: opacity var(--dur-3) var(--ease-out);
+}
+.opening__line {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--t-lg);
+  text-align: center;
+  text-shadow: 0 1px 12px var(--wafer);
+}
+.opening .row {
+  gap: 16px;
+  align-items: flex-start;
+}
+.opening .btn {
+  min-width: 158px;
+}
+.hall-tools {
+  position: absolute;
+  z-index: 6;
+  right: 12px;
+  bottom: 14px;
+  display: flex;
+  gap: 2px;
+  transition: opacity var(--dur-3) var(--ease-out);
+}
+.console:not([data-focus='console']) .hall-tools {
+  bottom: calc(var(--rail) + 12px);
+}
+[data-opening] :is(.opening, .hall-tools) {
+  opacity: 0;
+}
+.tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: color var(--dur-1), background var(--dur-1);
+}
+.tool:is(:hover, :focus-visible, [aria-pressed='true']):not(:disabled) {
+  color: var(--ink);
+  background: rgba(181, 196, 213, 0.12);
+}
+.tool:disabled {
+  cursor: default;
+}
+.tool svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* the tool's name, for the pointer and the keyboard alike */
+.tool::after {
+  content: attr(aria-label);
+  position: absolute;
+  bottom: calc(100% + 4px);
+  right: 0;
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: var(--film-strong);
+  color: var(--ink);
+  font-size: var(--t-xs);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-1);
+}
+.tool:is(:hover, :focus-visible)::after {
+  opacity: 1;
+}
+
+/* the opening: black, one lit cell, and the cell becomes a window */
+.first-pixel {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.first-pixel__hole {
+  position: absolute;
+  inset: 0;
+  width: 64px;
+  height: 64px;
+  margin: auto;
+  box-shadow: 0 0 0 300vmax #020308;
+}
+.first-pixel__hole::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--gold);
+  opacity: var(--lid, 1);
+  animation: pixel-breath 1.9s ease-in-out infinite;
+}
+@keyframes pixel-breath {
+  50% {
+    filter: brightness(0.62);
+  }
+}
+.first-pixel__hint {
+  position: fixed;
+  z-index: 61;
+  left: 0;
+  right: 0;
+  bottom: 34px;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
 }
 .placard {
   position: absolute;
@@ -455,6 +562,38 @@
 .strip__item svg {
   flex: none;
 }
+/* in the whole hall every button lies over the brass plate of its machine */
+.console[data-focus='console'] .strip {
+  inset: calc(-1 * var(--topbar-h)) 0 0;
+  height: auto;
+  pointer-events: none;
+}
+.console[data-focus='console'] .strip ol {
+  display: block;
+}
+.console[data-focus='console'] .strip__item {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--w, 100px);
+  height: var(--h, 30px);
+  translate: var(--x, -999px) var(--y, 0);
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  pointer-events: auto;
+}
+/* a pressed button sinks a little everywhere else; this one must stay on its plate or the click misses it */
+.console[data-focus='console'] .strip__item:active {
+  translate: var(--x, -999px) var(--y, 0);
+}
+.console[data-focus='console'] .strip__item > * {
+  opacity: 0;
+}
+.console[data-focus='console'] .strip__item::before {
+  content: none;
+}
 @media (max-width: 760px) {
   .page--map::after {
     background: linear-gradient(180deg, var(--wafer) 12%, transparent 42%), linear-gradient(0deg, var(--wafer) 20%, transparent 34%);
@@ -486,10 +625,6 @@
   .placard .btn {
     height: 40px;
     font-size: var(--t-md);
-  }
-  .console[data-depth='-1'] .opening {
-    top: 22px;
-    max-height: none;
   }
   .turn {
     top: 58%;

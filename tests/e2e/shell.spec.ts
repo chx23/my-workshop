@@ -22,7 +22,7 @@ test.describe('v3 shell', () => {
     for (const id of ['console', 'sound', 'video', 'boot', 'disk', 'arm', 'tree', 'lock']) {
       await expect(page.getByTestId(`exhibit-${id}`)).toBeVisible();
     }
-    await expect(page.getByTestId('home-overall-progress')).toContainText('0 / 73');
+    await expect(page.getByTestId('topbar-progress-badge')).toContainText('检查点 0/73');
     await expectZeroOuterScroll(page);
     await page.getByTestId('open-atlas').click();
     await expect(page).toHaveURL(/#\/atlas$/);
@@ -35,9 +35,10 @@ test.describe('v3 shell', () => {
     await expectNoErrors(guards);
   });
 
-  test('direct course entry starts at the very first lesson', async ({ page }) => {
+  test('the main button of the journey map starts at the very first lesson', async ({ page }) => {
     await openApp(page);
-    await page.getByRole('button', {name:/从第一课开始/}).click();
+    await page.getByTestId('open-atlas').click();
+    await page.getByTestId('course-resume').click();
     await expect(page).toHaveURL(/#\/w\/bits\/D01$/);
     await expect(page.getByTestId('level-page')).toHaveAttribute('data-lesson', 'D01');
   });
@@ -93,8 +94,7 @@ test.describe('v3 shell', () => {
         customLibraries: {},
       },
     });
-    await expect(page.getByTestId('home-overall-progress')).toContainText('2 / 73');
-    await expect(page.getByTestId('topbar-progress-badge')).toContainText('2/73');
+    await expect(page.getByTestId('topbar-progress-badge')).toContainText('检查点 2/73');
     await page.waitForFunction((key) => {
       const raw = localStorage.getItem(key);
       return raw !== null && JSON.parse(raw).version === 2;
@@ -106,7 +106,7 @@ test.describe('v3 shell', () => {
       key: V2_KEY,
       value: demoWorkspace({ completions: { D01: { lessonId: 'D01', completedAt: '2026-12-01T00:00:00.000Z', origin: 'user', hintsUsed: 0 } } }),
     });
-    await expect(page.getByTestId('home-overall-progress')).toContainText('1 / 73');
+    await expect(page.getByTestId('topbar-progress-badge')).toContainText('检查点 1/73');
     await page.getByTestId('settings-menu-btn').click();
     const download = page.waitForEvent('download');
     await page.getByTestId('export-json-btn').click();
@@ -116,11 +116,11 @@ test.describe('v3 shell', () => {
     await page.getByTestId('settings-menu-btn').click();
     await page.getByTestId('reset-progress-btn').click();
     await page.getByTestId('cancel-reset-btn').click();
-    await expect(page.getByTestId('home-overall-progress')).toContainText('1 / 73');
+    await expect(page.getByTestId('topbar-progress-badge')).toContainText('检查点 1/73');
     await page.getByTestId('settings-menu-btn').click();
     await page.getByTestId('reset-progress-btn').click();
     await page.getByTestId('confirm-reset-btn').click();
-    await expect(page.getByTestId('home-overall-progress')).toContainText('0 / 73');
+    await expect(page.getByTestId('topbar-progress-badge')).toContainText('检查点 0/73');
   });
 
   for (const size of [

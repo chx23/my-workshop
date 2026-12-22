@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ALL_LESSONS, LESSON_BY_ID, WORLD_BY_ID } from '../catalog.ts';
+import { ALL_LESSONS, WORLD_BY_ID } from '../catalog.ts';
 import { computeTrackProgress } from '../contracts.ts';
 import { APP_BY_ID } from '../apps.ts';
 import { chapterProgress } from '../chapters.ts';
@@ -10,6 +10,9 @@ import { fromEvent, navigate, type Route } from '../router.ts';
 import { exportWorkspaceJson, importWorkspaceJson } from '../storage.ts';
 import { useWorkspace, saveWorkspaceNow } from '../store.ts';
 import { usePrefs } from '../audio/prefs.ts';
+import { replayOpening } from '../exhibits/opening.ts';
+import { showExhibit } from '../exhibits/stand.ts';
+import { motionReduced } from '../transition/runtime.ts';
 import { Button, Modal, Segmented, toast } from '../ui/kit.tsx';
 
 function ChipMark() {
@@ -51,6 +54,16 @@ function SpeakerIcon({ on }: { on: boolean }) {
       ) : (
         <path d="M16 9.5l5 5M21 9.5l-5 5" />
       )}
+    </svg>
+  );
+}
+
+function SettingsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
     </svg>
   );
 }
@@ -127,7 +140,6 @@ export function TopBar({ route }: { route: Route }) {
   const progress = computeTrackProgress(ALL_LESSONS, ws.completions);
 
   const world = route.name === 'world' || route.name === 'level' ? WORLD_BY_ID[route.world].meta : null;
-  const lesson = route.name === 'level' ? LESSON_BY_ID[route.lessonId] : null;
 
   /** The course is on the disk before the new journey tells the other tabs to start again from there. */
   const startOver = (course: () => void, next: Journey) => {
@@ -182,9 +194,6 @@ export function TopBar({ route }: { route: Route }) {
       <nav className="topbar__crumbs" aria-label="当前位置">
         {world ? (
           <>
-            <span className="topbar__sep" aria-hidden>
-              /
-            </span>
             <button
               type="button"
               className="topbar__crumb"
@@ -197,50 +206,38 @@ export function TopBar({ route }: { route: Route }) {
         ) : null}
         {route.name === 'app' ? (
           <>
-            <span className="topbar__sep" aria-hidden>
-              /
-            </span>
             <span className="topbar__crumb topbar__crumb--here">{APP_BY_ID[route.appId].title}</span>
-          </>
-        ) : null}
-        {lesson ? (
-          <>
-            <span className="topbar__sep" aria-hidden>
-              /
-            </span>
-            <span className="topbar__crumb topbar__crumb--here">
-              <span className="mono">{lesson.kind === 'sandbox' ? '沙盒' : lesson.id}</span> {lesson.title}
-            </span>
           </>
         ) : null}
       </nav>
       <div className="topbar__right">
-        {world && <button type="button" className="topbar__crumb" onClick={e=>navigate({name:'map',view:'play/maze'},fromEvent(e))}>返回游戏机</button>}
-        <div className="topbar__progress" data-testid="topbar-progress-badge" title="大关与应用只算自己通过的；检查点包含看演示走完的">
-          <ProgressRing percent={earned.percent} />
-          <span>
-            大关 <span className="mono">{earned.completed}/{earned.total}</span>
-          </span>
-          <span className="topbar__count" key={progress.completed}>
-            检查点 <span className="mono">{progress.completed}/{progress.total}</span>
-          </span>
-          <span>
-            应用 <span className="mono">{apps.completed}/{apps.total}</span>
-          </span>
+        <div className="topbar__progress">
+          <button
+            type="button"
+            className="topbar__tool"
+            aria-label="学习进度，打开旅程图"
+            aria-describedby="topbar-tally"
+            onClick={(e) => navigate({ name: 'map', view: 'atlas' }, fromEvent(e))}
+          >
+            <span className="topbar__ring" key={progress.completed}>
+              <ProgressRing percent={earned.percent} />
+            </span>
+          </button>
+          <div id="topbar-tally" className="topbar__tally" data-testid="topbar-progress-badge">
+            <span>
+              大关 <span className="mono">{earned.completed}/{earned.total}</span>
+            </span>
+            <span>
+              检查点 <span className="mono">{progress.completed}/{progress.total}</span>
+            </span>
+            <span>
+              应用 <span className="mono">{apps.completed}/{apps.total}</span>
+            </span>
+          </div>
         </div>
-        <Segmented
-          aria-label="解锁方式"
-          data-guide="topbar-mode"
-          value={ws.unlockMode}
-          onChange={setUnlockMode}
-          options={[
-            { value: 'guided', label: '闯关', testId: 'unlock-guided' },
-            { value: 'demo', label: '全部解锁', testId: 'unlock-demo' },
-          ]}
-        />
         <button
           type="button"
-          className="topbar__sound"
+          className="topbar__tool"
           data-testid="sound-toggle-btn"
           data-sound={sound ? 'on' : 'off'}
           aria-pressed={sound}
@@ -251,18 +248,33 @@ export function TopBar({ route }: { route: Route }) {
           <SpeakerIcon on={sound} />
         </button>
         <div className="topbar__menu" ref={menuRef}>
-          <Button
-            size="sm"
-            variant="quiet"
+          <button
+            type="button"
+            className="topbar__tool"
+            data-guide="topbar-mode"
+            aria-label="设置"
+            title="设置"
             aria-expanded={menuOpen}
-            aria-haspopup="menu"
+            aria-haspopup="dialog"
             data-testid="settings-menu-btn"
             onClick={() => setMenuOpen((v) => !v)}
           >
-            设置
-          </Button>
+            <SettingsIcon />
+          </button>
           {menuOpen ? (
-            <div className="topbar__dropdown chip chip--strong" role="menu">
+            <div className="topbar__dropdown chip chip--strong" role="dialog" aria-label="设置">
+              <div className="topbar__dropdown-group">
+                <span className="faint">关卡</span>
+                <Segmented
+                  aria-label="解锁方式"
+                  value={ws.unlockMode}
+                  onChange={setUnlockMode}
+                  options={[
+                    { value: 'guided', label: '闯关', testId: 'unlock-guided' },
+                    { value: 'demo', label: '全部解锁', testId: 'unlock-demo' },
+                  ]}
+                />
+              </div>
               <div className="topbar__dropdown-group">
                 <span className="faint">画质</span>
                 <Segmented
@@ -292,7 +304,6 @@ export function TopBar({ route }: { route: Route }) {
               <MixFader channel="effects" />
               <button
                 type="button"
-                role="menuitem"
                 className="topbar__item"
                 data-testid="replay-guide-btn"
                 onClick={() => {
@@ -302,15 +313,29 @@ export function TopBar({ route }: { route: Route }) {
               >
                 重新看新手引导
               </button>
-              <button type="button" role="menuitem" className="topbar__item" data-testid="export-json-btn" onClick={doExport}>
+              {motionReduced() ? null : (
+                <button
+                  type="button"
+                  className="topbar__item"
+                  data-testid="replay-opening-btn"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    showExhibit(0);
+                    replayOpening();
+                    navigate({ name: 'map' });
+                  }}
+                >
+                  重看开场
+                </button>
+              )}
+              <button type="button" className="topbar__item" data-testid="export-json-btn" onClick={doExport}>
                 导出存档
               </button>
-              <button type="button" role="menuitem" className="topbar__item" onClick={() => fileRef.current?.click()}>
+              <button type="button" className="topbar__item" onClick={() => fileRef.current?.click()}>
                 导入存档
               </button>
               <button
                 type="button"
-                role="menuitem"
                 className="topbar__item topbar__item--danger"
                 data-testid="reset-progress-btn"
                 onClick={() => {

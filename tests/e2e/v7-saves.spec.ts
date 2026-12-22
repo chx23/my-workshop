@@ -75,7 +75,9 @@ test('two tabs share one save: neither loses what the other did, and a reset in 
   );
   await expect(other.getByTestId('topbar-progress-badge')).toContainText('检查点 1/');
   // the other one goes on with its own things and writes them
+  await other.getByTestId('settings-menu-btn').click();
   await other.getByTestId('unlock-guided').click();
+  await other.keyboard.press('Escape');
   await other.evaluate(() => (location.hash = '#/app/video'));
   await expect(other.locator('[data-app="video"]')).toBeVisible();
   await settle(other);

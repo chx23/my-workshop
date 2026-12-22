@@ -2,7 +2,8 @@
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  overflow: hidden;
+  /* clip, not hidden: focus must never scroll the page under its own title */
+  overflow: clip;
 }
 
 .nowebgl {
@@ -12,7 +13,9 @@
   color: var(--ink-2);
 }
 
-/* ================= top bar ================= */
+/* ================= top bar =================
+ * No bar: a mark and a place on the left, three instruments on the right, straight on the picture.
+ * Only what can be pressed takes the pointer, the scene has the rest. */
 .topbar {
   position: relative;
   z-index: 30;
@@ -20,83 +23,114 @@
   align-items: center;
   gap: 14px;
   height: var(--topbar-h);
-  padding: 0 clamp(20px,3vw,64px);
+  padding: 0 10px 0 16px;
   flex: none;
-  background: var(--wafer);
-  border-bottom: 1px solid var(--line);
+  pointer-events: none;
+}
+.topbar > * {
+  pointer-events: auto;
+}
+.topbar::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -14px;
+  background: linear-gradient(180deg, rgba(7, 8, 22, 0.82), rgba(7, 8, 22, 0.5) 60%, transparent);
+  pointer-events: none;
 }
 .topbar__brand {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 0;
+  padding: 6px 0;
   border: 0;
   background: none;
   color: var(--ink);
   font-weight: 700;
-  font-size: var(--t-md);
-  letter-spacing: 0.02em;
+  font-size: var(--t-lg);
+  letter-spacing: 0.015em;
   cursor: pointer;
+}
+.topbar__brand svg {
+  transition: rotate var(--dur-2) var(--ease-out);
+}
+.topbar__brand:hover svg {
+  rotate: 90deg;
 }
 .topbar__crumbs {
   display: flex;
   align-items: center;
-  gap: 10px;
   min-width: 0;
-  overflow: hidden;
-}
-.topbar__sep {
-  color: var(--ink-3);
 }
 .topbar__crumb {
-  padding: 0;
+  padding: 6px 0 6px 14px;
   border: 0;
+  border-left: 1px solid var(--line-strong);
   background: none;
   font-size: var(--t-sm);
   font-weight: 600;
+  line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
 }
 .topbar__crumb--here {
   color: var(--ink-2);
   cursor: default;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .topbar__right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 4px;
   margin-left: auto;
 }
-.topbar__progress {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--t-sm);
-  color: var(--ink-2);
-}
-.topbar__sound {
+.topbar__tool {
   display: inline-grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 38px;
+  height: 38px;
   padding: 0;
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: 50%;
   background: none;
   color: var(--ink-2);
   cursor: pointer;
-  transition:
-    color var(--dur-1) var(--ease-out),
-    background var(--dur-1) var(--ease-out);
+  transition: color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out);
 }
-.topbar__sound:hover {
+.topbar__tool:is(:hover, [aria-expanded='true']) {
   color: var(--ink);
-  background: rgba(160, 170, 255, 0.08);
+  background: rgba(181, 196, 213, 0.12);
 }
-.topbar__sound[data-sound='off'] {
+.topbar__tool[data-sound='off'] {
   color: var(--ink-3);
+}
+/* the ring says how far; the counts open under it */
+.topbar__progress {
+  position: relative;
+}
+.topbar__tally {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  display: grid;
+  gap: 5px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--film-strong);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  white-space: nowrap;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--dur-1), visibility var(--dur-1);
+  pointer-events: none;
+}
+.topbar__progress:is(:hover, :focus-within) .topbar__tally {
+  visibility: visible;
+  opacity: 1;
+}
+.topbar__tally .mono {
+  color: var(--ink);
 }
 .topbar__menu {
   position: relative;
@@ -152,8 +186,10 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  /* clip, not hidden: focus must never scroll the page under its own title */
-  overflow: clip;
+}
+/* The picture runs to the top edge of the window, under the mark and the instruments. */
+.page > :is(.stage-slot, .level-stage) {
+  top: calc(-1 * var(--topbar-h));
 }
 
 .world-panel__meter {
@@ -704,8 +740,8 @@
 .level-hint--new:last-of-type {
   animation: panel-in 480ms var(--ease-out) backwards;
 }
-.topbar__count {
-  display: inline-block;
+.topbar__ring {
+  display: grid;
   animation: count-pop 520ms cubic-bezier(0.2, 1.6, 0.3, 1);
 }
 @keyframes count-pop {
@@ -739,12 +775,8 @@
   body {
     overflow: auto;
   }
-  .topbar__crumbs,
-  .topbar__progress {
+  .topbar__crumbs {
     display: none;
-  }
-  .page {
-    overflow: visible;
   }
   .page--map,
   .page--world {
@@ -769,6 +801,7 @@
   .level-stage {
     position: relative;
     inset: auto;
+    top: auto;
     height: 46vh;
     left: 0 !important;
   }
@@ -853,10 +886,6 @@
 }
 
 /* v6 type hierarchy */
-.topbar__brand {font-size:var(--t-lg);letter-spacing:.015em}
-.topbar__crumb,.topbar__progress {font-size:var(--t-sm)}
-.topbar__count {color:var(--ink-2)}
-.world-panel__title,.level-hud__title {letter-spacing:.055em;font-weight:640}
 .level-hud__title small{font:500 var(--t-md) var(--font-code);color:var(--accent)}
 .level-goal,.level-hint,.level-steps,.level-contrast {font-size:var(--t-read);line-height:1.72}
 .level-steps li + li {margin-top:.5em}
@@ -867,7 +896,6 @@
 .level-side .autobar .seg__opt{padding-inline:7px}
 .level-side .autobar .btn{padding-inline:9px}
 .topbar__dropdown{max-height:calc(100vh - var(--topbar-h) - 22px);overflow:auto}
-@media (max-width:1150px){.topbar__count{display:none}.topbar__progress{font-size:var(--t-xs)}}
 
 .app button:active:not(:disabled) { translate: 0 1px; filter: brightness(1.13); transition-duration: 0s; }
 .app .trace-link:disabled { color: var(--ink-3); cursor: default; }
@@ -1152,9 +1180,9 @@
 .page--level[data-room]::before {
   content: '';
   position: absolute;
-  inset: 0 0 auto 0;
+  inset: calc(-1 * var(--topbar-h)) 0 auto 0;
   z-index: 5;
-  height: 170px;
+  height: calc(170px + var(--topbar-h));
   background: linear-gradient(180deg, rgba(8, 6, 6, 0.84), rgba(8, 6, 6, 0.66) 62%, transparent);
   pointer-events: none;
 }

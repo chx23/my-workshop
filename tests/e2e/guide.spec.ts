@@ -31,7 +31,8 @@ test.describe('first-run guide', () => {
     const guards = attachErrorGuards(page);
     await firstVisit(page, '#/');
     const welcome = page.getByTestId('guide-welcome');
-    await expect(welcome).toBeVisible();
+    // it lets the opening finish first
+    await expect(welcome).toBeVisible({ timeout: 20_000 });
     await expect(welcome).toContainText('欢迎来到像素之下');
     await expect(page.getByTestId('guide-next')).toBeFocused();
     expect(await audit(page)).toEqual([]);
@@ -64,7 +65,7 @@ test.describe('first-run guide', () => {
   });
 
   test('keys stay inside the guide: Tab cycles its buttons and the page does not react', async ({ page }) => {
-    await firstVisit(page, '#/', { prefs: { guide: { welcome: true } } });
+    await firstVisit(page, '#/', { prefs: { guide: { welcome: true }, opening: true } });
     const spot = page.getByTestId('guide-spotlight');
     await expect(spot).toBeVisible({ timeout: 10_000 });
     await page.keyboard.press('Tab');
@@ -79,7 +80,7 @@ test.describe('first-run guide', () => {
 
   test('Esc skips the whole guide, on every page', async ({ page }) => {
     await firstVisit(page, '#/');
-    await expect(page.getByTestId('guide-welcome')).toBeVisible();
+    await expect(page.getByTestId('guide-welcome')).toBeVisible({ timeout: 20_000 });
     // A stray click on the dimmed backdrop does not throw the guide away.
     await page.mouse.click(8, 400);
     await expect(page.getByTestId('guide-welcome')).toBeVisible();
@@ -152,7 +153,7 @@ test.describe('first-run guide', () => {
 
   test('reduced motion: the card and the light do not animate', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await firstVisit(page, '#/', { prefs: { guide: { welcome: true } } });
+    await firstVisit(page, '#/', { prefs: { guide: { welcome: true }, opening: true } });
     const spot = page.getByTestId('guide-spotlight');
     await expect(spot).toBeVisible({ timeout: 10_000 });
     expect(await spot.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');

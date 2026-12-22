@@ -1,10 +1,40 @@
-import { useEffect, useState } from 'react';
-import { Button, Segmented } from '../../../platform/ui/kit.tsx';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Button, ChipPanel, Segmented } from '../../../platform/ui/kit.tsx';
 import { ANY, BLANK, type Move, type TmRule } from '../engine/turing.ts';
 import { HALT, MAX_STATES, MOVES, START, normalizeStateName, ruleAt, symbolText, type TmTable, type TmTableAction } from '../levels/tmTable.ts';
 import './theory.css';
 
 const MOVE_TEXT: Record<Move, string> = { L: '左移', R: '右移', N: '不动' };
+
+/** The slim strip under a scene: the same controls, for the keyboard and for exact entry. */
+export function Strip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <ChipPanel className="th-dock th-strip" bodyClassName="th-dock__body" aria-label={label} data-testid="theory-panel">
+      {children}
+    </ChipPanel>
+  );
+}
+
+/** Pills to choose a tape, a map or a job, each with a dot for how it stands. */
+export function CasePicker({ label, cases, value, onPick, disabled, testId }: {
+  label: string;
+  cases: readonly { readonly text: ReactNode; readonly state?: 'pass' | 'fail'; readonly title?: string }[];
+  value: number;
+  onPick: (i: number) => void;
+  disabled?: boolean;
+  testId: string;
+}) {
+  return (
+    <div className="th-cases" role="group" aria-label={label}>
+      {cases.map((c, i) => (
+        <button key={i} type="button" className="th-case mono" aria-pressed={value === i} data-state={c.state} title={c.title} disabled={disabled} data-testid={`${testId}-${i}`} onClick={() => onPick(i)}>
+          <span className="th-case__dot" aria-hidden />
+          {c.text}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** Dispatches `step` on a timer while `playing` is set. */
 export function usePlayback(playing: boolean, step: () => void, intervalMs = 620): void {
@@ -88,10 +118,14 @@ export interface TmTableEditorProps {
   readonly currentState?: string;
   readonly testId: string;
   readonly suggestions?: readonly string[];
+  /** Lay the rows side by side, for the strip under a scene. */
+  readonly flow?: boolean;
+  /** Shown in place of the editor while no cell is chosen (strip only). */
+  readonly idle?: ReactNode;
 }
 
 /** Rows = states, columns = symbols. Click a cell, then pick what to write, where to move and the next state. */
-export function TmTableEditor({ table, dispatch, disabled, active, currentState, testId, suggestions = [] }: TmTableEditorProps) {
+export function TmTableEditor({ table, dispatch, disabled, active, currentState, testId, suggestions = [], flow = false, idle }: TmTableEditorProps) {
   const [draftName, setDraftName] = useState('');
   const sel = table.selected;
   const selRule = sel ? ruleAt(table, sel.state, sel.read) : undefined;
@@ -109,16 +143,20 @@ export function TmTableEditor({ table, dispatch, disabled, active, currentState,
   };
 
   return (
-    <div className="th-table" data-testid={testId}>
-      <div className="th-grid" style={{ gridTemplateColumns: `minmax(84px, auto) repeat(${table.alphabet.length}, minmax(0, 1fr))` }} role="group" aria-label="状态表">
-        <div className="th-grid__corner">状态 \ 读到</div>
-        {table.alphabet.map((s) => (
-          <div key={s} className="th-grid__colhead mono">
-            {symbolText(s)}
-          </div>
-        ))}
+    <div className={flow ? 'th-table th-table--flow' : 'th-table'} data-testid={testId}>
+      <div className="th-grid" style={flow ? undefined : { gridTemplateColumns: `minmax(84px, auto) repeat(${table.alphabet.length}, minmax(0, 1fr))` }} role="group" aria-label="状态表">
+        {flow ? null : (
+          <>
+            <div className="th-grid__corner">状态 \ 读到</div>
+            {table.alphabet.map((s) => (
+              <div key={s} className="th-grid__colhead mono">
+                {symbolText(s)}
+              </div>
+            ))}
+          </>
+        )}
         {table.states.map((state) => (
-          <div key={state} className="th-grid__row" style={{ display: 'contents' }}>
+          <div key={state} className="th-grid__row" style={flow ? undefined : { display: 'contents' }}>
             <div className="th-grid__rowhead" data-current={state === currentState ? 'true' : undefined}>
               <span className="mono">{state}</span>
               {state !== START ? (
@@ -151,6 +189,8 @@ export function TmTableEditor({ table, dispatch, disabled, active, currentState,
                   onClick={() => (isSel ? dispatch({ type: 'deselect' }) : dispatch({ type: 'select', state, read }))}
                   title={r ? `${state} 读到 ${symbolText(read)}：写 ${symbolText(r.write)}，${MOVE_TEXT[r.move]}，进入 ${r.next}` : `${state} 读到 ${symbolText(read)}：还没有规则（会卡住）`}
                 >
+                  <span className="sr-only">{`${state} 读到 ${symbolText(read)}：`}</span>
+                  {flow ? <span className="th-cell__r">{symbolText(read)}</span> : null}
                   {r ? (
                     <>
                       <span className="th-cell__w">{symbolText(r.write)}</span>
@@ -191,14 +231,14 @@ export function TmTableEditor({ table, dispatch, disabled, active, currentState,
             <Segmented aria-label="下一个状态" value={selRule?.next ?? ''} onChange={(next) => set({ next })} options={nextOptions.map((s) => ({ value: s, label: <span className="mono">{s}</span>, testId: `${testId}-next-${s}` }))} />
           </div>
           <div className="th-edit__row">
-            <span className="faint">没有规则的格子：机器走到这里就卡住。</span>
+            {flow ? null : <span className="faint">没有规则的格子：机器走到这里就卡住。</span>}
             <span className="th-spacer" />
             <Button size="sm" variant="quiet" disabled={disabled || !selRule} onClick={() => dispatch({ type: 'clearRule', state: sel.state, read: sel.read })} data-testid={`${testId}-clear`}>
               清除这条规则
             </Button>
           </div>
         </div>
-      ) : (
+      ) : flow ? (idle ?? null) : (
         <p className="th-note">点表格里的一格，设定“在这个状态读到这个符号时”机器做什么。</p>
       )}
 
@@ -207,7 +247,7 @@ export function TmTableEditor({ table, dispatch, disabled, active, currentState,
           className="th-input mono"
           value={draftName}
           maxLength={10}
-          placeholder="新状态名，例如 FLIP"
+          placeholder={flow ? '新状态名' : '新状态名，例如 FLIP'}
           disabled={disabled || full}
           data-testid={`${testId}-new-state`}
           onChange={(e) => setDraftName(e.target.value)}

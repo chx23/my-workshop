@@ -42,9 +42,6 @@ export function armTip(pose: ArmPose, l1: number, l2: number, ls: number): [numb
 
 /** Seconds after a step at which the stylus touches the cell and the new symbol appears. */
 export const ETCH_AT = 0.14;
-/** Seconds after a step at which the carriage and tape start gliding to the new head cell. */
-export const GLIDE_AT = 0.2;
-
 /** 0..1 dip of the stylus around the etch moment (down, touch, back up). */
 export function etchDip(t: number): number {
   if (t < 0 || t > 0.34) return 0;

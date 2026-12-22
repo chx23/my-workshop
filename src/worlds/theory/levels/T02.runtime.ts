@@ -1,5 +1,6 @@
 import type { GradeCheck, GradeResult, TimedAction } from '../../../platform/contracts.ts';
-import { parseBareBones, runBareBones, type BbOp, type BbParse, type BbRun } from '../engine/barebones.ts';
+import { parseBareBones, runBareBones, type BbParse, type BbRun } from '../engine/barebones.ts';
+import { BB_KINDS, headerOf, insertAfter, linesOf, partner, printLines, removeLine, type BbKind, type BbLine } from './bbEdit.ts';
 import { gradeFromChecks, isIntIn, isRecord, isStr, scriptBuilder, setAt } from './common.ts';
 
 /** T02 Bare Bones: copy X to Y keeping X, then Z ← X × Y, using only clear/incr/decr/while. */
@@ -55,6 +56,12 @@ export const T02_TASKS: readonly BbTask[] = [
 export const SOURCE_MAX = 4000;
 export const VIEW_LIMIT = 4000;
 export const GRADE_LIMIT = 20_000;
+/** Counters that can be named on the plates; the text may use any other name. */
+export const LETTERS: readonly string[] = ['X', 'Y', 'Z', 'T', 'W'];
+/** A counter holds this many balls. */
+export const TUBE_MAX = 10;
+/** Places in the rack. */
+export const PLATES_MAX = 24;
 
 export interface T02State {
   readonly task: number;
@@ -63,6 +70,12 @@ export interface T02State {
   readonly step: number;
   readonly playing: boolean;
   readonly tick: number;
+  /** New plates go in behind this one; −1 is the top of the rack. */
+  readonly cursor: number;
+  /** The counter the next plate will be about. */
+  readonly letter: string;
+  /** Rings the player put round the tubes: where will each counter end up? */
+  readonly bets: Readonly<Record<string, number>>;
 }
 
 export type T02Action =
@@ -74,13 +87,25 @@ export type T02Action =
   | { readonly type: 'reset' }
   | { readonly type: 'toEnd' }
   | { readonly type: 'play' }
-  | { readonly type: 'pause' };
+  | { readonly type: 'pause' }
+  | { readonly type: 'cursor'; readonly at: number }
+  | { readonly type: 'letter'; readonly name: string }
+  | { readonly type: 'insert'; readonly kind: BbKind }
+  | { readonly type: 'remove' }
+  | { readonly type: 'rename'; readonly at: number }
+  | { readonly type: 'bet'; readonly name: string; readonly value: number };
+
+function linesIn(source: string): BbLine[] | null {
+  const p = parseCached(source);
+  return p.ok ? linesOf(p.program.ops) : null;
+}
 
 export function createT02State(draft?: unknown): T02State {
-  const base: T02State = { task: 0, sources: T02_TASKS.map((t) => t.starter), caseIndex: 0, step: 0, playing: false, tick: 0 };
+  const base: T02State = { task: 0, sources: T02_TASKS.map((t) => t.starter), caseIndex: 0, step: 0, playing: false, tick: 0, cursor: -1, letter: 'X', bets: {} };
   if (!isRecord(draft) || !Array.isArray(draft.sources) || draft.sources.length !== T02_TASKS.length) return base;
   if (!draft.sources.every((s) => isStr(s, SOURCE_MAX)) || !isIntIn(draft.task, 0, T02_TASKS.length - 1)) return base;
-  return { ...base, task: draft.task, sources: draft.sources as string[] };
+  const sources = draft.sources as string[];
+  return { ...base, task: draft.task, sources, cursor: (linesIn(sources[draft.task])?.length ?? 0) - 1 };
 }
 
 export function serializeT02(s: T02State): unknown {
@@ -116,28 +141,19 @@ export function lastStep(s: T02State): number {
   return r?.frames ? r.frames.length - 1 : 0;
 }
 
-/** The op about to run at the current step, if any. */
-export function currentOp(s: T02State): BbOp | null {
-  const r = viewRun(s);
-  const p = parseCached(s.sources[s.task]);
-  if (!r?.frames || !p.ok) return null;
-  const f = r.frames[Math.min(s.step, r.frames.length - 1)];
-  return p.program.ops[f.pc] ?? null;
-}
-
 export function reduceT02(s: T02State, a: T02Action): T02State {
   const last = lastStep(s);
   switch (a.type) {
     case 'task':
       if (!isIntIn(a.index, 0, T02_TASKS.length - 1) || a.index === s.task) return s;
-      return { ...s, task: a.index, caseIndex: 0, step: 0, playing: false };
+      return { ...s, task: a.index, caseIndex: 0, step: 0, playing: false, bets: {}, letter: 'X', cursor: (linesIn(s.sources[a.index])?.length ?? 0) - 1 };
     case 'edit':
       if (!isIntIn(a.task, 0, T02_TASKS.length - 1) || typeof a.source !== 'string' || a.source.length > SOURCE_MAX) return s;
       if (a.source === s.sources[a.task]) return s;
-      return { ...s, sources: setAt(s.sources, a.task, a.source), step: a.task === s.task ? 0 : s.step, playing: false };
+      return { ...s, sources: setAt(s.sources, a.task, a.source), step: a.task === s.task ? 0 : s.step, playing: false, cursor: a.task === s.task ? (linesIn(a.source)?.length ?? 0) - 1 : s.cursor };
     case 'case':
       if (!isIntIn(a.index, 0, T02_TASKS[s.task].publicCases.length - 1)) return s;
-      return { ...s, caseIndex: a.index, step: 0, playing: false };
+      return { ...s, caseIndex: a.index, step: 0, playing: false, bets: {} };
     case 'step':
       if (s.step >= last) return s.playing ? { ...s, playing: false } : s;
       return { ...s, step: s.step + 1, playing: s.playing && s.step + 1 < last, tick: s.tick + 1 };
@@ -152,6 +168,42 @@ export function reduceT02(s: T02State, a: T02Action): T02State {
       return s.step >= last ? { ...s, step: 0, playing: true } : { ...s, playing: true };
     case 'pause':
       return s.playing ? { ...s, playing: false } : s;
+    case 'letter':
+      return LETTERS.includes(a.name) && a.name !== s.letter ? { ...s, letter: a.name } : s;
+    case 'cursor': {
+      const lines = linesIn(s.sources[s.task]);
+      return lines && isIntIn(a.at, -1, lines.length - 1) && a.at !== s.cursor ? { ...s, cursor: a.at } : s;
+    }
+    case 'bet':
+      if (!T02_TASKS[s.task].shown.includes(a.name) || !isIntIn(a.value, 0, TUBE_MAX) || s.bets[a.name] === a.value) return s;
+      return { ...s, bets: { ...s.bets, [a.name]: a.value } };
+    case 'insert':
+    case 'remove':
+    case 'rename': {
+      const source = s.sources[s.task];
+      const lines = linesIn(source);
+      if (!lines) return s;
+      let next: BbLine[];
+      let cursor = Math.min(s.cursor, lines.length - 1);
+      if (a.type === 'insert') {
+        if (!BB_KINDS.includes(a.kind) || lines.length >= PLATES_MAX) return s;
+        next = insertAfter(lines, cursor, a.kind, s.letter);
+        cursor += 1;
+      } else if (a.type === 'remove') {
+        if (cursor < 0) return s;
+        const first = Math.min(cursor, partner(lines, cursor));
+        next = removeLine(lines, cursor);
+        cursor = first - 1;
+      } else {
+        const line = lines[a.at];
+        if (!line || line.kind === 'end') return s;
+        cursor = a.at;
+        next = setAt(lines, a.at, { ...line, name: LETTERS[(LETTERS.indexOf(line.name) + 1) % LETTERS.length] });
+      }
+      const text = printLines(headerOf(source), next);
+      if (text.length > SOURCE_MAX) return s;
+      return { ...s, sources: setAt(s.sources, s.task, text), step: 0, playing: false, cursor };
+    }
     default:
       return s;
   }
@@ -216,7 +268,7 @@ const SOLUTIONS: readonly (readonly { code: string; caption: string }[])[] = [
     },
     {
       code: 'clear Z;\nwhile X not 0 do;\n  clear W;\n  while Y not 0 do;\n    incr Z;\n    incr W;\n    decr Y;\n  end;\n  while W not 0 do;\n    incr Y;\n    decr W;\n  end;\n  decr X;\nend;',
-      caption: '再用 W 把 Y 恢复，下一圈还要用。这就是课本图 12.4。',
+      caption: '再用 W 把 Y 恢复，下一圈还要用。这就是教材图 12.4。',
     },
   ],
 ];
@@ -224,11 +276,11 @@ const SOLUTIONS: readonly (readonly { code: string; caption: string }[])[] = [
 export function autoSolveT02(start: T02State): TimedAction<T02Action>[] {
   const b = scriptBuilder(start, reduceT02);
   T02_TASKS.forEach((task, i) => {
-    b.push({ type: 'task', index: i }, i === 0 ? 500 : 1000, i === 0 ? '第一题：复制。Bare Bones 没有赋值语句，只能一个一个地加减。' : '第二题：乘法。乘法就是重复做加法。');
+    b.push({ type: 'task', index: i }, i === 0 ? 500 : 1000, i === 0 ? '第一题：复制。没有 Y = X 这种写法，只能一个一个地加减。' : '第二题：乘法。乘法就是重复做加法。');
     for (const chunk of SOLUTIONS[i]) b.push({ type: 'edit', task: i, source: `${task.starter}${chunk.code}\n` }, 1700, chunk.caption);
     b.push({ type: 'case', index: 0 }, 700, `用 ${caseText(task.publicCases[0].init)} 试跑。`);
     const steps = Math.min(6, lastStep(b.state));
-    for (let k = 0; k < steps; k += 1) b.push({ type: 'step' }, 550, k === 0 ? '单步走几下，看右边的计数器怎样增减。' : '执行下一条语句。');
+    for (let k = 0; k < steps; k += 1) b.push({ type: 'step' }, 550, k === 0 ? '单步走几下，看管子里的珠子怎样增减。' : '执行下一条语句。');
     b.push({ type: 'toEnd' }, 1200, i === 0 ? '跑到底：X 还是 3，Y 也变成了 3。' : '跑到底：Z = 2 × 3 = 6。两题都写好了，可以提交。');
   });
   return b.actions;

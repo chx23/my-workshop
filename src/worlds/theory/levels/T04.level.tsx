@@ -1,5 +1,6 @@
 import type { LevelModule } from '../../../platform/contracts.ts';
-import { T04Scene } from '../scenes/T04Scene.tsx';
+import { VaultScene } from '../scenes/vault/VaultScene.tsx';
+import { VAULT_CAMERAS, VAULT_KEEPSAKES, VAULT_SETS } from '../scenes/vault/layout.ts';
 import { T04Panel } from '../ui/T04Panel.tsx';
 import { autoSolveT04, createT04State, gradeT04, reduceT04, serializeT04, type T04Action, type T04State } from './T04.runtime.ts';
 
@@ -8,7 +9,7 @@ const T04: LevelModule<T04State, T04Action> = {
   layout: 'stage',
   brief: {
     goal: '在两张地图上找出最短的环游路线，再估算城市变多时穷举要检查多少条路线、花多长时间。',
-    steps: ['课件的 4 座城市：从 A 出发走遍 B、C、D 再回到 A', '6 座城市：同样找最短路线', '路线爆炸：拖动城市数，看对数塔怎样长高，回答两道估算题'],
+    steps: ['课件的 4 座城市：把绳子从 A 拉过 B、C、D，再回到 A', '6 座城市：同样拉出最短的一圈，再让机器全量一遍', '更多的城：先猜，再把拉杆推到头，看门后面堆起多少条路线'],
     hints: [
       '4 座城市只有 3 条不同的路线，挨个量一遍就行。',
       '6 座城市有 60 条路线。先沿着外圈走，再想想中间那座城市插在哪两座之间最省路。',
@@ -16,7 +17,7 @@ const T04: LevelModule<T04State, T04Action> = {
     ],
     contrast: {
       course: '课件用 4 座城市的图说明路线数是 (N−1)!，69! 约 1.71×10^98，并指出“猜一条再验证”只要多项式时间，这就是 NP。',
-      here: '你先亲手比较几条路线，再看对数塔：每多一座城市，塔就要再长一截。这里按“倒着走算同一条”计数，是 (n−1)!/2。',
+      here: '每条路线占一只 10 厘米的盒子。你推拉杆加城市，盒子从一面墙堆成一座比珠穆朗玛峰还高的山。这里按“倒着走算同一条”计数，是 (n−1)!/2。',
     },
     takeaway: '穷举的路线数按阶乘增长，城市稍多就算不完；但验证一条给定路线够不够短很快。能否快速“找到”而不只是“验证”，就是 P 对 NP。',
   },
@@ -25,12 +26,15 @@ const T04: LevelModule<T04State, T04Action> = {
   grade: gradeT04,
   autoSolve: autoSolveT04,
   serializeDraft: serializeT04,
-  Scene: T04Scene,
+  stageKey: 'vault',
+  set: VAULT_SETS[0],
+  keepsakes: VAULT_KEEPSAKES,
+  Scene: VaultScene,
   Panel: T04Panel,
-  camera: { position: [2.2, 7.8, 11.5], target: [2.2, -0.6, -0.8] },
+  camera: VAULT_CAMERAS[0],
   intro: [
-    { position: [-3, 5, 6], target: [-2.6, 0, 0], durationMs: 2400, caption: '旅行商要从 A 出发，走遍每座城市一次再回家，路越短越好。' },
-    { position: [3, 4.5, 3], target: [0.4, 2.5, -4.6], durationMs: 2400, caption: '后面这排塔，每一层表示路线数再乘 10。' },
+    { position: [-3.4, 5.2, 9.4], target: [-3.6, 1.8, 0.6], durationMs: 2400, caption: '旅行商要从 A 出发，每座城去一次再回家，路越短越好。' },
+    { position: [2.4, 4.4, 9.8], target: [2.6, 3.4, -6], durationMs: 2400, caption: '墙上每一只盒子装一条可能的路线。城市一多，这面墙就装不下了。' },
   ],
 };
 

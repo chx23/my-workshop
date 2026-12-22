@@ -131,6 +131,11 @@ export function describeRule(r: TmRule): string {
   return `${r.state} 读到 ${sym(r.read)}：写 ${sym(r.write)}，${mv}，进入 ${r.next}`;
 }
 
+/** A symbol as spoken in a sentence. */
+export function symbolName(s: string): string {
+  return s === BLANK ? '空白' : `「${s}」`;
+}
+
 export function symbolText(s: string): string {
   return s === BLANK ? '␣' : s;
 }

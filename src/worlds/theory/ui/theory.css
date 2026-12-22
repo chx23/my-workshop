@@ -72,15 +72,6 @@
 .th-note[data-tone='gold'] {
   color: var(--gold);
 }
-.th-task {
-  margin: 0;
-  color: var(--ink);
-  font-size: var(--t-md);
-}
-.th-task strong {
-  color: var(--gold);
-  font-weight: 600;
-}
 .th-label {
   color: var(--ink-3);
   font-size: var(--t-xs);
@@ -215,6 +206,19 @@
   overflow: hidden;
   transition: background var(--dur-1), box-shadow var(--dur-1);
 }
+/* in the full table a column is too narrow for a whole rule: what is written and moved above, the next state below */
+.th-table:not(.th-table--flow) .th-cell {
+  flex-wrap: wrap;
+  align-content: center;
+  row-gap: 0;
+  height: 46px;
+  padding: 0 2px;
+  line-height: 1.35;
+}
+.th-table:not(.th-table--flow) .th-cell__n {
+  flex: 0 0 100%;
+  letter-spacing: -0.04em;
+}
 .th-cell[data-empty='true'] {
   background: rgba(7, 8, 22, 0.5);
 }
@@ -321,29 +325,6 @@
 }
 
 /* ---------- Bare Bones workbench ---------- */
-.th-bb__editor {
-  flex: 1 1 50%;
-  min-height: 200px;
-  display: flex;
-  flex-direction: column;
-}
-.th-bb__editor > .chip__body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.th-bb__editor > .chip__body > .code {
-  flex: 1;
-  min-height: 0;
-}
-.th-bb__editor .chip__head .tabs {
-  padding: 0;
-}
-.th-bb__editor .chip__title {
-  flex: 1;
-}
 .th-errors {
   margin: 0;
   padding: 0;
@@ -374,15 +355,6 @@
 }
 
 /* ---------- choice questions ---------- */
-.th-q {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.th-q__text {
-  margin: 0;
-  color: var(--ink);
-}
 .th-choices {
   display: flex;
   flex-wrap: wrap;
@@ -413,69 +385,6 @@
   cursor: default;
 }
 
-/* ---------- code / data blocks ---------- */
-.th-code {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: rgba(7, 8, 22, 0.6);
-  box-shadow: inset 0 0 0 1px var(--line);
-  color: var(--ink-2);
-  font-family: var(--font-code);
-  font-size: var(--t-xs);
-  line-height: 1.5;
-  white-space: pre-wrap;
-}
-.th-kv {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 12px;
-  align-items: center;
-}
-.th-kv > span:nth-child(odd) {
-  color: var(--ink-3);
-  font-size: var(--t-xs);
-}
-.th-table-plain {
-  border-collapse: collapse;
-  font-size: var(--t-xs);
-}
-.th-table-plain th,
-.th-table-plain td {
-  padding: 2px 8px;
-  text-align: right;
-  border-bottom: 1px solid rgba(160, 170, 255, 0.06);
-}
-.th-table-plain th {
-  color: var(--ink-3);
-  font-weight: 500;
-}
-.th-table-plain td {
-  color: var(--ink-2);
-}
-.th-table-plain tr[data-last='true'] td {
-  color: var(--gold);
-}
-
-/* ---------- T03 mirror room dock ---------- */
-.th-t03 {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: 18px;
-}
-.th-choices--col {
-  flex-direction: column;
-}
-.th-choices--col .th-choice {
-  font-size: var(--t-xs);
-}
-
-/* ---------- T04 growth tab ---------- */
-.th-t04g {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 18px;
-}
 .th-dock .chip__head .tabs {
   padding: 0;
 }
@@ -485,4 +394,80 @@
   min-width: 112px;
   color: var(--ink-2);
   font-size: var(--t-sm);
+}
+
+/* ---------- slim strip for chapters whose scene carries the controls ---------- */
+.th-strip > .chip__body {
+  gap: 8px;
+  padding: 9px 14px 10px;
+}
+.th-strip .tabs {
+  padding: 0;
+}
+.th-strip .th-run__count {
+  margin-left: 4px;
+}
+/* the rules already stand in the scene; the list stays for screen readers */
+.th-strip .th-rules {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.th-table--flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.th-table--flow > .th-edit,
+.th-table--flow > .th-row {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+.th-table--flow .th-addstate {
+  align-self: start;
+}
+.th-table--flow .th-addstate .th-input {
+  width: 96px;
+  height: 28px;
+}
+.th-table--flow .th-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.th-table--flow .th-grid__row {
+  display: flex;
+  gap: 3px;
+}
+.th-table--flow .th-grid__rowhead {
+  min-width: 64px;
+}
+.th-table--flow .th-cell {
+  width: 74px;
+  height: 28px;
+}
+.th-table--flow .th-cell__r {
+  color: var(--ink-3);
+}
+.th-table--flow .th-edit {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 5px 10px;
+}
+.th-table--flow .th-edit__label {
+  width: auto;
+}
+.th-strip .th-bb {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  height: min(210px, 26vh);
+}
+.th-strip .th-vars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }

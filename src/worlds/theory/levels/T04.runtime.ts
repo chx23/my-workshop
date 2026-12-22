@@ -1,5 +1,5 @@
 import type { GradeCheck, GradeResult, TimedAction } from '../../../platform/contracts.ts';
-import { COURSE_MAP, bruteForce, countTours, log10Big, mapFromPoints, sciText, tourLength, validTour, type TspMap, type TspSolution } from '../engine/tsp.ts';
+import { COURSE_MAP, bruteForce, citiesWithin, countTours, log10Big, mapFromPoints, sciText, tourLength, validTour, type TspMap, type TspSolution } from '../engine/tsp.ts';
 import { gradeFromChecks, isIntIn, isRecord, scriptBuilder, setAt } from './common.ts';
 
 /**
@@ -64,6 +64,14 @@ export interface T04State {
   readonly q1: number | null;
   readonly q2: number | null;
   readonly tick: number;
+  /** Routes the player has closed on each map, one direction each. */
+  readonly found: readonly (readonly string[])[];
+  /** Maps on which the machine has measured every route. */
+  readonly surveyed: readonly boolean[];
+  /** Index into SPEEDS: how much faster than a billion routes a second. */
+  readonly speed: number;
+  /** The most cities the lever has been pushed to. */
+  readonly reach: number;
 }
 
 export type T04Action =
@@ -73,7 +81,25 @@ export type T04Action =
   | { readonly type: 'clearPath' }
   | { readonly type: 'setN'; readonly n: number }
   | { readonly type: 'q1'; readonly index: number }
-  | { readonly type: 'q2'; readonly index: number };
+  | { readonly type: 'q2'; readonly index: number }
+  /** Let the machine measure every route of the map. */
+  | { readonly type: 'survey' }
+  | { readonly type: 'speed'; readonly index: number };
+
+/** Machines so many times faster than CHECKS_PER_SECOND. */
+export const SPEEDS: readonly number[] = [1, 2, 10, 100, 1000];
+/** An hour is how long anyone is willing to wait at the lever. */
+export const PATIENCE = 3600;
+
+export function citiesInTime(speed: number): number {
+  return citiesWithin(PATIENCE, CHECKS_PER_SECOND * speed);
+}
+
+/** A tour and its reverse are one route: the direction that names the smaller neighbour first stands for both. */
+export function routeKey(tour: readonly number[]): string {
+  const back = [tour[0], ...tour.slice(1).reverse()];
+  return (tour[1] < back[1] ? tour : back).join('-');
+}
 
 const solved = new Map<number, TspSolution>();
 export function solutionOf(round: number): TspSolution {
@@ -90,13 +116,15 @@ function validPath(p: unknown, n: number): p is number[] {
 }
 
 export function createT04State(draft?: unknown): T04State {
-  const base: T04State = { round: 0, paths: TSP_ROUNDS.map(() => [0]), n: 4, q1: null, q2: null, tick: 0 };
+  const base: T04State = { round: 0, paths: TSP_ROUNDS.map(() => [0]), n: 4, q1: null, q2: null, tick: 0, found: TSP_ROUNDS.map(() => []), surveyed: TSP_ROUNDS.map(() => false), speed: 0, reach: 4 };
   if (!isRecord(draft) || !Array.isArray(draft.paths) || draft.paths.length !== TSP_ROUNDS.length) return base;
   if (!draft.paths.every((p, i) => validPath(p, TSP_ROUNDS[i].map.names.length))) return base;
   if (!isIntIn(draft.round, 0, TSP_ROUNDS.length) || !isIntIn(draft.n, N_MIN, N_MAX)) return base;
   const q1 = isIntIn(draft.q1, 0, Q1_CHOICES.length - 1) ? draft.q1 : null;
   const q2 = isIntIn(draft.q2, 0, Q2_CHOICES.length - 1) ? draft.q2 : null;
-  return { ...base, round: draft.round, paths: draft.paths as number[][], n: draft.n, q1, q2 };
+  const paths = draft.paths as number[][];
+  const found = paths.map((p, i) => (p.length === TSP_ROUNDS[i].map.names.length ? [routeKey(p)] : []));
+  return { ...base, round: draft.round, paths, n: draft.n, q1, q2, found, reach: draft.n };
 }
 
 export function serializeT04(s: T04State): unknown {
@@ -122,18 +150,25 @@ export function reduceT04(s: T04State, a: T04Action): T04State {
       if (!inMap) return s;
       const n = TSP_ROUNDS[r].map.names.length;
       if (!isIntIn(a.city, 0, n - 1) || path.includes(a.city)) return s;
-      return put([...path, a.city]);
+      const next = [...path, a.city];
+      if (next.length < n) return put(next);
+      const key = routeKey(next);
+      return { ...put(next), found: s.found[r].includes(key) ? s.found : setAt(s.found, r, [...s.found[r], key]) };
     }
     case 'undo':
       return inMap && path.length > 1 ? put(path.slice(0, -1)) : s;
     case 'clearPath':
       return inMap && path.length > 1 ? put([0]) : s;
     case 'setN':
-      return isIntIn(a.n, N_MIN, N_MAX) && a.n !== s.n ? { ...s, n: a.n, tick: s.tick + 1 } : s;
+      return isIntIn(a.n, N_MIN, N_MAX) && a.n !== s.n ? { ...s, n: a.n, tick: s.tick + 1, reach: Math.max(s.reach, a.n) } : s;
     case 'q1':
       return isIntIn(a.index, 0, Q1_CHOICES.length - 1) ? { ...s, q1: a.index } : s;
     case 'q2':
       return isIntIn(a.index, 0, Q2_CHOICES.length - 1) ? { ...s, q2: a.index } : s;
+    case 'survey':
+      return inMap && !s.surveyed[r] ? { ...s, surveyed: setAt(s.surveyed, r, true), tick: s.tick + 1 } : s;
+    case 'speed':
+      return isIntIn(a.index, 0, SPEEDS.length - 1) && a.index !== s.speed ? { ...s, speed: a.index } : s;
     default:
       return s;
   }

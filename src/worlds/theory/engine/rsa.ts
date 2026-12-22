@@ -1,6 +1,9 @@
 /**
- * Small-prime RSA (Brookshear §12.6). Course example: p = 7, q = 13, n = 91, e = 5, d = 29;
- * message 10111 (23) encrypts to 100 (4) and decrypts back to 23.
+ * RSA with small primes. The level works with p = 5, q = 19, n = 95, e = 5, d = 29.
+ *
+ * The textbook's own pair is 7 and 13 (Brookshear §12.6: n = 91, e = 5, d = 29). It will not do here:
+ * every exponent that works on 91 undoes itself (e·e leaves 1 on division by 12), so the published
+ * key would open the lock it has just shut.
  *
  * All arithmetic is bigint so m^e can be shown exactly when it is small enough to print.
  */
@@ -140,4 +143,17 @@ export function decrypt(c: bigint, d: bigint, n: bigint): bigint {
   return modPow(c, d, n);
 }
 
-export const COURSE_KEYS: RsaKeys = { p: 7n, q: 13n, n: 91n, phi: 72n, e: 5n, d: 29n };
+export const COURSE_KEYS: RsaKeys = { p: 5n, q: 19n, n: 95n, phi: 72n, e: 5n, d: 29n };
+
+/**
+ * What someone without the private key can do: try 1, 2, 3, … as the opening exponent until every
+ * message comes back. With a modulus this small it is over after a few dozen tries.
+ */
+export function triesToOpen(e: bigint, n: bigint, limit = 1000): number | null {
+  for (let d = 1; d <= limit; d += 1) {
+    let all = true;
+    for (let m = 2n; m < n && all; m += 1n) all = modPow(modPow(m, e, n), BigInt(d), n) === m;
+    if (all) return d;
+  }
+  return null;
+}

@@ -175,6 +175,11 @@ export function diagonalize(d: Decider): Diagonal {
   return { decider: d, program, says, why, actual, contradiction: really !== null && really !== says };
 }
 
+/** What new_halting does once its judge has answered `x`, whatever judge that was: 1 keeps it turning, 0 lets it stop. */
+export function afterAnswer(x: 0 | 1): BbDecision {
+  return decideTermination(bb(NEW_HALTING_LOOP), { X: x });
+}
+
 export type Cell = 'halts' | 'loops' | 'unknown';
 
 export interface DiagonalTable {

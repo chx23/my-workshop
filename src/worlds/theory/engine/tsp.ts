@@ -48,12 +48,14 @@ export function log10Big(x: bigint): number {
   return Math.log10(head) + (s.length - Math.min(15, s.length));
 }
 
-/** "1.71×10^98" style text for big counts; plain digits below 10^6. */
+/** "1.71×10^98" style text for big counts, rounded to two decimals; plain digits below 10^6. */
 export function sciText(x: bigint): string {
   if (x < 1_000_000n) return x.toString();
   const e = x.toString().length - 1;
-  const mant = Number(x.toString().slice(0, 3)) / 100;
-  return `${mant.toFixed(2)}×10^${e}`;
+  const unit = 10n ** BigInt(e - 2);
+  const hundredths = (x + unit / 2n) / unit;
+  // 9.996 rounds up to ten, which is one power more
+  return hundredths === 1000n ? `1.00×10^${e + 1}` : `${(Number(hundredths) / 100).toFixed(2)}×10^${e}`;
 }
 
 /** Checks that `tour` lists every city exactly once starting at 0 (the return home is implied). */
@@ -112,4 +114,17 @@ export function reverseTour(tour: readonly number[]): number[] {
 /** The NP side: checking one proposed tour against a budget is fast (linear in n). */
 export function verifyWithinBudget(map: TspMap, tour: readonly number[], budget: number): boolean {
   return validTour(map, tour) && tourLength(map, tour) <= budget;
+}
+
+/** The most cities whose tours can all be measured in `seconds` at `perSecond` tours a second. */
+export function citiesWithin(seconds: number, perSecond: number): number {
+  const budget = Math.log10(seconds * perSecond);
+  let n = 3;
+  while (log10Big(countTours(n + 1)) <= budget) n += 1;
+  return n;
+}
+
+/** log10 of the edge, in metres, of a cube stacked from 10^logCount boxes of `box` metres. */
+export function pileEdgeLog(logCount: number, box = 0.1): number {
+  return logCount / 3 + Math.log10(box);
 }

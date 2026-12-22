@@ -6,12 +6,12 @@ import { describeRule, machineOf, symbolText } from '../levels/tmTable.ts';
 import { RunControls, TmTableEditor, usePlayback } from './TmKit.tsx';
 import './theory.css';
 
-const PRESET_LABEL: Record<Preset, string> = { addOne: '课本加一机', invert: '取反机', empty: '空白表' };
+const PRESET_LABEL: Record<Preset, string> = { addOne: '教材的加一机', invert: '取反机', empty: '空白表' };
 
 function stopText(stop: string, steps: number): string {
-  if (stop === 'halt') return `${steps} 步后停机`;
-  if (stop === 'stuck') return `${steps} 步后卡住：当前状态读到的符号没有规则`;
-  return `跑了 ${steps} 步还没停，可能停不下来`;
+  if (stop === 'halt') return `从头到尾一共 ${steps} 步，然后停机`;
+  if (stop === 'stuck') return `从头走 ${steps} 步就卡住：那时的状态读到的符号没有规则`;
+  return `跑了 ${steps} 步还没停。也许停不下来，也许再多跑一会儿就停了`;
 }
 
 export function STHEORYPanel({ state, dispatch, autoPlaying }: LevelViewProps<SandboxState, SandboxAction>) {
@@ -78,7 +78,7 @@ export function STHEORYPanel({ state, dispatch, autoPlaying }: LevelViewProps<Sa
         <RunControls step={step} last={last} playing={state.playing} disabled={autoPlaying} onAction={(type) => dispatch({ type })} testId="s-theory-run" />
         <p className="th-note" data-testid="s-theory-status">
           {fired ? `上一步：${describeRule(fired)}。` : '还没开始。'}
-          {stopText(run.stop, run.steps)}
+          {stopText(run.stop, run.steps)}。
         </p>
       </ChipPanel>
     </div>

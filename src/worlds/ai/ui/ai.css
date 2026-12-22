@@ -14,20 +14,8 @@
   align-items: center;
   gap: 8px 14px;
 }
-.ak-row--top {
-  align-items: flex-start;
-}
 .ak-spacer {
   flex: 1;
-}
-.ak-q {
-  margin: 0;
-  color: var(--ink);
-  font-size: var(--t-md);
-}
-.ak-q strong {
-  color: var(--gold);
-  font-weight: 600;
 }
 .ak-note {
   margin: 0;
@@ -48,13 +36,6 @@
   font-size: var(--t-xs);
   color: var(--ink-3);
 }
-.ak-sliders {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 6px 16px;
-  flex: 1;
-  min-width: 300px;
-}
 .seg__opt:disabled {
   cursor: default;
   opacity: 0.7;
@@ -64,6 +45,53 @@
 }
 .seg__opt[data-tone='bad'][aria-pressed='true'] {
   box-shadow: inset 0 0 0 1px var(--coral);
+}
+
+/* slim strip for chapters whose room carries the controls */
+.ak-strip > .chip__body {
+  gap: 8px;
+  padding: 9px 14px 10px;
+}
+.ak-strip .ak-readout {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 10px;
+}
+.ak-strip .ak-chips {
+  flex: 1;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.ak-strip .ak-chip {
+  flex: none;
+  padding: 5px 9px;
+}
+.ak-strip .ak-row {
+  gap: 8px 12px;
+}
+.ak-strip .slider {
+  min-width: 170px;
+}
+.ak-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.ak-select {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: rgba(5, 6, 18, 0.6);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-sm);
 }
 
 /* rounds */
@@ -148,74 +176,6 @@
   color: var(--ink-2);
 }
 
-/* eight-puzzle mini board */
-.ak-board {
-  display: inline-grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
-  padding: 3px;
-  border-radius: 6px;
-  background: rgba(5, 6, 18, 0.6);
-  box-shadow: inset 0 0 0 1px var(--line);
-  vertical-align: middle;
-}
-.ak-board__cell {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--cyan) 22%, transparent);
-  color: var(--ink);
-  font-size: var(--t-xs);
-  line-height: 1;
-}
-.ak-board[data-size='md'] .ak-board__cell {
-  width: 26px;
-  height: 26px;
-  font-size: var(--t-sm);
-}
-.ak-board__cell[data-home='true'] {
-  background: color-mix(in srgb, var(--gold) 30%, transparent);
-}
-.ak-board__cell[data-hole='true'] {
-  background: transparent;
-}
-.ak-board__cell sub {
-  position: absolute;
-  right: 1px;
-  bottom: 0;
-  color: var(--coral);
-  font-size: var(--t-xs);
-}
-
-/* tic-tac-toe mini board */
-.ak-ttt {
-  display: inline-grid;
-  grid-template-columns: repeat(3, 22px);
-  gap: 2px;
-  vertical-align: middle;
-}
-.ak-ttt__cell {
-  display: grid;
-  place-items: center;
-  height: 22px;
-  border-radius: 3px;
-  background: rgba(160, 170, 255, 0.08);
-  font-size: var(--t-sm);
-  font-weight: 700;
-}
-.ak-ttt__cell[data-mark='1'] {
-  color: var(--cyan);
-}
-.ak-ttt__cell[data-mark='2'] {
-  color: var(--w-ai);
-}
-.ak-ttt__cell[data-hi='true'] {
-  box-shadow: inset 0 0 0 1px var(--gold);
-}
-
 /* frontier / list chips */
 .ak-chips {
   display: flex;
@@ -249,81 +209,6 @@
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   box-shadow: inset 0 0 0 1px var(--accent);
   color: var(--ink);
-}
-
-/* probability / value bars */
-.ak-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 220px;
-}
-.ak-bar {
-  display: grid;
-  grid-template-columns: 76px 1fr 46px;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--t-xs);
-}
-.ak-bar__track {
-  height: 8px;
-  border-radius: 4px;
-  background: rgba(160, 170, 255, 0.08);
-  overflow: hidden;
-}
-.ak-bar__fill {
-  height: 100%;
-  border-radius: 4px;
-  background: var(--w-ai);
-}
-.ak-bar[data-cut='true'] .ak-bar__fill {
-  background: var(--ink-3);
-}
-.ak-bar__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ak-seq {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.ak-tok {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(160, 170, 255, 0.08);
-  box-shadow: inset 0 0 0 1px var(--line);
-  font-size: var(--t-xs);
-}
-.ak-tok[data-new='true'] {
-  box-shadow: inset 0 0 0 1px var(--w-ai);
-  color: var(--ink);
-}
-
-/* small results table */
-.ak-table {
-  align-self: flex-start;
-  width: auto;
-  border-collapse: collapse;
-  font-size: var(--t-xs);
-}
-.ak-table th,
-.ak-table td {
-  padding: 3px 12px 3px 0;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  white-space: nowrap;
-}
-.ak-table th {
-  color: var(--ink-3);
-  font-weight: 500;
-}
-.ak-table tr[data-tone='green'] td {
-  color: var(--green);
-}
-.ak-table tr[data-tone='coral'] td {
-  color: var(--coral);
 }
 
 /* N08 pass: the finished sentence surfaces word by word above the Transformer stack */
@@ -368,11 +253,3 @@
     filter: none;
   }
 }
-
-.ak-board button.ak-board__cell {
-  border: 1px solid var(--line);
-  padding: 0;
-  cursor: pointer;
-}
-.ak-board button.ak-board__cell:is(:hover, [aria-pressed=true]) { border-color: var(--green); color: var(--green); }
-.ak-board button.ak-board__cell:disabled { opacity: 0.6; cursor: default; }

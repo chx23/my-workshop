@@ -1,37 +1,40 @@
 import type { LevelModule } from '../../../platform/contracts.ts';
-import { N02Scene } from '../scenes/N02Scene.tsx';
+import { MarbleScene } from '../scenes/marble/MarbleScene.tsx';
+import { MARBLE_CAMERAS, MARBLE_KEEPSAKES, MARBLE_SETS } from '../scenes/marble/layout.ts';
 import { N02Panel } from '../ui/N02Panel.tsx';
-import type { N02State } from './neuralLevels.ts';
-import { autoSolveN02, createN02State, gradeN02Level, reduceN02, serializeN02, type N02Action } from './N02.runtime.ts';
+import { autoSolveN02, createN02State, gradeN02Level, reduceN02, serializeN02, type N02Action, type N02LevelState } from './N02.runtime.ts';
 
-const N02: LevelModule<N02State, N02Action> = {
+const N02: LevelModule<N02LevelState, N02Action> = {
   id: 'N02',
   layout: 'stage',
   brief: {
-    goal: '拖动探针比较四种激活函数和它们的导数，找出会饱和的、导数为 0 的、正半轴不饱和的。',
-    steps: ['拖动探针，读每条带子上的数值和导数', '把探针拖到 |x| ≥ 4.5 的饱和区', '回答三个问题'],
+    goal: '一刀切不开，就先把板子折一下。看看折它的四块模板有什么不同。',
+    steps: ['点一块模板，把它垫进两层神经元中间，看板子怎么折', '推下面的滑杆，让滚珠滚到任意一头，至少到 4.5', '三张牌各说了一块模板的特点，挂到对的那块上面'],
     hints: [
-      '每条粗带是函数值，旁边的红色细带是导数：导数贴着地面，梯度就传不过去。',
-      '阶跃只有两级台阶，除了原点导数都是 0；Sigmoid 在两头变平，导数趋近 0。',
-      '会饱和的是 Sigmoid，导数处处为 0 的是阶跃，正半轴导数恒为 1 的是 ReLU。',
+      '黄线是模板的高低，红线是它的坡。坡是 0 的地方，后面学习时就推不动。',
+      '什么都不垫，两层直的叠起来还是直的，四颗球一样高。',
+      '0 到 1、慢慢变平的是 Sigmoid；处处没有坡的是阶跃；右边坡总是 1 的是 ReLU。',
     ],
     contrast: {
-      course: '课本列出阶跃、Sigmoid 等激活函数的图像，说明它们给神经元引入非线性。',
-      here: '四条函数并排立在空中，导数作为第二条带子紧贴着它们；探针扫过时能看到饱和区里导数几乎为 0。',
+      course: '课件第 107 页给出 Sigmoid 的公式和曲线，把这类函数叫“激励函数”；教材里的神经元超过门限就输出 1，就是这里的阶跃。Tanh、ReLU 和“坡”（导数）是拓展。',
+      here: '激活函数垫在两层中间，板子才会弯。四颗球的高度是两个神经元的答案相加，不垫就全是 3.00。',
     },
-    takeaway: '激活函数给网络非线性；训练靠导数传梯度，所以导数接近 0 的饱和区会让学习变慢，ReLU 在正半轴没有这个问题。',
+    takeaway: '激活函数让多层网络能弯起来。两头慢慢变平的函数，坡会接近 0；ReLU 右边的坡一直是 1。',
   },
   createInitialState: createN02State,
   reduce: reduceN02,
   grade: gradeN02Level,
   autoSolve: autoSolveN02,
   serializeDraft: serializeN02,
-  Scene: N02Scene,
+  stageKey: 'ai-marble',
+  set: MARBLE_SETS[1],
+  keepsakes: MARBLE_KEEPSAKES,
+  Scene: MarbleScene,
   Panel: N02Panel,
-  camera: { position: [-10, 5, 18], target: [-2.4, 0.4, 0] },
+  camera: MARBLE_CAMERAS[1],
   intro: [
-    { position: [-7, 2.5, 7], target: [-5.4, 3.8, 0], durationMs: 2200, caption: '四块板上是四种激活函数：输入 x 从左到右，高度是输出。' },
-    { position: [-3, 3.5, 10], target: [-2.8, 1.6, 0], durationMs: 2200, caption: '每条旁边的红色细带是导数，训练时梯度就沿它传回去。' },
+    { position: [18.6, 4.6, 8.4], target: [22.9, 1.1, 0.8], durationMs: 2300, caption: '还是那四颗球。板子平着，横着一刀也分不开。' },
+    { position: [24.4, 4.2, 6.4], target: [24.2, 2.1, -4], durationMs: 2300, caption: '四块铜模板就是四种激活函数。垫一块进去，板子会折。' },
   ],
 };
 

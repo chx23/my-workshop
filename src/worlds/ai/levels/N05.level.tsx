@@ -1,5 +1,6 @@
 import type { LevelModule } from '../../../platform/contracts.ts';
-import { N05Scene } from '../scenes/N05Scene.tsx';
+import { TowerScene } from '../scenes/tower/TowerScene.tsx';
+import { TOWER_CAMERAS, TOWER_KEEPSAKES, TOWER_SETS } from '../scenes/tower/layout.ts';
 import { N05Panel } from '../ui/N05Panel.tsx';
 import { autoSolveN05, createN05State, gradeN05Level, reduceN05, serializeN05, type N05Action, type N05LevelState } from './N05.runtime.ts';
 
@@ -7,30 +8,34 @@ const N05: LevelModule<N05LevelState, N05Action> = {
   id: 'N05',
   layout: 'stage',
   brief: {
-    goal: '在词向量星空里找出离「CPU」和「注意力」最近的词，再看位置编码怎样把同一个词的两个位置分开。',
-    steps: ['点星星，看金线连向哪几个最近的词', '在两组候选里各选一个最近的', '第二题打开位置编码，比较第 0 位和第 4 位'],
+    goal: '机器不认字，只认数。每个词是一串数，意思近的词，数也像。',
+    steps: ['点一颗珠子，转一转底盘，看谁和它挨着', '先猜四个词里谁离「CPU」、「注意力」最近，再看量出来的数', '翻到第二张牌，扳下「加上位置」，比一比同一个词坐两个座位'],
     hints: [
-      '余弦相似度看两个向量的方向：越接近 1，意思越相近。',
-      '同一类的词（硬件、软件、神经网络）在空间里聚成一团，颜色也一样。',
-      '离「CPU」最近的是 ALU，离「注意力」最近的是 Transformer。',
+      '每个词有 16 个数，这里压成三个方向才画得出来，所以挨得近只是大致准，量出来的数才算。',
+      '同一类词会聚成一团：硬件、软件、神经网络、连接用的词各有颜色。',
+      '选「ALU」和「Transformer」；再打开位置，按比一比。',
     ],
     contrast: {
-      course: '第 10 章第 25 页介绍大语言模型的发展。本关进一步观察模型如何表示词和位置。',
-      here: '61 个词向量被压成三维星空：同类的词聚在一起；打开位置编码，同一个词在两个位置变成两颗分开的星。',
+      course: '课件没有讲词向量，第 25 页只列了 DeepSeek 几个版本的发布。这一关是拓展：先把词变成一串数，再加上位置。',
+      here: '61 个词的珠子按各自的 16 个数摆放。这些数按词的类别排过，好让你看清；真的大模型是从大量文章里自己学出来的。右边两排针是同一个词坐两个座位时的 16 个数。',
     },
-    takeaway: '词向量把意思变成方向和距离；位置编码给每个位置加上不同的波，让模型知道词序。',
+    takeaway: '词变成一串数，像不像就能算出来。加上位置，同一个词坐在不同座位也分得开。',
   },
   createInitialState: createN05State,
   reduce: reduceN05,
   grade: gradeN05Level,
   autoSolve: autoSolveN05,
   serializeDraft: serializeN05,
-  Scene: N05Scene,
+  stageKey: 'ai-tower',
+  set: TOWER_SETS[0],
+  keepsakes: TOWER_KEEPSAKES,
+  Scene: TowerScene,
   Panel: N05Panel,
-  camera: { position: [-3.4, 5.5, 15.5], target: [-3.4, 1.6, 0] },
+  camera: TOWER_CAMERAS[0],
   intro: [
-    { position: [-10, 5, 6], target: [-2.6, 3, 0], durationMs: 2400, caption: '每颗星是一个词。它原本是 16 个数，这里压成三维。' },
-    { position: [-2.6, 6, 14], target: [-2.6, 2.6, 0], durationMs: 2200, caption: '意思相近的词，方向也相近，于是聚在一起。' },
+    { position: [1.5, 2.9, 3.8], target: [1.75, 1.55, -3.3], durationMs: 2300, caption: '上一关的网只认得 0 和 1。要让它读句子，得先把词也变成数。' },
+    { position: [3.4, 3.2, 12.6], target: [5.0, 0.7, 5.2], durationMs: 2300, caption: '这句话要接着往下写。每个词都换成一串数，才能算。' },
+    { position: [-6.6, 4.6, 10.4], target: [-3.2, 2.6, 0.2], durationMs: 2400, caption: '每颗珠子是一个词。意思近的，挂得也近。' },
   ],
 };
 

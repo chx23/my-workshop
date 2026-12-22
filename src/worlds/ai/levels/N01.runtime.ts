@@ -20,6 +20,8 @@ export interface N01LevelState extends N01State {
 export type N01Action =
   | { readonly type: 'setGate'; readonly gate: LogicGateId }
   | { readonly type: 'setParam'; readonly gate: LogicGateId; readonly key: ParamKey; readonly value: number }
+  /** The pane was moved by hand: all three numbers follow it. */
+  | { readonly type: 'setPane'; readonly gate: LogicGateId; readonly params: MpNeuronParams }
   | { readonly type: 'setXorGuess'; readonly value: number }
   | { readonly type: 'testXor' };
 
@@ -48,6 +50,11 @@ export function reduceN01(s: N01LevelState, a: N01Action): N01LevelState {
       const value = snap(a.value, PARAM_STEP);
       if (!inRange(a.key, value)) return s;
       return { ...s, params: { ...s.params, [a.gate]: { ...s.params[a.gate], [a.key]: value } } };
+    }
+    case 'setPane': {
+      if (!oneOf(a.gate, N01_GATES) || !isParams(a.params)) return s;
+      const { w1, w2, b } = a.params;
+      return { ...s, params: { ...s.params, [a.gate]: { w1: snap(w1, PARAM_STEP), w2: snap(w2, PARAM_STEP), b: snap(b, PARAM_STEP) } } };
     }
     case 'setXorGuess':
       return isIntIn(a.value, 0, 4) ? { ...s, xorGuess: a.value } : s;
@@ -79,9 +86,9 @@ export const N01_SOLUTION: Readonly<Record<Exclude<LogicGateId, 'XOR'>, MpNeuron
 export function autoSolveN01(start: N01LevelState): TimedAction<N01Action>[] {
   const b = scriptBuilder(start, reduceN01);
   const why: Record<string, string> = {
-    AND: '与门：两个输入都为 1 时和才超过阈值。w₁ = w₂ = 1，偏置 −1.5：只有 1 + 1 − 1.5 > 0。',
-    OR: '或门：有一个 1 就够。偏置放宽到 −0.5，一个输入 1 − 0.5 > 0 就点亮。',
-    NAND: '与非门：把与门整体取反，权重和偏置都变号：−1、−1、+1.5。',
+    AND: '与：两个都亮才答 1。w₁ = w₂ = 1，偏置 −1.5，只有 1 + 1 − 1.5 大于 0。',
+    OR: '或：有一个亮就够。玻璃退到左下角，偏置 −0.5。',
+    NAND: '与非：把「与」整个翻过来，三个数都变号：−1、−1、1.5。',
   };
   for (const gate of ['AND', 'OR', 'NAND'] as const) {
     b.push({ type: 'setGate', gate }, 900, why[gate]);
@@ -90,7 +97,7 @@ export function autoSolveN01(start: N01LevelState): TimedAction<N01Action>[] {
       if (b.state.params[gate][key] !== want[key]) b.push({ type: 'setParam', gate, key, value: want[key] }, 800, `${key === 'b' ? '偏置' : key === 'w1' ? 'w₁' : 'w₂'} 调到 ${want[key]}。`);
     }
   }
-  b.push({ type: 'setGate', gate: 'XOR' }, 1300, '异或：(0,1) 和 (1,0) 要亮，(0,0) 和 (1,1) 要暗，亮的两个点在对角线上。');
+  b.push({ type: 'setGate', gate: 'XOR' }, 1300, '异或：两颗金球在对角上，两颗蓝球在另一条对角上。');
   const tries: MpNeuronParams[] = [
     { w1: 1, w2: 1, b: -0.5 },
     { w1: 1, w2: -1, b: -0.5 },
@@ -100,9 +107,9 @@ export function autoSolveN01(start: N01LevelState): TimedAction<N01Action>[] {
       if (b.state.params.XOR[key] !== t[key]) b.push({ type: 'setParam', gate: 'XOR', key, value: t[key] }, 700, `试试 ${key === 'b' ? '偏置' : key} = ${t[key]}。`);
     }
     const r = evaluateMpGate('XOR', b.state.params.XOR);
-    b.push({ type: 'setGate', gate: 'XOR' }, 1100, `这一刀分对 ${r.correctCount} 个，总有一个角落在错的一边。`);
+    b.push({ type: 'setGate', gate: 'XOR' }, 1100, `这一刀分对 ${r.correctCount} 颗，总有一颗站错边。`);
   }
-  b.push({ type: 'setXorGuess', value: 3 }, 1200, '猜：一条直线最多分对 3 个。');
-  b.push({ type: 'testXor' }, 1300, `把权重 −2…2、偏置 −2.5…2.5 的所有组合都试一遍：最好也只有 ${proveXorLinearInseparability().maxAchievable} / 4。`);
+  b.push({ type: 'setXorGuess', value: 3 }, 1200, '猜：一块直的玻璃最多分对 3 颗。');
+  b.push({ type: 'testXor' }, 1300, `让机器把所有摆法都试一遍：最好也只有 ${proveXorLinearInseparability().maxAchievable} / 4。`);
   return b.actions;
 }

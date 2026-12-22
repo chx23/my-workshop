@@ -6,9 +6,11 @@ import { COLORS, ChipBlock, DieFloor, InstancedCells, Label, Packet, glowColor, 
 import { stageBridge } from '../../../platform/three/stageBridge.ts';
 import { MINI_GPT_VOCAB } from '../engine/miniTransformer.ts';
 import { getN08AttributionOracle } from '../levels/neuralLevels.ts';
-import { nextForward, promptIds, type N08Action, type N08LevelState } from '../levels/N08.runtime.ts';
+import { promptIds, type N08Action, type N08LevelState } from '../levels/N08.runtime.ts';
 import { Beams, TokenOrbs } from './AttentionBeams.tsx';
 import { TokenStream } from './TokenStream.tsx';
+import { pipesOf } from './tower/organ.ts';
+import { plain } from './tower/stars.ts';
 
 const ROW_Y = 1.99;
 const PLATE_Y = [2.85, 3.88] as const;
@@ -103,10 +105,10 @@ export function N08Scene({ state, quality, phase, grade }: LevelViewProps<N08Lev
   // Leave room for the task panel even at the full 16-token context.
   const cx = -5.8;
   const x0 = cx - ((n - 1) * spacing) / 2;
-  const fwd = useMemo(() => state.round === 0 ? nextForward(state) : null, [state.round, state.generatedIds, state.temperature, state.topK, state.topP]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the same numbers as on the buttons below: the share at this temperature, grey when Top-K or Top-P took it out
+  const pipes = useMemo(() => (state.round === 0 ? pipesOf(state) : null), [state.round, state.generatedIds, state.temperature, state.topK, state.topP]); // eslint-disable-line react-hooks/exhaustive-deps
   const oracle = useMemo(() => (state.round === 1 ? getN08AttributionOracle(prompt, state.inspectLayer, state.inspectHead) : null), [state.round, prompt, state.inspectLayer, state.inspectHead]);
   const width = Math.max(6, n * spacing + 1);
-  const cands = fwd?.topCandidates.slice(0, 8) ?? [];
   const bx0 = cx - (7 * 1.15) / 2;
   const lastX = x0 + (n - 1) * spacing;
   const columnXs = useMemo(() => ids.map((_, i) => x0 + i * spacing), [n, x0]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -115,7 +117,7 @@ export function N08Scene({ state, quality, phase, grade }: LevelViewProps<N08Lev
     <group>
       <DieFloor size={48} y={-0.4} color={COLORS.world.ai} />
       <TokenOrbs
-        tokens={ids.map((id) => MINI_GPT_VOCAB[id])}
+        tokens={ids.map((id) => plain(MINI_GPT_VOCAB[id]))}
         origin={[x0, ROW_Y, 0]}
         spacing={spacing}
         query={state.round === 1 && oracle ? nPrompt - 1 : null}
@@ -144,23 +146,19 @@ export function N08Scene({ state, quality, phase, grade }: LevelViewProps<N08Lev
         <Beams weights={oracle.weightsRow} query={nPrompt - 1} origin={[x0, PLATE_Y[state.inspectLayer] + 0.15, 0]} spacing={spacing} quality={quality} />
       ) : null}
       {/* Attention inspection has its own scale. Keep the output histogram out of the arcs. */}
-      {fwd ? <>
+      {pipes ? <>
         <Packet from={[lastX, ROW_Y, 0]} to={[bx0 + 3.5 * 1.15, BAR_Y, 0]} trigger={n} color={COLORS.world.ai} duration={0.9} arc={0.4} />
-        {cands.map((c, i) => {
-          const kept = c.filteredProb > 0;
-          const h = Math.max(0.04, c.rawProb * BAR_H);
-          const hk = Math.max(0.04, c.filteredProb * BAR_H);
+        {pipes.map((c, i) => {
+          const h = Math.max(0.04, c.prob * BAR_H);
           const x = bx0 + i * 1.15;
-          const chosen = c.tokenId === fwd.nextTokenId;
           return (
-            <group key={c.tokenId}>
-              <ChipBlock position={[x, BAR_Y + h / 2, -0.5]} size={[0.5, h, 0.3]} color={COLORS.ink3} glow={0.05} opacity={0.5} />
-              {kept ? <ChipBlock position={[x, BAR_Y + hk / 2, 0]} size={[0.6, hk, 0.5]} color={chosen ? COLORS.gold : COLORS.world.ai} glow={chosen ? 0.8 : 0.45} /> : null}
-              <Label position={[x, BAR_Y - 0.35, 0.3]} size="sm" tone={chosen ? 'gold' : kept ? 'default' : 'dim'}>
-                {c.token}
+            <group key={c.id}>
+              <ChipBlock position={[x, BAR_Y + h / 2, 0]} size={[0.6, h, 0.5]} color={c.kept ? COLORS.world.ai : COLORS.ink3} glow={c.kept ? 0.5 : 0.05} opacity={c.kept ? 1 : 0.5} />
+              <Label position={[x, BAR_Y - 0.35, 0.3]} size="sm" tone={c.kept ? 'default' : 'dim'}>
+                {plain(c.token)}
               </Label>
-              <Label position={[x, BAR_Y + Math.max(h, hk) + 0.3, 0]} size="sm" tone={kept ? 'accent' : 'dim'}>
-                <span className="mono">{Math.round((kept ? c.filteredProb : c.rawProb) * 100)}%</span>
+              <Label position={[x, BAR_Y + h + 0.3, 0]} size="sm" tone={c.kept ? 'accent' : 'dim'}>
+                <span className="mono">{Math.round(c.prob * 100)}%</span>
               </Label>
             </group>
           );

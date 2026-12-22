@@ -31,6 +31,15 @@ export const PHASE_ZH: Readonly<Record<MctsPhase, string>> = { select: '选择',
 
 export type ManualStep = { readonly t: 'select'; readonly child: number } | { readonly t: 'expand' } | { readonly t: 'simulate' } | { readonly t: 'backprop' };
 
+/** Asked before the machine plays by itself: is this many games enough to see the threat? Not graded. */
+export const DOUBTED = 100;
+export type I03Guess = 'enough' | 'short';
+export const I03_GUESSES: readonly { readonly value: I03Guess; readonly label: string }[] = [
+  { value: 'enough', label: '够' },
+  { value: 'short', label: '不够' },
+];
+const isGuess = (v: unknown): v is I03Guess => v === 'enough' || v === 'short';
+
 export interface I03State {
   readonly round: number;
   readonly log: readonly ManualStep[];
@@ -39,6 +48,7 @@ export interface I03State {
   readonly lastMiss: number | null;
   /** Iteration counts run in round 2, oldest first. */
   readonly runs: readonly number[];
+  readonly guess: I03Guess | null;
 }
 
 export type I03Action =
@@ -47,6 +57,7 @@ export type I03Action =
   | { readonly type: 'expand' }
   | { readonly type: 'simulate' }
   | { readonly type: 'backprop' }
+  | { readonly type: 'setGuess'; readonly guess: I03Guess }
   | { readonly type: 'runIterations'; readonly iterations: number };
 
 const isStep = (v: unknown): v is ManualStep =>
@@ -86,21 +97,22 @@ export function manualIterations(t: MctsState): number {
 }
 
 export function createI03State(draft?: unknown): I03State {
-  const base: I03State = { round: 0, log: [], misses: 0, lastMiss: null, runs: [] };
+  const base: I03State = { round: 0, log: [], misses: 0, lastMiss: null, runs: [], guess: null };
   if (!isRecord(draft)) return base;
   const log = listOf(draft.log, 80, isStep);
   const runs = listOf(draft.runs, 8, (v): v is number => oneOf(v, ITERATION_OPTIONS));
   if (!isIntIn(draft.round, 0, 1) || !log || !runs || !isIntIn(draft.misses, 0, 999) || !replayLog(log)) return base;
-  return { ...base, round: draft.round, log, runs, misses: draft.misses };
+  return { ...base, round: draft.round, log, runs, misses: draft.misses, guess: isGuess(draft.guess) ? draft.guess : null };
 }
 
 export function serializeI03(s: I03State): unknown {
-  return { round: s.round, log: s.log, misses: s.misses, runs: s.runs };
+  return { round: s.round, log: s.log, misses: s.misses, runs: s.runs, guess: s.guess };
 }
 
 export function reduceI03(s: I03State, a: I03Action): I03State {
   if (a.type === 'selectRound') return isIntIn(a.index, 0, 1) ? { ...s, round: a.index } : s;
   if (a.type === 'runIterations') return oneOf(a.iterations, ITERATION_OPTIONS) ? { ...s, runs: [...s.runs, a.iterations].slice(-8) } : s;
+  if (a.type === 'setGuess') return isGuess(a.guess) ? { ...s, guess: a.guess } : s;
   const tree = replayLog(s.log);
   if (!tree || manualIterations(tree) >= MANUAL_ITERATIONS) return s;
   const step: ManualStep = a.type === 'select' ? { t: 'select', child: a.child } : { t: a.type };
@@ -111,8 +123,24 @@ export function reduceI03(s: I03State, a: I03Action): I03State {
   return next ? { ...s, log: [...s.log, step], lastMiss: null } : s;
 }
 
+const sampled = new Map<number, MctsState>();
+
+/** The seed is fixed, so a count of games always grows the same tree: the strip, the vine and the grade share it. */
 export function mctsRun(iterations: number): MctsState {
-  return runMcts(I03_POSITION, I03_SEED, iterations);
+  let t = sampled.get(iterations);
+  if (!t) sampled.set(iterations, (t = runMcts(I03_POSITION, I03_SEED, iterations)));
+  return t;
+}
+
+/** Whether the machine blocks X after that many games. */
+export function blocksAfter(iterations: number): boolean {
+  const move = recommendedMove(mctsRun(iterations));
+  return move !== null && bestMoves(I03_POSITION).includes(move);
+}
+
+/** The answer to the question, once the player has let it play that many games. */
+export function seenEnough(s: I03State): I03Guess | null {
+  return s.runs.includes(DOUBTED) ? (blocksAfter(DOUBTED) ? 'enough' : 'short') : null;
 }
 
 export function gradeI03(s: I03State): GradeResult {
@@ -127,7 +155,7 @@ export function gradeI03(s: I03State): GradeResult {
   const best = bestMoves(I03_POSITION);
   const last = s.runs.length ? s.runs[s.runs.length - 1] : null;
   if (last === null) {
-    checks.push({ label: 'MCTS 推荐的落子是唯一不输的那步', passed: false, detail: '选一个模拟次数，点「运行」' });
+    checks.push({ label: 'MCTS 推荐的落子是唯一不输的那步', passed: false, detail: '选一个局数让它自己下' });
   } else {
     const move = recommendedMove(mctsRun(last));
     const passed = move !== null && best.includes(move);
@@ -135,8 +163,8 @@ export function gradeI03(s: I03State): GradeResult {
       label: 'MCTS 推荐的落子是唯一不输的那步',
       passed,
       detail: passed
-        ? `${last} 次模拟后最常访问的是${CELL_NAMES[move]}，正好堵住 X`
-        : `${last} 次模拟后它推荐${move === null ? '—' : CELL_NAMES[move]}，可 X 下一步就在中线连成三个：次数太少，估计还不准`,
+        ? `下了 ${last} 局，下得最多的是${CELL_NAMES[move]}，正好堵住 X`
+        : `下了 ${last} 局，它推荐${move === null ? '—' : CELL_NAMES[move]}，可 X 下一步就在中线连成三个：局数太少，估计还不准`,
     });
   }
   const stars = checks.every((c) => c.passed) ? (s.misses === 0 ? 1 : 0) + (last !== null && last <= 300 ? 1 : 0) + 1 : undefined;
@@ -160,9 +188,11 @@ export function autoSolveI03(start: I03State): TimedAction<I03Action>[] {
     else if (t.phase === 'simulate') b.push({ type: 'simulate' }, 1100, '模拟：从新节点开始双方随机落子，一直下到分出胜负。');
     else b.push({ type: 'backprop' }, 1100, '回溯：沿刚才的路径往上，每个节点访问次数加 1，赢了的一方再加分。');
   }
-  b.push({ type: 'selectRound', index: 1 }, 900, '现在让它自己跑。先只模拟 10 次。');
-  b.push({ type: 'runIterations', iterations: 10 }, 1100, `10 次后它推荐${CELL_NAMES[recommendedMove(mctsRun(10)) ?? 0]}，没堵住 X 的中线。`);
-  b.push({ type: 'runIterations', iterations: 100 }, 2400, `100 次还是推荐${CELL_NAMES[recommendedMove(mctsRun(100)) ?? 0]}：随机对局太少，胜率估不准。`);
-  b.push({ type: 'runIterations', iterations: 300 }, 2400, '300 次后，访问最多的变成下中，正好堵住。');
+  b.push({ type: 'selectRound', index: 1 }, 900, '现在让它自己跑。先只下 10 局。');
+  const guess = I03_GUESSES.find((g) => g.value === (blocksAfter(DOUBTED) ? 'enough' : 'short'))!;
+  b.push({ type: 'setGuess', guess: guess.value }, 1300, `先猜：下 ${DOUBTED} 局${guess.label}。`);
+  b.push({ type: 'runIterations', iterations: 10 }, 1100, `下了 10 局，它推荐${CELL_NAMES[recommendedMove(mctsRun(10)) ?? 0]}，没堵住 X 的中线。`);
+  b.push({ type: 'runIterations', iterations: 100 }, 2400, `下到 100 局还是推荐${CELL_NAMES[recommendedMove(mctsRun(100)) ?? 0]}：随机对局太少，胜率估不准。`);
+  b.push({ type: 'runIterations', iterations: 300 }, 2400, '下到 300 局，走得最多的变成下中，正好堵住。');
   return b.actions;
 }

@@ -30,9 +30,18 @@ export interface N03LevelState {
   readonly edges: readonly SimpleEdge[];
   readonly hidden: readonly [HiddenRole, HiddenRole];
   readonly output: OutputRole;
+  /** Asked before anything is wired: are two cuts enough? Not graded. */
+  readonly guess: N03Guess | null;
 }
 
+export type N03Guess = 'enough' | 'short';
+export const N03_GUESSES: readonly { readonly value: N03Guess; readonly label: string }[] = [
+  { value: 'enough', label: '够' },
+  { value: 'short', label: '不够' },
+];
+
 export type N03Action =
+  | { readonly type: 'setGuess'; readonly guess: N03Guess }
   | { readonly type: 'toggleEdge'; readonly source: string; readonly target: string }
   | { readonly type: 'setHidden'; readonly index: 0 | 1; readonly role: HiddenRole }
   | { readonly type: 'setOutput'; readonly role: OutputRole };
@@ -41,17 +50,17 @@ const CANON = buildEdgeSet(N03_CANONICAL_EDGES);
 const isEdge = (v: unknown): v is SimpleEdge => isRecord(v) && typeof v.source === 'string' && typeof v.target === 'string' && CANON.has(edgeKey(v.source, v.target));
 
 export function createN03State(draft?: unknown): N03LevelState {
-  const base: N03LevelState = { edges: createN03InitialState().edges, hidden: ['OR', 'OR'], output: 'OR' };
+  const base: N03LevelState = { edges: createN03InitialState().edges, hidden: ['OR', 'OR'], output: 'OR', guess: null };
   if (!isRecord(draft)) return base;
   const edges = listOf(draft.edges, 6, isEdge);
   const h = draft.hidden;
   if (!edges || !Array.isArray(h) || h.length !== 2 || !oneOf(h[0], HIDDEN_ROLES) || !oneOf(h[1], HIDDEN_ROLES) || !oneOf(draft.output, OUTPUT_ROLES)) return base;
   if (new Set(edges.map((e) => edgeKey(e.source, e.target))).size !== edges.length) return base;
-  return { edges: edges.map((e) => ({ source: e.source, target: e.target })), hidden: [h[0], h[1]], output: draft.output };
+  return { edges: edges.map((e) => ({ source: e.source, target: e.target })), hidden: [h[0], h[1]], output: draft.output, guess: oneOf(draft.guess, ['enough', 'short'] as const) ? draft.guess : null };
 }
 
 export function serializeN03(s: N03LevelState): unknown {
-  return { edges: s.edges, hidden: s.hidden, output: s.output };
+  return { edges: s.edges, hidden: s.hidden, output: s.output, guess: s.guess };
 }
 
 export function n03Params(s: N03LevelState): MlpParams {
@@ -83,6 +92,8 @@ export function reduceN03(s: N03LevelState, a: N03Action): N03LevelState {
       hidden[a.index] = a.role;
       return { ...s, hidden };
     }
+    case 'setGuess':
+      return oneOf(a.guess, ['enough', 'short'] as const) ? { ...s, guess: a.guess } : s;
     case 'setOutput':
       return oneOf(a.role, OUTPUT_ROLES) ? { ...s, output: a.role } : s;
     default:
@@ -97,16 +108,17 @@ export function gradeN03Level(s: N03LevelState): GradeResult {
 
 export function autoSolveN03(start: N03LevelState): TimedAction<N03Action>[] {
   const b = scriptBuilder(start, reduceN03, 1.4);
-  const nodeZh = (id: string) => ({ x0: 'x₁', x1: 'x₂', h0: 'h₁', h1: 'h₂', y0: 'y' })[id] ?? id;
+  const nodeZh = (id: string) => ({ x0: 'x₁', x1: 'x₂', h0: '第一刀', h1: '第二刀', y0: '合起来' })[id] ?? id;
+  b.push({ type: 'setGuess', guess: 'enough' }, 1200, '先猜：两刀够用。');
   for (const e of N03_CANONICAL_EDGES) {
     if (!edgeMask(b.state).has(edgeKey(e.source, e.target))) {
-      b.push({ type: 'toggleEdge', source: e.source, target: e.target }, 1300, `补上 ${nodeZh(e.source)} → ${nodeZh(e.target)} 的连线：没连的边权重就当 0。`);
+      b.push({ type: 'toggleEdge', source: e.source, target: e.target }, 1300, `把 ${nodeZh(e.source)} 接到${nodeZh(e.target)}：没接上，那个神经元就听不见它。`);
     }
   }
-  b.push({ type: 'setHidden', index: 0, role: 'OR' }, 1700, 'h₁ 当「或」：至少一个输入为 1 就亮，切掉左下角 (0,0)。');
-  b.push({ type: 'setHidden', index: 1, role: 'NAND' }, 1900, 'h₂ 当「与非」：两个都为 1 才暗，切掉右上角 (1,1)。');
-  b.push({ type: 'setOutput', role: 'OR' }, 1700, '输出用「或」：只要有一刀说亮就亮，曲面把四个角全抬起来了，不对。');
-  b.push({ type: 'setOutput', role: 'AND' }, 2000, '输出改成「与」：两刀都说亮才亮，只剩 (0,1) 和 (1,0) 鼓起来，这就是异或。');
-  b.push({ type: 'setHidden', index: 0, role: 'OR' }, 1800, '两条直线各切一刀，输出把它们叠起来：决策边界就弯成了一条带子。');
+  b.push({ type: 'setHidden', index: 0, role: 'OR' }, 1700, '第一刀选「或」：有一个亮就行，把两个都不亮的那颗切出去。');
+  b.push({ type: 'setHidden', index: 1, role: 'NAND' }, 1900, '第二刀选「与非」：把两个都亮的那颗切出去。');
+  b.push({ type: 'setOutput', role: 'OR' }, 1700, '合起来先用「或」：有一刀说亮就算亮，四颗球全抬起来了，不对。');
+  b.push({ type: 'setOutput', role: 'AND' }, 2000, '改成「与」：两刀都说亮才算，只剩两颗金球在脊上，这就是异或。');
+  b.push({ type: 'setHidden', index: 0, role: 'OR' }, 1800, '两块直的玻璃夹出一条带子，正好圈住一刀分不出的那两颗。');
   return b.actions;
 }

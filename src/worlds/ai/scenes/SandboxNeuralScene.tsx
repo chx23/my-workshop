@@ -51,9 +51,6 @@ function TrainScene({ state, quality }: { state: SandboxState; quality: LevelVie
       <Label position={[OX, H + 1.6, 0]} size="md" tone={ev.correctCount === ev.totalCount ? 'green' : 'default'}>
         网络的输出曲面：分对 {ev.correctCount}/{ev.totalCount}
       </Label>
-      <Label position={[OX, -0.2, S / 2 + 0.8]} size="sm" tone="dim">
-        金色点要抬到顶（输出 1），青色点要压到底（输出 0），红色是还没分对的
-      </Label>
       {ribbon.length > 1 ? <Ribbon points={ribbon} z={0} width={0.35} color={COLORS.world.ai} deps={`${deps}|${ribbon.length}`} /> : null}
       <Label position={[RX0 + RW / 2, 4.2, 0]} size="sm" tone="dim">
         损失曲线（共 {state.steps} 步）

@@ -206,11 +206,11 @@ export function gradeN01(state: N01State): GradeResult {
     },
     {
       id: 'n01-xor',
-      label: '异或：试过所有权重组合',
+      label: '异或：让机器把权重全试一遍',
       passed: state.xorTested && xorRes.correctCount <= 3,
       detail: state.xorTested
         ? `当前这组参数分对 ${xorRes.correctCount}/4，换哪组都到不了 4/4：一条直线分不开`
-        : '在异或页点「试遍所有组合」',
+        : '翻到异或那张牌，点「让机器全试一遍」',
     },
   ];
 
@@ -289,34 +289,34 @@ export function gradeN02(state: N02State): GradeResult {
   const checks: CheckItem[] = [
     {
       id: 'n02-probe',
-      label: '把探针拖到饱和区（|x| ≥ 4.5）',
+      label: '把滚珠推到任意一头（离原点至少 4.5）',
       passed: probeAtSat,
       detail: probeAtSat
         ? `在 x = 5 处 Sigmoid 的导数只有 ${sigmoidDeriv(5).toFixed(4)}，ReLU 的导数是 ${reluDeriv(5).toFixed(0)}`
-        : `探针在 x = ${state.probeX.toFixed(1)}，往两边再拖远一点`,
+        : `滚珠在 x = ${state.probeX.toFixed(1)}，往左或往右再推远一点`,
     },
     {
       id: 'n02-sat',
-      label: '会饱和的函数',
+      label: '0 到 1、慢慢变平的函数',
       passed: satPassed,
       detail: satPassed
         ? `Sigmoid(5) = ${sigmoid(5).toFixed(4)}，导数 ${sigmoidDeriv(5).toFixed(4)}，几乎为 0`
-        : '找输出在 0 到 1 之间、两头变平的那条曲线',
+        : '找输出在 0 到 1 之间、两头慢慢变平的那条曲线',
     },
     {
       id: 'n02-step',
-      label: '导数处处为 0 的函数',
+      label: '处处没有坡的函数',
       passed: zeroGradPassed,
       detail: zeroGradPassed
-        ? '阶跃函数除原点外全是平台，导数是 0'
+        ? '阶跃函数除原点外全是平台，坡（导数）是 0'
         : '找那条只有两级台阶的曲线',
     },
     {
       id: 'n02-relu',
-      label: '正半轴不饱和的函数',
+      label: '右边坡总是 1 的函数',
       passed: reluLikePassed,
       detail: reluLikePassed
-        ? 'ReLU 在 x > 0 导数恒为 1，x < 0 为 0'
+        ? 'ReLU 在 x > 0 时坡一直是 1，x < 0 时是 0'
         : '找正半轴是一条斜线、负半轴贴着 0 的曲线',
     },
   ];
@@ -728,7 +728,7 @@ export function gradeN05(state: N05State): GradeResult {
       passed: cpuPassed,
       detail: cpuPassed
         ? `「${cpuOracle.bestToken}」，余弦相似度 ${cpuOracle.bestSim.toFixed(2)}`
-        : '点星星看看哪个候选和「CPU」挨得最近',
+        : '点几颗珠子，看哪个词和「CPU」挨得最近',
     },
     {
       id: 'n05-attn',
@@ -736,15 +736,15 @@ export function gradeN05(state: N05State): GradeResult {
       passed: attnPassed,
       detail: attnPassed
         ? `「${attnOracle.bestToken}」，余弦相似度 ${attnOracle.bestSim.toFixed(2)}`
-        : '点星星看看哪个候选和「注意力」挨得最近',
+        : '点几颗珠子，看哪个词和「注意力」挨得最近',
     },
     {
       id: 'n05-pe',
-      label: '位置编码让同一个词在不同位置变得不同',
+      label: '加上位置，同一个词坐两个座位就不一样',
       passed: pePassed,
       detail: pePassed
-        ? `不加位置编码余弦相似度 ${peStats.cosWithoutPe.toFixed(2)}，加上后第 0 位和第 4 位降到 ${peStats.cosWithPe.toFixed(2)}`
-        : '打开位置编码，再点「比较两个位置」',
+        ? `不加位置，坐第 1 个和坐第 5 个像 ${peStats.cosWithoutPe.toFixed(2)}；加上以后只像 ${peStats.cosWithPe.toFixed(2)}`
+        : '扳下「加上位置」，再点「比一比两个座位」',
     },
   ];
 
@@ -843,13 +843,13 @@ export function gradeN06(state: N06State): GradeResult {
   const checks: CheckItem[] = [
     {
       id: 'n06-mask',
-      label: '打开因果遮罩，没有光束指向后面的词',
+      label: '合上挡板，没有线连到后面的词',
       passed: maskPassed,
       detail: maskPassed
-        ? '两个头指向未来的权重都是 0，每行权重加起来仍是 1'
+        ? '两个头分给后面的权重都是 0，每个词分出去的加起来仍是 1'
         : state.causalMask
-          ? `还有 ${maxUpperWeight.toFixed(3)} 的权重指向后面`
-          : `遮罩没开：有 ${maxUpperWeight.toFixed(2)} 的权重偷看了后面的词`,
+          ? `还有 ${maxUpperWeight.toFixed(3)} 的权重分给了后面`
+          : `挡板没合上：有 ${maxUpperWeight.toFixed(2)} 的权重偷看了后面的词`,
     },
     {
       id: 'n06-head',
@@ -857,7 +857,7 @@ export function gradeN06(state: N06State): GradeResult {
       passed: headPassed,
       detail: headPassed
         ? `第 ${trueCorefHead + 1} 个头给「${scenario.tokens[aIdx]}」的权重 ${(mha.weights[trueCorefHead][pIdx][aIdx] * 100).toFixed(1)}%（对比另一头 ${(mha.weights[1 - trueCorefHead][pIdx][aIdx] * 100).toFixed(1)}%）`
-        : '切换两个头，比较「它」的光束指向哪里',
+        : '换两个头，比一比「它」最粗的线连到哪里',
     },
     {
       id: 'n06-target',
@@ -865,7 +865,7 @@ export function gradeN06(state: N06State): GradeResult {
       passed: antecedentPassed,
       detail: antecedentPassed
         ? `「${scenario.tokens[truePeakIdx]}」，权重 ${(corefRow[truePeakIdx] * 100).toFixed(0)}%`
-        : `在指代头里找「${scenario.tokens[pIdx]}」最亮的那道光束`,
+        : `换到找「${scenario.tokens[pIdx]}」是谁的那个头，看最粗的线连到哪个词`,
     },
   ];
 
@@ -875,7 +875,7 @@ export function gradeN06(state: N06State): GradeResult {
     passed,
     score: Math.round((passedCount / checks.length) * 100),
     summary: passed
-      ? '遮罩和指代都找对了'
+      ? '挡板合对了，「它」是谁也找对了'
       : `对了 ${passedCount}/${checks.length} 项`,
     checks,
     metrics: {
@@ -1212,6 +1212,12 @@ export function runResidualAblation(depth = 6): ResidualAblationStep[] {
   return steps;
 }
 
+/** How much like itself a word still is after six layers, with the bypasses and without. */
+export function leftAfterSix(): { readonly with: string; readonly without: string } {
+  const last = runResidualAblation(6)[5];
+  return { with: last.withResCosToInput.toFixed(2), without: Math.abs(last.withoutResCosToInput).toFixed(2) };
+}
+
 export function createN07InitialState(): N07State {
   // Starts with main trunk wired EXCEPT both ResNet skip connections and ffn->add2
   return {
@@ -1237,6 +1243,7 @@ export function createN07ReferenceSolution(): N07State {
 export function gradeN07(state: N07State): GradeResult {
   const exec = executeTransformerBlockGraph(state.edges);
   const numericalPassed = Number.isFinite(exec.maxAbsDiff) && exec.maxAbsDiff < 1e-5;
+  const left = leftAfterSix();
 
   const checks: CheckItem[] = [
     {
@@ -1269,8 +1276,8 @@ export function gradeN07(state: N07State): GradeResult {
       label: '比较有无残差的深层网络',
       passed: state.ablationChecked,
       detail: state.ablationChecked
-        ? '看过了：没有残差，叠深以后信息被冲掉'
-        : '点「叠 6 层比一比」',
+        ? `叠六层以后，有旁路和原来的词还像 ${left.with}，没旁路只剩 ${left.without}`
+        : '点「叠起来量」',
     },
   ];
 
@@ -1431,13 +1438,47 @@ export function createN08ReferenceSolution(): N08State {
   };
 }
 
+/** A draw is a draw only when two words are really in the running. */
+export function leavesChoice(sample: { readonly keptIndices: readonly number[]; readonly entropy: number }): boolean {
+  return sample.keptIndices.length >= 2 && sample.entropy > 0.25;
+}
+
+export interface DrawSettings {
+  readonly temperature: number;
+  readonly topK: number;
+  readonly topP: number;
+}
+
+/**
+ * The hot setting nearest to the present one that leaves something to draw after `ids`: first a hotter
+ * valve, then more pipes. Null when Top-P cuts everything but one word at any of them.
+ */
+export function drawableSettings(ids: readonly number[], now: DrawSettings): DrawSettings | null {
+  for (const topK of [now.topK, ...[3, 5, 8].filter((k) => k > now.topK)]) {
+    for (const temperature of [Math.max(1.1, now.temperature), 2]) {
+      const s = { temperature, topK, topP: now.topP };
+      if (leavesChoice(generateNextToken(ids, { ...s, rng: createRng(42) }).sample)) return s;
+    }
+  }
+  return null;
+}
+
+/** What to change when one word was all there was to draw. Some openings the model is simply too sure about. */
+export function howToDraw(opening: readonly number[], now: DrawSettings): string {
+  const s = drawableSettings(opening, now);
+  const plain = `换回「${N08_DEFAULT_PROMPT}」这句开头`;
+  if (!s) return `${plain}再试。`;
+  const turn = [s.temperature > now.temperature ? `温度拧到 ${s.temperature}` : '', s.topK > now.topK ? `留最高 ${s.topK} 根` : ''].filter(Boolean);
+  return turn.length ? `从开头起，${turn.join('、')}再试；或者${plain}。` : '拿掉重来，从开头起再抽一次。';
+}
+
 export function gradeN08(state: N08State): GradeResult {
   const promptTok = tokenize(state.promptText);
   const promptIds = promptTok.tokenIds;
 
   // Verify greedy experiment against real forwardMiniGpt
   let greedyPassed = false;
-  let greedyDetail = '把温度调到 0，点「生成下一个词」';
+  let greedyDetail = '把温度拧到 0，点「让它抽」';
   if (state.greedyRecord && state.greedyRecord.temperature <= 0.05) {
     const verifyGreedy = generateNextToken(state.greedyRecord.promptIds, { temperature: 0.0 });
     greedyPassed =
@@ -1445,12 +1486,12 @@ export function gradeN08(state: N08State): GradeResult {
       state.greedyRecord.entropy === 0;
     greedyDetail = greedyPassed
       ? `温度 ${state.greedyRecord.temperature.toFixed(2)} 时总是选最高的「${verifyGreedy.nextToken}」，没有随机性`
-      : '记录和模型重新算的结果对不上，重新生成一次';
+      : '记录和模型重新算的结果对不上，再抽一次';
   }
 
   // Verify high-temperature sampling experiment against real forwardMiniGpt
   let highTempPassed = false;
-  let highTempDetail = '把温度调到 1.1 以上，点「生成下一个词」';
+  let highTempDetail = '把温度拧到 1.1 以上，点「让它抽」';
   if (state.highTempRecord && state.highTempRecord.temperature >= 1.1) {
     const verifyHigh = generateNextToken(state.highTempRecord.promptIds, {
       temperature: state.highTempRecord.temperature,
@@ -1458,11 +1499,10 @@ export function gradeN08(state: N08State): GradeResult {
       topP: state.highTempRecord.topP,
       rng: createRng(state.seed),
     });
-    highTempPassed =
-      verifyHigh.sample.keptIndices.length >= 2 && verifyHigh.sample.entropy > 0.25;
+    highTempPassed = leavesChoice(verifyHigh.sample);
     highTempDetail = highTempPassed
-      ? `温度 ${state.highTempRecord.temperature.toFixed(2)} 时有 ${verifyHigh.sample.keptIndices.length} 个候选可抽，熵 ${verifyHigh.sample.entropy.toFixed(2)} 比特`
-      : '那一步只剩一个候选：在提示词刚输完时试，或把 Top-P 调大';
+      ? `温度 ${state.highTempRecord.temperature.toFixed(2)} 时有 ${verifyHigh.sample.keptIndices.length} 个词可抽，熵 ${verifyHigh.sample.entropy.toFixed(2)} 比特`
+      : `那一步只剩一个词可抽。${howToDraw(promptIds, state.highTempRecord)}`;
   }
 
   // Verify autoregressive generation length >= prompt + 2
@@ -1479,23 +1519,23 @@ export function gradeN08(state: N08State): GradeResult {
   const checks: CheckItem[] = [
     {
       id: 'n08-greedy',
-      label: '温度调到 0 附近生成一次（贪心）',
+      label: '温度拧到 0，接一个词（贪心）',
       passed: greedyPassed,
       detail: greedyDetail,
     },
     {
       id: 'n08-hightemp',
-      label: '温度调到 1.1 以上生成一次（抽样）',
+      label: '温度拧到 1.1 以上，接一个词（抽样）',
       passed: highTempPassed,
       detail: highTempDetail,
     },
     {
       id: 'n08-generate',
-      label: '接着提示词至少生成 2 个词',
+      label: '在开头后面至少接 2 个词',
       passed: genPassed,
       detail: genPassed
-        ? `生成了 ${generatedCount} 个词`
-        : `只生成了 ${generatedCount} 个，再点「生成下一个词」`,
+        ? `接了 ${generatedCount} 个词`
+        : `只接了 ${generatedCount} 个，再点「让它抽」`,
     },
     {
       id: 'n08-attr',
@@ -1503,7 +1543,7 @@ export function gradeN08(state: N08State): GradeResult {
       passed: attrPassed,
       detail: attrPassed
         ? `「${oracle.topToken}」，权重 ${(oracle.topWeight * 100).toFixed(0)}%`
-        : '看塔里最粗的那道光束指向哪个词',
+        : '看句子上面最粗的线连到哪个词',
     },
   ];
 
@@ -1513,7 +1553,7 @@ export function gradeN08(state: N08State): GradeResult {
     passed,
     score: Math.round((passedCount / checks.length) * 100),
     summary: passed
-      ? '迷你 GPT 的生成和注意力都看明白了'
+      ? '续写和注意力都看明白了'
       : `对了 ${passedCount}/${checks.length} 项`,
     checks,
     metrics: {

@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react';
 import { ChipPanel } from '../../../platform/ui/kit.tsx';
-import type { Board } from '../engine/search/puzzle.ts';
-import type { TttBoard } from '../engine/search/tictactoe.ts';
 import './ai.css';
 
 /** Small building blocks shared by every ai-world panel. */
@@ -44,6 +42,15 @@ export function AiDock({ title, actions, children, testId }: { title: ReactNode;
   );
 }
 
+/** A slim strip for chapters whose room carries the controls: the same actions, from the keyboard. */
+export function AiStrip({ label, children, testId = 'ai-panel' }: { label: string; children: ReactNode; testId?: string }) {
+  return (
+    <ChipPanel className="ak-strip" aria-label={label} data-testid={testId} bodyClassName="ak-dock__body">
+      {children}
+    </ChipPanel>
+  );
+}
+
 export function Readout({ label, children, tone, testId }: { label: ReactNode; children: ReactNode; tone?: 'gold' | 'cyan' | 'coral' | 'green' | 'dim' | 'pink'; testId?: string }) {
   return (
     <div className="ak-readout" data-tone={tone}>
@@ -52,32 +59,6 @@ export function Readout({ label, children, tone, testId }: { label: ReactNode; c
         {children}
       </span>
     </div>
-  );
-}
-
-/** A tiny 3×3 eight-puzzle board; tiles already home are gold. */
-export function MiniBoard({ board, size = 'sm', marks }: { board: Board; size?: 'sm' | 'md'; marks?: readonly number[] }) {
-  return (
-    <span className="ak-board" data-size={size} aria-label={board.map((v) => (v === 0 ? '空' : v)).join(' ')}>
-      {board.map((v, i) => (
-        <span key={i} className="ak-board__cell mono" data-home={v !== 0 && v === i + 1} data-hole={v === 0}>
-          {v === 0 ? '' : v}
-          {marks && marks[i] > 0 ? <sub>{marks[i]}</sub> : null}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-export function MiniTtt({ board, highlight }: { board: TttBoard; highlight?: number | null }) {
-  return (
-    <span className="ak-ttt" aria-label="井字棋盘">
-      {board.map((v, i) => (
-        <span key={i} className="ak-ttt__cell mono" data-mark={v} data-hi={highlight === i}>
-          {v === 1 ? 'X' : v === 2 ? 'O' : ''}
-        </span>
-      ))}
-    </span>
   );
 }
 

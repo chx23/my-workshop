@@ -19,7 +19,9 @@ export const ACT_OPTIONS: readonly SmoothHiddenActivation[] = ['tanh', 'sigmoid'
 export const LR_RANGE = [0.05, 5] as const;
 export const CHUNKS: readonly number[] = [100, 500];
 export const MAX_STEPS = 5000;
-const MAX_HISTORY = 250;
+/** The loss curve keeps one point in so many steps. */
+const EVERY = 20;
+const MAX_HISTORY = 320;
 
 export interface SandboxState {
   readonly tab: 0 | 1;
@@ -72,7 +74,10 @@ function train(s: SandboxState, n: number): SandboxState {
   const r = runMlpAutogradTraining(s.params, datasetOf(s.dataset), { hiddenActivation: s.activation, learningRate: s.lr, steps: n, startStep: s.steps });
   const last = r.history[r.history.length - 1];
   if (!last || !Number.isFinite(last.loss)) return s;
-  return { ...s, params: r.params, steps: r.finalStep, chunks: [...s.chunks, { n, lr: s.lr }], history: [...s.history, { step: r.finalStep, loss: evalNet({ ...s, params: r.params }).loss }].slice(-MAX_HISTORY) };
+  // a step reports the loss it started from, which is the loss after the step before it
+  const along = r.history.slice(1).map((h) => ({ step: h.step - 1, loss: h.loss })).filter((h) => h.step % EVERY === 0);
+  const end = { step: r.finalStep, loss: evalNet({ ...s, params: r.params }).loss };
+  return { ...s, params: r.params, steps: r.finalStep, chunks: [...s.chunks, { n, lr: s.lr }], history: [...s.history, ...along, end].slice(-MAX_HISTORY) };
 }
 
 export function reduceSandbox(s: SandboxState, a: SandboxAction): SandboxState {

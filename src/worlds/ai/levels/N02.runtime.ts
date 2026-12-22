@@ -20,12 +20,20 @@ export const N02_QUESTIONS: readonly { readonly key: N02Question; readonly text:
 export type N02Action =
   | { readonly type: 'setProbe'; readonly x: number }
   | { readonly type: 'toggleVisible'; readonly fn: ActivationName }
+  | { readonly type: 'mount'; readonly fold: Fold }
   | { readonly type: 'answer'; readonly question: N02Question; readonly fn: ActivationName };
+
+/** What is laid between the two layers of the folding table; `none` means nothing at all. */
+export type Fold = ActivationName | 'none';
+export const FOLDS: readonly Fold[] = ['none', ...ACTIVATIONS];
+export interface N02LevelState extends N02State {
+  readonly fold: Fold;
+}
 
 const isAnswer = (v: unknown): v is ActivationName | '' => v === '' || oneOf(v, ACTIVATIONS);
 
-export function createN02State(draft?: unknown): N02State {
-  const base = createN02InitialState();
+export function createN02State(draft?: unknown): N02LevelState {
+  const base: N02LevelState = { ...createN02InitialState(), fold: 'none' };
   if (!isRecord(draft) || !isRecord(draft.visibleActivations)) return base;
   const vis = draft.visibleActivations;
   if (
@@ -43,6 +51,7 @@ export function createN02State(draft?: unknown): N02State {
     saturatedFn: draft.saturatedFn as ActivationName | '',
     zeroGradientFn: draft.zeroGradientFn as ActivationName | '',
     nonSaturatingPosFn: draft.nonSaturatingPosFn as ActivationName | '',
+    fold: oneOf(draft.fold, FOLDS) ? draft.fold : 'none',
   };
 }
 
@@ -50,7 +59,7 @@ export function serializeN02(s: N02State): unknown {
   return { ...s };
 }
 
-export function reduceN02(s: N02State, a: N02Action): N02State {
+export function reduceN02(s: N02LevelState, a: N02Action): N02LevelState {
   switch (a.type) {
     case 'setProbe': {
       if (!Number.isFinite(a.x)) return s;
@@ -59,6 +68,8 @@ export function reduceN02(s: N02State, a: N02Action): N02State {
     }
     case 'toggleVisible':
       return oneOf(a.fn, ACTIVATIONS) ? { ...s, visibleActivations: { ...s.visibleActivations, [a.fn]: !s.visibleActivations[a.fn] } } : s;
+    case 'mount':
+      return oneOf(a.fold, FOLDS) ? { ...s, fold: a.fold } : s;
     case 'answer':
       return oneOf(a.fn, ACTIVATIONS) && N02_QUESTIONS.some((q) => q.key === a.question) ? { ...s, [a.question]: a.fn } : s;
     default:
@@ -70,18 +81,36 @@ export function gradeN02Level(s: N02State): GradeResult {
   return gradeFromChecks(neuralChecks(gradeN02(s)), [0, 1, 1, 1]);
 }
 
+/**
+ * Two neurons on the same four points, one asking for "at least one", one for "not both", and their
+ * answers added up. Without a bend in between the sum of two planes is a plane again.
+ */
+export function foldSum(fold: Fold, x1: number, x2: number): number {
+  const f = (z: number) => (fold === 'none' ? z : applyActivation(fold, z));
+  return f(3 * (x1 + x2 - 0.5)) + f(3 * (1.5 - x1 - x2));
+}
+
+/** Whether one level cut keeps (0,1) and (1,0) on one side and the other two on the other. */
+export function foldSeparates(fold: Fold): boolean {
+  const odd = [foldSum(fold, 0, 1), foldSum(fold, 1, 0)];
+  const even = [foldSum(fold, 0, 0), foldSum(fold, 1, 1)];
+  return Math.min(...odd) > Math.max(...even) + 1e-6 || Math.max(...odd) < Math.min(...even) - 1e-6;
+}
+
 export function probeReadout(fn: ActivationName, x: number): string {
   return `${ACT_ZH[fn]}(${fmt(x, 1)}) = ${fmt(applyActivation(fn, x), 3)}，导数 ${fmt(applyActivationDeriv(fn, x), 3)}`;
 }
 
-export function autoSolveN02(start: N02State): TimedAction<N02Action>[] {
+export function autoSolveN02(start: N02LevelState): TimedAction<N02Action>[] {
   const b = scriptBuilder(start, reduceN02, 1.7);
   for (const fn of ACTIVATIONS) if (!b.state.visibleActivations[fn]) b.push({ type: 'toggleVisible', fn }, 500, `把 ${ACT_ZH[fn]} 也显示出来。`);
-  b.push({ type: 'setProbe', x: 0 }, 900, `探针放在原点：${probeReadout('sigmoid', 0)}，坡最陡。`);
+  b.push({ type: 'setProbe', x: 0 }, 900, `滚珠放在原点：${probeReadout('sigmoid', 0)}，坡最陡。`);
   b.push({ type: 'setProbe', x: 2 }, 1500, `往右挪到 2：${probeReadout('sigmoid', 2)}，开始变平。`);
   b.push({ type: 'setProbe', x: 5 }, 1600, `挪到 5：${probeReadout('sigmoid', 5)}，几乎平了；ReLU 的导数还是 1。`);
   b.push({ type: 'setProbe', x: -3 }, 1600, `负半轴 −3：${probeReadout('relu', -3)}，ReLU 在这里完全不传梯度。`);
-  b.push({ type: 'answer', question: 'saturatedFn', fn: 'sigmoid' }, 1500, 'Sigmoid 输出在 0 和 1 之间，两端变平：叫饱和。');
+  if (b.state.fold !== 'none') b.push({ type: 'mount', fold: 'none' }, 500, '先把模板取下来。');
+  b.push({ type: 'mount', fold: 'relu' }, 1700, '两层神经元中间垫上 ReLU，板子就折出一道沟：对角的两颗球掉进沟里，能分开了。');
+  b.push({ type: 'answer', question: 'saturatedFn', fn: 'sigmoid' }, 1500, 'Sigmoid 输出在 0 和 1 之间，两头慢慢变平：这叫饱和。');
   b.push({ type: 'answer', question: 'zeroGradientFn', fn: 'step' }, 1400, '阶跃函数除了原点全是平台，导数是 0，误差信号传不回去。');
   b.push({ type: 'answer', question: 'nonSaturatingPosFn', fn: 'relu' }, 1400, 'ReLU 正半轴是一条斜率为 1 的直线，导数一直是 1。');
   return b.actions;

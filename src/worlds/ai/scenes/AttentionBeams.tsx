@@ -82,20 +82,3 @@ export function Beams({ weights, query, origin, spacing, quality, maskFrom }: { 
     </group>
   );
 }
-
-/** An n×n attention matrix as a carpet of columns; row = query, column = key. Upper triangle is the future. */
-export function AttentionCarpet({ weights, origin, cell, query }: { weights: readonly (readonly number[])[]; origin: V3; cell: number; query: number }) {
-  const cells: CellSpec[] = [];
-  weights.forEach((row, i) =>
-    row.forEach((w, j) => {
-      const h = Math.max(0.02, w * 2.2);
-      const future = j > i;
-      cells.push({
-        position: [origin[0] + j * cell, origin[1] + h / 2, origin[2] + i * cell],
-        scale: [1, h / (cell * 0.8), 1],
-        color: future ? (w > 0.001 ? COLORS.coral : COLORS.bit0) : i === query ? COLORS.gold : COLORS.cyan,
-      });
-    }),
-  );
-  return <InstancedCells cells={cells} size={cell * 0.8} emissive={0.6} />;
-}

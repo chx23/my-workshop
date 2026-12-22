@@ -99,7 +99,7 @@ export function gradeN05Level(s: N05LevelState): GradeResult {
 
 export function autoSolveN05(start: N05LevelState): TimedAction<N05Action>[] {
   const b = scriptBuilder(start, reduceN05, 1.2);
-  b.push({ type: 'selectRound', index: 0 }, 600, '每个词是 16 个数组成的向量，这里压成三维画成星星。');
+  b.push({ type: 'selectRound', index: 0 }, 600, '每个词是 16 个数，这里压成三个方向，挂成一颗珠子。');
   for (const q of N05_QUESTIONS) {
     b.push({ type: 'selectToken', id: TOKEN_TO_ID.get(q.query) as number }, 1200, `先点「${q.query}」，看它周围是谁。`);
     const ranked = [...q.candidates].sort((x, y) => cosToken(q.query, y) - cosToken(q.query, x));
@@ -109,8 +109,8 @@ export function autoSolveN05(start: N05LevelState): TimedAction<N05Action>[] {
     b.push({ type: 'answer', question: q.key, token: ranked[0] }, 1300, `最近的是「${ranked[0]}」，余弦相似度 ${cosToken(q.query, ranked[0]).toFixed(2)}：意思相近，向量方向也相近。`);
   }
   const pe = evaluatePeDifferentiation(PE_TOKEN);
-  b.push({ type: 'selectRound', index: 1 }, 1100, `同一个词「${PE_TOKEN}」放在第 0 位和第 4 位，不加位置信息时向量一模一样。`);
+  b.push({ type: 'selectRound', index: 1 }, 1100, `同一个词「${PE_TOKEN}」，坐第 1 个和坐第 5 个，不加位置时两串数一模一样。`);
   if (!b.state.pe) b.push({ type: 'togglePe' }, 1300, '叠加正弦位置编码：每个位置加上一组不同频率的正弦、余弦值。');
-  b.push({ type: 'comparePositions' }, 1500, `两颗星分开了：余弦相似度从 1.00 降到 ${pe.cosWithPe.toFixed(2)}，模型能分出词在第几个。`);
+  b.push({ type: 'comparePositions' }, 1500, `两个座位分开了：余弦相似度从 ${pe.cosWithoutPe.toFixed(2)} 降到 ${pe.cosWithPe.toFixed(2)}，模型能分出词坐第几个。`);
   return b.actions;
 }

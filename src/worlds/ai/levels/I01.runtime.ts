@@ -144,7 +144,7 @@ export function gradeI01(s: I01State): GradeResult {
   const optimal = optimalSolutionLength(I01_START) as number;
   const label = `${RUN_BUDGET} 个节点以内找到 ${optimal} 步的最短解`;
   if (!s.ran) {
-    checks.push({ label, passed: false, detail: '选好策略后点「运行搜索」' });
+    checks.push({ label, passed: false, detail: '选好搜法，点「开始搜」' });
   } else {
     const run = runOf(s.ran);
     const full = runOf(s.ran, 3000);

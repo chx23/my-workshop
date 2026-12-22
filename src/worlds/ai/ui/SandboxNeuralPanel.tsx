@@ -48,7 +48,11 @@ function TrainControls({ state, dispatch }: { state: SandboxState; dispatch: (a:
           {ev.correctCount}/{ev.totalCount}
         </Readout>
       </div>
-      <p className="ak-note">换数据、神经元个数或激活函数会重新初始化网络；学习率可以随时改。</p>
+      <p className="ak-note" role="status">
+        {state.steps + CHUNKS[0] > MAX_STEPS
+          ? `已经练满 ${MAX_STEPS} 步。换一组初始权重再来。`
+          : '曲面要在金色点那里升到顶（输出 1），在青色点那里降到底（输出 0）。红色点是还没分对的。换数据、神经元个数或激活函数会从头练起。'}
+      </p>
     </>
   );
 }
@@ -65,7 +69,7 @@ export function SandboxNeuralPanel({ state, dispatch, autoPlaying }: LevelViewPr
           { value: '1', label: '迷你 GPT 采样', testId: 'sn-tab-1' },
         ]}
       />
-      {state.tab === 0 ? <TrainControls state={state} dispatch={dispatch} /> : <GenerateRound state={state.gen} dispatch={(action: N08Action) => dispatch({ type: 'gen', action })} autoPlaying={autoPlaying} sandbox />}
+      {state.tab === 0 ? <TrainControls state={state} dispatch={dispatch} /> : <div className="ak-row"><GenerateRound state={state.gen} dispatch={(action: N08Action) => dispatch({ type: 'gen', action })} autoPlaying={autoPlaying} /></div>}
     </AiDock>
   );
 }

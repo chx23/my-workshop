@@ -1,37 +1,40 @@
 import type { LevelModule } from '../../../platform/contracts.ts';
-import { N06Scene } from '../scenes/N06Scene.tsx';
+import { TowerScene } from '../scenes/tower/TowerScene.tsx';
+import { TOWER_CAMERAS, TOWER_KEEPSAKES, TOWER_SETS } from '../scenes/tower/layout.ts';
 import { N06Panel } from '../ui/N06Panel.tsx';
-import type { N06State } from './neuralLevels.ts';
-import { autoSolveN06, createN06State, gradeN06Level, reduceN06, serializeN06, type N06Action } from './N06.runtime.ts';
+import { autoSolveN06, createN06State, gradeN06Level, reduceN06, serializeN06, type N06Action, type N06LevelState } from './N06.runtime.ts';
 
-const N06: LevelModule<N06State, N06Action> = {
+const N06: LevelModule<N06LevelState, N06Action> = {
   id: 'N06',
   layout: 'stage',
   brief: {
-    goal: '打开因果遮罩，让没有一道光束看向后面的词；再找出把代词连到它所指的词的那个注意力头。',
-    steps: ['点一个词当查询，看光束打向哪里、各有多亮', '打开因果遮罩，看后面的光束和矩阵右上角消失', '切换两个头，回答代词指的是谁'],
+    goal: '一个词单看不够，还得回头看别的词。看看每个词把注意力分给了谁。',
+    steps: ['点一个词，看它的线连到谁，越粗分得越多', '扳下挡板，让每个词只能看自己和前面说过的', '换两副眼镜，找出「它」指的是谁，把铜牌挂到那个词下面'],
     hints: [
-      '注意力权重是 Softmax(Q·K / √d)：每一行加起来是 1，光束越粗权重越大。',
-      '生成文字时后面的词还没出现，所以第 i 个词只能看第 0 到 i 个词：遮罩把右上角置 0。',
-      '查询选代词「它」，比较两个头里最粗的那道光束。',
+      '红线是在偷看还没说到的词。写下一个词时后面还是空的，所以要用挡板挡住，这叫因果遮罩。',
+      '同一句话有两个头，各看各的：一个找「它」是谁，一个看旁边的动作。',
+      '合上挡板，点「它」，第 1 个头最粗的线连到最前面那个词。',
     ],
     contrast: {
-      course: '第 10 章第 25 页介绍大模型及自回归框架。本关以自注意力实验解释生成时能读到哪些词。',
-      here: '每个词是一颗球，查询词向所有词射出光束，粗细就是注意力权重；后面的地毯是整张注意力矩阵。',
+      course: '课件没有讲自注意力。这一关是拓展：Q、K、V 是每个词的三串数，用来算该看谁、看多少。',
+      here: '线的粗细就是算出来的权重。前面那句话还能捣乱：换两个词的位置，或者盖住一个，看接的词变不变。有的词盖住没关系，有的一盖就换了词。上面那句话的两副眼镜是特意调好的；真的模型里，一个头在看什么，往往没这么分明。',
     },
-    takeaway: '自注意力让每个词按相关程度从其他词取信息；因果遮罩保证生成时不偷看未来；多个头可以各自关注不同的关系。',
+    takeaway: '每个词按相关程度看别的词，再把看到的合起来。看不到后面，也离不开前面。',
   },
   createInitialState: createN06State,
   reduce: reduceN06,
   grade: gradeN06Level,
   autoSolve: autoSolveN06,
   serializeDraft: serializeN06,
-  Scene: N06Scene,
+  stageKey: 'ai-tower',
+  set: TOWER_SETS[1],
+  keepsakes: TOWER_KEEPSAKES,
+  Scene: TowerScene,
   Panel: N06Panel,
-  camera: { position: [-3.2, 8.5, 16.5], target: [-2.8, 0.9, -1.5] },
+  camera: TOWER_CAMERAS[1],
   intro: [
-    { position: [-9, 3, 7], target: [-6, 1.2, 1.5], durationMs: 2200, caption: '一句话的每个词是一颗球。' },
-    { position: [-3.5, 6, 12], target: [-3.2, 1.5, -1], durationMs: 2400, caption: '选中的词向每个词射出光束：越粗，说明它越关注那个词。' },
+    { position: [22.4, 4.4, 9.4], target: [25.2, 1.6, -1.2], durationMs: 2300, caption: '「它」是谁？要回头看前面的词才知道。' },
+    { position: [21.4, 4.4, 11.4], target: [23.8, 0.8, 2.9], durationMs: 2300, caption: '我们那句话也在这儿。盖住一个词，看它还接不接得上。' },
   ],
 };
 

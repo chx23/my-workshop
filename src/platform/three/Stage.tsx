@@ -354,7 +354,7 @@ function Rehearsal() {
   if (!on) return null;
   return (
     <EffectComposer ref={chain} enabled={false} multisampling={2}>
-      {Shading ? <Shading radius={1} intensity={1} /> : <></>}
+      {Shading ? <Shading radius={1} intensity={1} spare /> : <></>}
       <Glow intensity={0.5} />
       <FocusBlur />
       <Film />

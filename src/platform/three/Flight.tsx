@@ -107,7 +107,7 @@ export function Flight({ navId }: { navId: number }) {
   useLayoutEffect(() => addAfterEffect(() => {
     // Diving goes on into the picture of the place being left; every other way out it simply stays.
     const { kind, phase } = stageBridge.transfer();
-    cover.after(gl, kind === 'dive' && phase !== 'idle' ? 0.14 : 0, contact.material.uniforms.focus.value);
+    cover.after(gl, kind === 'dive' && phase !== 'idle' ? 0.5 : 0, contact.material.uniforms.focus.value, kind === 'back');
   }), [cover, contact, gl]);
   return <primitive object={contact} />;
 }

@@ -1,0 +1,60 @@
+import { expect, test, type Page } from '@playwright/test';
+import { GUIDE_SEEN, V2_KEY, attachErrorGuards, demoWorkspace, expectNoErrors, useLocalChrome } from './helpers.ts';
+
+useLocalChrome();
+
+const seed = (page: Page, seen: string) =>
+  page.addInitScript(([key, value, prefs]) => {
+    localStorage.setItem(key, value);
+    localStorage.setItem('cs-workshop:prefs:v1', prefs);
+  }, [V2_KEY, JSON.stringify(demoWorkspace({ quality: 'high', introsSeen: { [seen]: true } })), JSON.stringify(GUIDE_SEEN)] as const);
+
+/** How much fine detail the picture holds: the mean step between neighbouring pixels of the middle of the stage. */
+async function detail(page: Page): Promise<number> {
+  const shot = await page.screenshot({ clip: { x: 420, y: 240, width: 560, height: 520 }, scale: 'css' });
+  return page.evaluate(async (src) => {
+    const bitmap = await createImageBitmap(await (await fetch(src)).blob());
+    const c = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!;
+    c.drawImage(bitmap, 0, 0);
+    const { data, width } = c.getImageData(0, 0, bitmap.width, bitmap.height);
+    let sum = 0;
+    for (let i = 0; i < data.length - width * 4 - 4; i += 4) sum += Math.abs(data[i + 1] - data[i + 5]) + Math.abs(data[i + 1] - data[i + 1 + width * 4]);
+    return sum / (data.length / 4);
+  }, 'data:image/png;base64,' + shot.toString('base64'));
+}
+
+test('the fine tier keeps its picture sharp while the shaders of later rooms are prepared', async ({ page }) => {
+  const guards = attachErrorGuards(page);
+  await seed(page, 'L04');
+  await page.goto('/?quality=high#/w/logic/L04');
+  await expect(page.getByTestId('level-page')).toHaveAttribute('data-lesson', 'L04');
+  await page.waitForTimeout(1200);
+  const early = await detail(page);
+  expect(early).toBeGreaterThan(2);
+  // the preparation starts after about a hundred frames and is over within a second
+  await page.waitForTimeout(4500);
+  expect(await detail(page)).toBeGreaterThan(early * 0.8);
+  await expectNoErrors(guards);
+});
+
+test('leaving covers the stage until the next place is ready, and never for longer', async ({ page }) => {
+  const guards = attachErrorGuards(page);
+  await seed(page, 'D01');
+  await page.goto('/?quality=high#/w/bits');
+  await expect(page.getByTestId('world-page')).toBeVisible();
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => {
+    const log: string[] = [];
+    new MutationObserver(() => log.push(document.documentElement.dataset.stage ?? 'open')).observe(document.documentElement, { attributes: true, attributeFilter: ['data-stage'] });
+    Object.assign(window, { cover: log });
+  });
+  await page.getByTestId('rail-lesson-D01').click();
+  await expect(page.getByTestId('level-page')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { cover: string[] }).cover)).toEqual(['covered', 'open']);
+  await expect(page.locator('.app')).toHaveAttribute('data-transition', 'idle');
+  // Back has no departure of its own: it is covered all the same
+  await page.goBack();
+  await expect(page.getByTestId('world-page')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { cover: string[] }).cover)).toEqual(['covered', 'open', 'covered', 'open']);
+  await expectNoErrors(guards);
+});

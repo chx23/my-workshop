@@ -50,3 +50,11 @@
   animation-delay: 0ms !important;
   transition-duration: 1ms !important;
 }
+
+/* A new page's words wait until its place can be seen, then arrive with it (curtain.ts). They stay in
+   the page and can be used: only their picture is held back. */
+:root[data-stage='covered'] :is(.page > :not(.stage-slot, .level-stage), .stage canvas ~ div) {
+  opacity: 0;
+  animation: none;
+  transition: none;
+}

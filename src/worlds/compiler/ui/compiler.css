@@ -254,28 +254,6 @@
   background: var(--bit-0);
 }
 
-/* 3D stage labels */
-.s-label.mc-node-label {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  font-family: var(--font-code);
-}
-.mc-node-kind {
-  color: var(--ink-3);
-  font-family: var(--font-ui);
-  font-size: var(--t-xs);
-}
-.s-label.mc-asm-label,
-.s-label.mc-token-label {
-  font-family: var(--font-code);
-  white-space: pre;
-}
-.s-label.mc-asm-label {
-  background: transparent;
-  padding: 0;
-}
-
 /* C07 grammar workbench */
 .gram {
   display: flex;
@@ -496,11 +474,38 @@
   color: var(--ink-3);
   font-size: var(--t-xs);
 }
-.s-label.mc-gram-label {
-  background: transparent;
-  padding: 0;
-  font-family: var(--font-code);
-  font-size: var(--t-xs);
-  color: var(--wafer);
-  font-weight: 600;
+.gram__ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.gram__duel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.gram__side {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: rgba(5, 6, 18, 0.4);
+}
+.gram__side b {
+  color: var(--green);
+  font-size: var(--t-lg);
+}
+.gram__side[data-apart='true'] b {
+  color: var(--gold);
+}
+.gram__who {
+  color: var(--ink-2);
+}
+.gram__why {
+  margin: 0;
+  color: var(--ink-2);
+  line-height: 1.6;
 }

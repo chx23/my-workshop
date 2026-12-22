@@ -4,35 +4,54 @@ import { findAstNodeById, findSourceMapForAstNode, getAstChildren, type CompileR
 import { parentMap, primaryNodeForLine } from '../levels/compilerRuntime.ts';
 
 /**
- * Pure layout of the compiler pipeline stage (scene units, y up, camera looks toward -z):
+ * Pure layout of the composing line (scene units, y up, the visitor looks toward -z):
  *
- *   asm column (x≈2.6)      AST tree grows upward from the token belt; root on top
- *        │                  light beams join each AST node to the instructions it produced
- *   [CPU block]            token conveyor belt at the front (z≈1.6)
+ *   strips of assembly and copper plates   the syntax tree on its iron stand, root on top
+ *          (left, top to bottom)           every leaf hangs right above the word it was read from
+ *   ------------------------------ sloping desk ------------------------------
+ *   words, and below them the single letters they were tied from; the press; the case of spare type
  */
 
 export type V3 = readonly [number, number, number];
 
-export const TREE_BASE_Y = 1.2;
-export const TREE_TOP_Y = 6.4;
-export const BELT_Z = 1.7;
-export const BELT_X: readonly [number, number] = [-3.2, 1.5];
-export const ASM_X = 2.575;
-/** Instruction slab width: holds `LDR R0, [FP - 18]` at the 12 px label floor on a 1280×800 stage, with margin; the posts end where the old rack did, clear of the side panel at 1280 wide. */
-export const ASM_W = 2.2;
-/** Rightmost tree-node centre: a widest node (0.78) still clears the instruction slabs by about 0.15. */
-export const TREE_RIGHT = ASM_X - ASM_W / 2 - 0.55;
-export const TREE_X: readonly [number, number] = [-3.4, TREE_RIGHT];
-export const ASM_Z = -0.6;
-export const ASM_STEP = 0.34;
-export const CPU_POS: V3 = [ASM_X, 0.5, ASM_Z];
+/** The desk leans toward the visitor: `onDesk` turns a point on its top into stage coordinates. */
+export const DESK = { y: 1.25, z: 3, tilt: 0.66 } as const;
+export function onDesk(x: number, y: number, z: number): V3 {
+  const c = Math.cos(DESK.tilt);
+  const s = Math.sin(DESK.tilt);
+  return [x, DESK.y + y * c - z * s, DESK.z + y * s + z * c];
+}
+
+export const WORD_ROW = -1.22;
+export const LETTER_ROW = -0.66;
+/** The case of loose type on the right of the desk, two rows of six. */
+export const SPARES = ['(', ')', '+', '-', '*', '/', '%', 'a', 'b', 'c', '3', '2'];
+export const SPARE_CASE = { x: 1.32, z: 1.0 } as const;
+const LETTER_W = 0.24;
+const WORD_MIN = 0.37;
+const WORD_GAP = 0.045;
+const ROW_SHIFT = -0.2;
+const MAX_ROW = 6.7;
+
+export const TREE_BASE_Y = 3.15;
+export const TREE_TOP_Y = 7.55;
+export const TREE_X = [-1.0, 3.35] as const;
+
+/** Paper strip with its copper plate beside it. */
+export const ASM_X = -2.93;
+export const ASM_W = 2.8;
+export const ASM_Z = 0;
+export const ASM_TOP = 7.62;
+export const ASM_STEP = 0.243;
 const MAX_NODES = 15;
 const MAX_DEPTH = 6;
-const MAX_TOKENS = 16;
-export const MAX_ASM = 12;
+const MAX_TOKENS = 18;
+export const MAX_ASM = 24;
 
 export interface TreeNodeView {
   readonly node: AstNode;
+  /** Survives an edit that only moves the node: its caption and which one of its kind it is. */
+  readonly key: string;
   readonly depth: number;
   readonly position: V3;
   readonly parentId: string | null;
@@ -44,12 +63,23 @@ export interface TreeNodeView {
 
 export interface TokenView {
   readonly token: Token;
+  /** Centre on the desk's word row; `position` is the same place in stage coordinates. */
+  readonly x: number;
+  readonly width: number;
   readonly position: V3;
+}
+
+export interface LetterView {
+  readonly char: string;
+  readonly x: number;
+  readonly width: number;
+  readonly offset: number;
 }
 
 export interface AsmView {
   readonly line: number;
   readonly text: string;
+  readonly hex: string;
   readonly position: V3;
 }
 
@@ -59,7 +89,7 @@ export interface PipelineLayout {
   readonly tokens: readonly TokenView[];
   readonly asm: readonly AsmView[];
   readonly asmHidden: number;
-  /** Beam endpoints: tree node → middle of its instruction range on the column. */
+  /** Which strips each tree node turned into. */
   readonly beams: readonly { readonly nodeId: string; readonly from: V3; readonly to: V3; readonly lines: readonly [number, number] }[];
   readonly maxDepth: number;
 }
@@ -67,14 +97,15 @@ export interface PipelineLayout {
 const EXPR = new Set<AstNode['kind']>(['AssignExpr', 'BinaryExpr', 'UnaryExpr', 'CallExpr', 'IndexExpr', 'IdentExpr', 'IntLiteral']);
 
 const OP_GLYPH: Record<string, string> = { '*': '×', '/': '÷', '-': '−' };
+export const glyph = (word: string) => OP_GLYPH[word] ?? word;
 
-/** Short chip caption for an AST node: what it is, then the syntax kind. */
+/** Short caption for an AST node: what it is, then the syntax kind. */
 export function nodeCaption(n: AstNode): { text: string; kind: string } {
   switch (n.kind) {
     case 'BinaryExpr':
-      return { text: OP_GLYPH[n.op] ?? n.op, kind: '二元运算' };
+      return { text: glyph(n.op), kind: '二元运算' };
     case 'UnaryExpr':
-      return { text: n.op === '&' ? '&' : OP_GLYPH[n.op] ?? n.op, kind: n.op === '&' ? '取地址' : '一元运算' };
+      return { text: n.op === '&' ? '&' : glyph(n.op), kind: n.op === '&' ? '取地址' : '一元运算' };
     case 'IntLiteral':
       return { text: n.raw, kind: '常数' };
     case 'IdentExpr':
@@ -110,6 +141,11 @@ export function nodeCaption(n: AstNode): { text: string; kind: string } {
   }
 }
 
+/** When the block at `depth` drops into place while a translation replays: leaves first, the root last. */
+export function nodeAppearAt(maxDepth: number, depth: number): number {
+  return 1.0 + (maxDepth - depth) * (1.1 / Math.max(1, maxDepth));
+}
+
 /** The statement-level node the stage should show for the current selection. */
 export function focusRootFor(compiled: CompileResult, source: string, primaryNodeId: string | null, fallbackLine: number): AstNode | null {
   if (!compiled.ast) return null;
@@ -128,16 +164,38 @@ export function focusRootFor(compiled: CompileResult, source: string, primaryNod
   return node;
 }
 
-function asmTextLines(assembly: string): string[] {
-  return assembly.split('\n');
+/** Words side by side, wide enough for their letters; a long line shrinks to fit the desk. */
+export function layWords(tokens: readonly Token[]): TokenView[] {
+  const widths = tokens.map((t) => Math.max(WORD_MIN, t.value.length * LETTER_W));
+  const total = widths.reduce((a, b) => a + b, 0) + WORD_GAP * Math.max(0, tokens.length - 1);
+  const k = Math.min(1, MAX_ROW / Math.max(total, 0.1));
+  let x = (-total * k) / 2 + ROW_SHIFT;
+  return tokens.map((token, i) => {
+    const width = widths[i] * k;
+    const at = x + width / 2;
+    x += width + WORD_GAP * k;
+    return { token, x: at, width, position: onDesk(at, 0.16, WORD_ROW) };
+  });
 }
 
-function isInstructionLine(text: string): boolean {
+/** The single letters each word was tied from, under their word. */
+export function layLetters(words: readonly TokenView[]): LetterView[] {
+  return words.flatMap(({ token, x, width }) => {
+    const n = token.value.length;
+    const w = width / n;
+    return [...token.value].map((char, i) => ({ char, x: x - width / 2 + (i + 0.5) * w, width: w, offset: token.span.start + i }));
+  });
+}
+
+const isInstruction = (text: string) => {
   const t = text.trim();
-  return t.length > 0 && !t.startsWith(';') && !t.startsWith('.');
-}
+  return t.length > 0 && !t.startsWith(';') && !t.startsWith('.') && !t.endsWith(':');
+};
 
-export function buildPipelineLayout(compiled: CompileResult, root: AstNode | null, opts: { readonly treeTop?: number; readonly treeX?: readonly [number, number]; readonly storeLine?: number } = {}): PipelineLayout {
+/** `LDR R0, [FP - 1] ; read a` as it is set on a strip: no remark, no loose space. */
+export const stripText = (line: string) => line.replace(/;.*$/, '').replace(/__mc_/g, '').trim().replace(/,\s+/g, ',').replace(/\[\s*(\w+)\s*([+-])\s*(\w+)\s*\]/g, '[$1$2$3]');
+
+export function buildPipelineLayout(compiled: CompileResult, root: AstNode | null, opts: { readonly storeLine?: number } = {}): PipelineLayout {
   if (!root) return { root: null, nodes: [], tokens: [], asm: [], asmHidden: 0, beams: [], maxDepth: 0 };
 
   // Breadth-first cut: keep the shallow part of big statements (loops, functions).
@@ -154,97 +212,83 @@ export function buildPipelineLayout(compiled: CompileResult, root: AstNode | nul
     }
     frontier = next;
   }
+  const kidsOf = (n: AstNode) => getAstChildren(n).filter((c) => kept.has(c.nodeId));
 
-  // Tidy tree: leaves take consecutive slots, parents sit over their children.
-  const slots = new Map<string, number>();
+  // The first line of the statement lies on the desk.
+  const toks = compiled.tokens.filter((t) => t.span.start >= root.span.start && t.span.end <= root.span.end && t.span.line === root.span.line).slice(0, MAX_TOKENS);
+  const tokens = layWords(toks);
+
+  // Leaves hang over their own word; when some have none on the desk, they are spread evenly instead.
+  const leaves: AstNode[] = [];
+  const order: AstNode[] = [];
   const depthOf = new Map<string, number>();
-  const hiddenOf = new Map<string, number>();
   const parentOf = new Map<string, string | null>();
-  let leaf = 0;
   let maxDepth = 0;
-  const visit = (n: AstNode, depth: number, parent: string | null): number => {
+  const visit = (n: AstNode, depth: number, parent: string | null) => {
+    order.push(n);
     depthOf.set(n.nodeId, depth);
     parentOf.set(n.nodeId, parent);
     maxDepth = Math.max(maxDepth, depth);
-    const kids = getAstChildren(n).filter((c) => kept.has(c.nodeId));
-    hiddenOf.set(n.nodeId, getAstChildren(n).length - kids.length);
-    if (kids.length === 0) {
-      const x = leaf;
-      leaf += 1;
-      slots.set(n.nodeId, x);
-      return x;
-    }
-    const xs = kids.map((c) => visit(c, depth + 1, n.nodeId));
-    const x = (xs[0] + xs[xs.length - 1]) / 2;
-    slots.set(n.nodeId, x);
-    return x;
+    const kids = kidsOf(n);
+    if (!kids.length) leaves.push(n);
+    kids.forEach((c) => visit(c, depth + 1, n.nodeId));
   };
   visit(root, 0, null);
-
-  const tx = opts.treeX ?? TREE_X;
-  const width = tx[1] - tx[0];
-  const span = Math.max(1, leaf - 1);
-  const dx = Math.min(0.95, width / span);
-  const x0 = (tx[0] + tx[1]) / 2 - (dx * (leaf - 1)) / 2;
-  const dy = Math.min(1.25, ((opts.treeTop ?? TREE_TOP_Y) - TREE_BASE_Y) / Math.max(1, maxDepth));
-  const nodes: TreeNodeView[] = [];
-  const posOf = new Map<string, V3>();
-  const order: AstNode[] = [];
-  const collect = (n: AstNode) => {
-    order.push(n);
-    getAstChildren(n).filter((c) => kept.has(c.nodeId)).forEach(collect);
+  const wordX = leaves.map((l) => tokens.find((t) => t.token.span.start >= l.span.start && t.token.span.end <= l.span.end)?.x);
+  const own = wordX.every((x, i) => x !== undefined && x > TREE_X[0] - 0.5 && x < TREE_X[1] + 0.3 && (i === 0 || x - wordX[i - 1]! > 0.5));
+  const gap = Math.min(0.95, (TREE_X[1] - TREE_X[0]) / Math.max(1, leaves.length - 1));
+  const mid = (TREE_X[0] + TREE_X[1]) / 2;
+  const at = new Map<string, number>();
+  const place = (n: AstNode): number => {
+    const kids = kidsOf(n);
+    const i = leaves.indexOf(n);
+    const xs = kids.map(place);
+    const x = kids.length ? (xs[0] + xs[xs.length - 1]) / 2 : own ? wordX[i]! : mid + (i - (leaves.length - 1) / 2) * gap;
+    at.set(n.nodeId, x);
+    return x;
   };
-  collect(root);
-  for (const n of order) {
-    const depth = depthOf.get(n.nodeId) ?? 0;
-    const pos: V3 = [x0 + (slots.get(n.nodeId) ?? 0) * dx, TREE_BASE_Y + (maxDepth - depth) * dy, 0];
-    posOf.set(n.nodeId, pos);
+  const top = place(root);
+  // `int r2 =` stands to the left of what it is given, and leaves the corner to what was brought along
+  if (kidsOf(root).length === 1) at.set(root.nodeId, Math.max(TREE_X[0], top - 0.75));
+
+  const dy = Math.min(1.16, (TREE_TOP_Y - TREE_BASE_Y) / Math.max(1, maxDepth));
+  const seen = new Map<string, number>();
+  const nodes = order.map((n): TreeNodeView => {
+    const depth = depthOf.get(n.nodeId)!;
     const cap = nodeCaption(n);
-    nodes.push({ node: n, depth, position: pos, parentId: parentOf.get(n.nodeId) ?? null, hidden: hiddenOf.get(n.nodeId) ?? 0, text: cap.text, kind: cap.kind });
-  }
+    const nth = seen.get(cap.text) ?? 0;
+    seen.set(cap.text, nth + 1);
+    return {
+      node: n, key: `${cap.text}#${nth}`, depth, position: [at.get(n.nodeId)!, TREE_BASE_Y + (maxDepth - depth) * dy, 0],
+      parentId: parentOf.get(n.nodeId) ?? null, hidden: getAstChildren(n).length - kidsOf(n).length, text: cap.text, kind: cap.kind,
+    };
+  });
 
-  // Token belt: the tokens cut from this statement's source text.
-  const toks = compiled.tokens.filter((t) => t.span.start >= root.span.start && t.span.end <= root.span.end).slice(0, MAX_TOKENS);
-  const bw = BELT_X[1] - BELT_X[0];
-  const tdx = toks.length > 1 ? Math.min(0.52, bw / (toks.length - 1)) : 0;
-  const tx0 = (BELT_X[0] + BELT_X[1]) / 2 - (tdx * (toks.length - 1)) / 2;
-  const tokens = toks.map((token, i) => ({ token, position: [tx0 + i * tdx, 0.22, BELT_Z] as V3 }));
-
-  // Assembly column: the instructions this statement compiled to.
+  // The instructions this statement compiled to, with the words the assembler made of them.
   const entry = findSourceMapForAstNode(compiled.sourceMap, root.nodeId);
-  const all = asmTextLines(compiled.assembly);
+  const all = compiled.assembly.split('\n');
   const lines: number[] = [];
-  if (entry) for (let l = entry.asmStartLine; l <= entry.asmEndLine; l += 1) if (isInstructionLine(all[l - 1] ?? '')) lines.push(l);
-  // A pixel() call has more than 12 instructions. Keep the real store visible on selection.
-  const storeRow = opts.storeLine ? lines.indexOf(opts.storeLine) : -1;
-  const start = Math.max(0, storeRow - MAX_ASM + 1);
+  if (entry) for (let l = entry.asmStartLine; l <= entry.asmEndLine; l += 1) if (isInstruction(all[l - 1] ?? '')) lines.push(l);
+  // A loop has more instructions than the rack has rows. Keep the wanted one in the window.
+  const wanted = opts.storeLine ? lines.indexOf(opts.storeLine) : -1;
+  const start = Math.max(0, Math.min(wanted - (MAX_ASM >> 1), lines.length - MAX_ASM));
   const shown = lines.slice(start, start + MAX_ASM);
-  // The column stands on the CPU: the last shown instruction sits just above it (one slot
-  // lower when a "more" marker is needed), earlier instructions stack upward.
-  const bottom = CPU_POS[1] + 0.9 + (lines.length > shown.length ? ASM_STEP : 0);
-  const asm = shown.map((line, i) => ({
+  const wordAt = new Map(compiled.assembled?.instructions.map((i) => [i.line, i.word]));
+  const asm = shown.map((line, i): AsmView => ({
     line,
-    text: (all[line - 1] ?? '').replace(/;.*$/, '').replace(/__mc_/g, '').trim(),
-    position: [ASM_X, bottom + (shown.length - 1 - i) * ASM_STEP, ASM_Z] as V3,
+    text: stripText(all[line - 1] ?? ''),
+    hex: (wordAt.get(line) ?? 0).toString(16).toUpperCase().padStart(8, '0'),
+    position: [ASM_X, ASM_TOP - i * ASM_STEP, ASM_Z],
   }));
-  const rowOf = new Map(asm.map((a, i) => [a.line, i]));
 
-  const beams: PipelineLayout['beams'][number][] = [];
-  for (const n of nodes) {
-    if (n.node.nodeId === root.nodeId && nodes.length > 1) continue;
+  const beams = nodes.flatMap((n) => {
+    if (n.node.nodeId === root.nodeId && nodes.length > 1) return [];
     const e = findSourceMapForAstNode(compiled.sourceMap, n.node.nodeId);
-    if (!e) continue;
-    const rows = asm.filter((a) => a.line >= e.asmStartLine && a.line <= e.asmEndLine).map((a) => rowOf.get(a.line)!);
-    if (rows.length === 0) continue;
-    const store = opts.storeLine && rows.includes(storeRow - start) ? asm[storeRow - start] : null;
-    const mid = store ? store.position[1] : (asm[Math.min(...rows)].position[1] + asm[Math.max(...rows)].position[1]) / 2;
-    beams.push({
-      nodeId: n.node.nodeId,
-      from: n.position,
-      to: [ASM_X - ASM_W / 2, mid, ASM_Z],
-      lines: [e.asmStartLine, e.asmEndLine],
-    });
-  }
+    const rows = e ? asm.filter((a) => a.line >= e.asmStartLine && a.line <= e.asmEndLine) : [];
+    if (!e || !rows.length) return [];
+    const y = (rows[0].position[1] + rows[rows.length - 1].position[1]) / 2;
+    return [{ nodeId: n.node.nodeId, from: n.position, to: [ASM_X + ASM_W / 2, y, ASM_Z] as V3, lines: [e.asmStartLine, e.asmEndLine] as const }];
+  });
 
   return { root, nodes, tokens, asm, asmHidden: lines.length - shown.length, beams, maxDepth };
 }

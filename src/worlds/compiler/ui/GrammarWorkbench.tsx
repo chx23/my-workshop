@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
-import { ChipPanel, Segmented, Tabs } from '../../../platform/ui/kit.tsx';
+import { Button, ChipPanel, Segmented, Tabs } from '../../../platform/ui/kit.tsx';
 import { leftmostDerivation, prettySymbol } from '../engine/grammar.ts';
+import { bracketed, crosscheck, plainNumber, working, type Crosscheck } from '../levels/crosscheck.ts';
 import {
   CANDIDATES,
   NONTERMINAL_ORDER,
@@ -11,10 +12,12 @@ import {
   casePasses,
   currentSentence,
   explainFailure,
+  findGap,
   grammarOf,
   verdictOf,
   type GrammarAction,
   type GrammarState,
+  VARIABLES,
 } from '../levels/grammarRuntime.ts';
 import { SyntaxDiagram } from './SyntaxDiagram.tsx';
 import './compiler.css';
@@ -35,7 +38,7 @@ export function GrammarWorkbench({ state, dispatch, autoPlaying }: LevelViewProp
 
   return (
     <div className="gram" data-testid="compiler-panel">
-      <ChipPanel className="gram__rules" title="文法规则" actions={<span className="faint">点一条产生式把它加进或移出文法</span>}>
+      <ChipPanel className="gram__rules" title="文法规则" actions={<span className="faint">点一条规则，把它加进或移出文法</span>}>
         {NONTERMINAL_ORDER.map((lhs) => (
           <div key={lhs} className="gram__rule">
             <span className="gram__lhs mono">{lhs} ::=</span>
@@ -113,6 +116,7 @@ export function GrammarWorkbench({ state, dispatch, autoPlaying }: LevelViewProp
             tabs={[
               { value: 'diagram', label: '语法图', testId: 'gram-tab-diagram' },
               { value: 'derivation', label: '推导过程', testId: 'gram-tab-derivation' },
+              { value: 'machine', label: '和 C01 对一对', testId: 'gram-tab-machine' },
             ]}
           />
         }
@@ -124,12 +128,14 @@ export function GrammarWorkbench({ state, dispatch, autoPlaying }: LevelViewProp
               <SyntaxDiagram key={lhs} name={lhs} alts={grammar.productions.filter((p) => p.lhs === lhs)} nonterminals={nts} />
             ))}
           </div>
+        ) : state.tab === 'machine' ? (
+          <Duel state={state} dispatch={dispatch} off={autoPlaying} />
         ) : (
           <div className="gram__deriv" data-testid="gram-derivation">
             <p className="gram__deriv-head mono">{outcome.tokens.map(prettySymbol).join(' ') || '（空句子）'}</p>
             {verdict === 'ambiguous' ? (
               <Segmented
-                aria-label="选择解析树"
+                aria-label="选择语法树"
                 value={state.treeIndex}
                 onChange={(index) => dispatch({ type: 'showTree', index })}
                 options={outcome.trees.map((_, i) => ({ value: i, label: `第 ${i + 1} 棵树`, testId: `gram-tree-${i}` }))}
@@ -161,6 +167,67 @@ export function GrammarWorkbench({ state, dispatch, autoPlaying }: LevelViewProp
           </div>
         )}
       </ChipPanel>
+    </div>
+  );
+}
+
+const WHY: Record<Crosscheck['verdict'], string> = {
+  order:
+    '你的规则里，运算符右边是一整段，所以右边先结合。C01 的编译器用循环来读：每读到一项，就和左边算好的结果合起来，所以从左往右算，和平时一样。规则写成 Expression − Term 也有这个效果，桌上没放这一块。只有一棵树，不等于这棵树就是你想要的。',
+  agree: '这一句，两边算出来一样。',
+  whole: '两边的次序没有差别。C01 的编译器只算整数，除不尽时丢掉小数。',
+  narrow: '两边的次序没有差别。C01 的机器一个数只有 16 位，装不下这么大的结果。',
+};
+
+/** The same sentence by the player's rules and by the compiler of the first act: guess first, then the sums side by side. */
+function Duel({ state, dispatch, off }: Pick<LevelViewProps<GrammarState, GrammarAction>, 'state' | 'dispatch'> & { off: boolean }) {
+  const sentence = currentSentence(state);
+  const outcome = useMemo(() => analyse(state.enabled, sentence), [state.enabled, sentence]);
+  const check = useMemo(() => (outcome.trees.length === 1 ? crosscheck(outcome.trees[0], outcome.tokens) : null), [outcome]);
+  const known = state.bet !== null;
+  const apart = known && check?.verdict === 'order';
+  const gap = useMemo(() => (known && !apart ? findGap(state.enabled) : null), [known, apart, state.enabled]);
+  const sides = check && [
+    { who: '你的规则', tree: check.mine.tree, steps: working(check.mine.tree, false).steps, value: check.mine.value },
+    { who: 'C01 的编译器', tree: check.compiler.tree, steps: working(check.compiler.tree, true).steps, value: check.compiler.value },
+  ];
+  return (
+    <div className="gram__deriv" data-testid="gram-duel" data-verdict={known ? check?.verdict : undefined}>
+      <p className="gram__deriv-head mono">
+        {outcome.tokens.map(prettySymbol).join(' ') || '（空句子）'}（{Object.entries(VARIABLES).map(([k, v]) => `${k} = ${v}`).join('，')}）
+      </p>
+      {!sides ? (
+        <p className="gram__fail">{outcome.accepted ? '这句话现在有两棵树。先让它只长一棵，再来对。' : '这句话还没长成树，先补上规则。'}</p>
+      ) : !known ? (
+        <div className="gram__ask">
+          <span>你的规则算出 {plainNumber(check.mine.value)}。C01 的编译器也得这个数吗？</span>
+          <Button size="sm" disabled={off} onClick={() => dispatch({ type: 'bet', on: 'same' })} data-testid="gram-bet-same">
+            一样
+          </Button>
+          <Button size="sm" disabled={off} onClick={() => dispatch({ type: 'bet', on: 'differ' })} data-testid="gram-bet-differ">
+            不一样
+          </Button>
+        </div>
+      ) : (
+        <>
+          <div className="gram__duel">
+            {sides.map((s) => (
+              <div key={s.who} className="gram__side" data-apart={apart ? 'true' : undefined}>
+                <span className="gram__who">{s.who}</span>
+                <span className="mono">{bracketed(s.tree)}</span>
+                <span className="gram__by mono">{s.steps.join('，')}</span>
+                <b className="mono">{plainNumber(s.value)}</b>
+              </div>
+            ))}
+          </div>
+          <p className="gram__why">{WHY[check.verdict]}</p>
+          {gap ? (
+            <Button size="sm" disabled={off} onClick={() => dispatch({ type: 'custom', text: gap })} data-testid="gram-gap">
+              换一句试试：{gap}
+            </Button>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

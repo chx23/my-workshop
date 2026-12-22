@@ -382,7 +382,7 @@ export const COMPILER_LEVELS: readonly CompilerLevelSpec[] = [
     id: 'C01',
     isSandbox: false,
     goalSummary:
-      '读入三个整数 a、b、c，按准确运算符优先级分别输出 a + b * c 与 (a + b) * c - a % 3，并点击 AST 节点对照解析树与生成的 CS-RISC-16 汇编。',
+      '读入三个整数 a、b、c，按准确运算符优先级分别输出 a + b * c 与 (a + b) * c - a % 3，并点击 AST 节点对照语法树与生成的 CS-RISC-16 汇编。',
     ioContract: [
       '依次调用 3 次 in() 读入有符号 16 位整数 a、b、c',
       '第 1 次 out(...) 输出 a + b * c',
@@ -395,19 +395,19 @@ export const COMPILER_LEVELS: readonly CompilerLevelSpec[] = [
       '取模 % 会被编译器翻译为 CS-RISC-16 的 DIV → MUL → SUB 三条指令（向零截断，与 C 语义一致）。',
     ],
     contrast: {
-      title: '解析树与运算符优先级',
+      title: '语法树与运算符优先级',
       courseRef: 'Ch5 p65–72',
       leftTitle: '无括号：a + b * c',
       leftBody:
         '乘号 * 优先级高于加号 +，语法分析器将 b * c 构建为深层子树，代码生成时先执行 MUL 再执行 ADD。',
       rightTitle: '加括号：(a + b) * c',
       rightBody:
-        '括号显式改变解析树结构，使 a + b 成为左子树并优先求值，生成先 ADD、后 MUL 的不同指令序列。',
+        '括号显式改变语法树结构，使 a + b 成为左子树并优先求值，生成先 ADD、后 MUL 的不同指令序列。',
       takeaway:
-        '同一串运算符的求值顺序由文法层次与解析树形状唯一决定——这正是 Ch5 语法分析消除二义性的核心机制。',
+        '同一串运算符的求值顺序由文法层次与语法树形状唯一决定——这正是 Ch5 语法分析消除二义性的核心机制。',
     },
     defaultInputs: [7, 3, 4],
-    starterSource: `// C01: 表达式、优先级与解析树
+    starterSource: `// C01: 表达式、优先级与语法树
 // TODO: 修复第 2 个表达式：需要输出 (a + b) * c - a % 3
 int main() {
   int a = in();
@@ -420,7 +420,7 @@ int main() {
   return 0;
 }
 `,
-    referenceSource: `// C01 官方参考解：表达式优先级与解析树
+    referenceSource: `// C01 官方参考解：表达式优先级与语法树
 int main() {
   int a = in();
   int b = in();
@@ -713,7 +713,7 @@ int main() {
       '调用 out(fact(n)) 输出 n!，验证真实调用栈峰值深度 >= n + 1（当 n >= 2）',
     ],
     hints: [
-      '基准条件（Base Case）：if (n <= 1) { return 1; }，防止无限递归导致 STACK_OVERFLOW。',
+      '基本情况（Base Case）：if (n <= 1) { return 1; }，防止无限递归导致 STACK_OVERFLOW。',
       '递归关系：return n * fact(n - 1);。',
       '在右侧「实时调用栈帧」观察：每进入一层 fact，硬件栈依次压入参数 n、返回地址 RA、旧 FP，返回时再逐层 POP FP 与 RET。',
     ],
@@ -731,7 +731,7 @@ int main() {
     },
     defaultInputs: [5],
     starterSource: `// C05: 递归与调用栈帧
-// TODO: 补全递归函数 fact(n)，计算 n! (注意设置 n <= 1 基准条件)
+// TODO: 补全递归函数 fact(n)，计算 n! (基本情况 n <= 1 已经写好)
 int fact(int n) {
   if (n <= 1) {
     return 1;

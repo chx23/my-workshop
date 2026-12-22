@@ -1,5 +1,6 @@
 import type { GradeResult, TimedAction } from '../../../platform/contracts.ts';
-import { END_MARK, parseSentence, prettySymbol, tokenizeSentence, type Grammar, type ParseOutcome, type Production } from '../engine/grammar.ts';
+import { VARIABLES, bracketed, crosscheck, plainNumber, treeValue } from './crosscheck.ts';
+import { END_MARK, parseSentence, prettySymbol, tokenizeSentence, type Grammar, type ParseOutcome, type ParseTree, type Production } from '../engine/grammar.ts';
 
 /**
  * C07: the player completes the course's expression grammar (Brookshear Ch5, slides p.32)
@@ -63,7 +64,8 @@ export const GRAMMAR_CASES: readonly GrammarCase[] = [
 
 export const PUBLIC_CASES = GRAMMAR_CASES.filter((c) => !c.hidden);
 
-export type GrammarTab = 'diagram' | 'derivation';
+/** `machine`: the sentence also goes to the compiler of C01, and the two trees hang side by side. */
+export type GrammarTab = 'diagram' | 'derivation' | 'machine';
 
 export interface GrammarState {
   /** Enabled candidate ids (locked ones always included), in catalogue order. */
@@ -76,6 +78,8 @@ export interface GrammarState {
   /** Bumped whenever the shown derivation changes; the 3D tree regrows on it. */
   readonly growTick: number;
   readonly tab: GrammarTab;
+  /** Two trees stand side by side, two of the player's or one and the compiler's: will they work out to the same number? */
+  readonly bet: 'same' | 'differ' | null;
 }
 
 export type GrammarAction =
@@ -83,6 +87,7 @@ export type GrammarAction =
   | { readonly type: 'selectCase'; readonly index: number }
   | { readonly type: 'custom'; readonly text: string }
   | { readonly type: 'showTree'; readonly index: number }
+  | { readonly type: 'bet'; readonly on: 'same' | 'differ' }
   | { readonly type: 'tab'; readonly tab: GrammarTab };
 
 function normalise(ids: Iterable<string>): string[] {
@@ -92,7 +97,7 @@ function normalise(ids: Iterable<string>): string[] {
 }
 
 export function createGrammarState(draft?: unknown): GrammarState {
-  const base: GrammarState = { enabled: INITIAL, caseIndex: 0, custom: '', treeIndex: 0, growTick: 0, tab: 'diagram' };
+  const base: GrammarState = { enabled: INITIAL, caseIndex: 0, custom: '', treeIndex: 0, growTick: 0, tab: 'diagram', bet: null };
   if (!draft || typeof draft !== 'object') return base;
   const d = draft as Record<string, unknown>;
   if (!Array.isArray(d.enabled) || !d.enabled.every((x) => typeof x === 'string')) return base;
@@ -111,17 +116,22 @@ export function reduceGrammar(state: GrammarState, action: GrammarAction): Gramm
       const c = CANDIDATE_BY_ID.get(action.id);
       if (!c || c.locked || state.enabled.includes(action.id) === action.on) return state;
       const enabled = normalise(action.on ? [...state.enabled, action.id] : state.enabled.filter((id) => id !== action.id));
-      return { ...state, enabled, treeIndex: 0, growTick: state.growTick + 1 };
+      return { ...state, enabled, treeIndex: 0, growTick: state.growTick + 1, bet: null };
     }
     case 'selectCase':
       if (action.index < -1 || action.index >= PUBLIC_CASES.length) return state;
-      return { ...state, caseIndex: action.index, treeIndex: 0, growTick: state.growTick + 1 };
+      return { ...state, caseIndex: action.index, treeIndex: 0, growTick: state.growTick + 1, bet: null };
     case 'custom':
-      return { ...state, custom: action.text.slice(0, 80), caseIndex: -1, treeIndex: 0, growTick: state.growTick + 1 };
+      return { ...state, custom: action.text.slice(0, 80), caseIndex: -1, treeIndex: 0, growTick: state.growTick + 1, bet: null };
     case 'showTree':
       return action.index === state.treeIndex ? state : { ...state, treeIndex: action.index, growTick: state.growTick + 1 };
-    case 'tab':
-      return { ...state, tab: action.tab };
+    case 'bet':
+      return { ...state, bet: action.on };
+    case 'tab': {
+      // the tree moves aside for the compiler's, so it is cast again
+      const moved = (action.tab === 'machine') !== (state.tab === 'machine');
+      return { ...state, tab: action.tab, growTick: state.growTick + (moved ? 1 : 0) };
+    }
     default:
       return state;
   }
@@ -135,8 +145,64 @@ export function currentSentence(state: GrammarState): string {
   return state.caseIndex >= 0 ? PUBLIC_CASES[state.caseIndex].text : state.custom;
 }
 
+/** What the bench shows at the end of the chapter: a sentence the player's rules can build, theirs if it grows a tree. */
+export function finishedGrammar(state: GrammarState): GrammarState {
+  if (analyse(state.enabled, currentSentence(state)).accepted) return state;
+  const index = PUBLIC_CASES.findIndex((c) => c.expect === 'accept' && c.text.includes('×') && analyse(state.enabled, c.text).accepted);
+  return index < 0 ? state : reduceGrammar(state, { type: 'selectCase', index });
+}
+
+/** At most two trees. Of several, the second is one with another result if there is such a tree: that is the pair worth comparing. */
 export function analyse(enabled: readonly string[], text: string): ParseOutcome {
-  return parseSentence(grammarOf(enabled), tokenizeSentence(text), 2);
+  const outcome = parseSentence(grammarOf(enabled), tokenizeSentence(text), 8);
+  const [first, second] = outcome.trees;
+  if (!second) return outcome;
+  const value = treeValue(first);
+  return { ...outcome, trees: [first, outcome.trees.find((t) => treeValue(t) !== value) ?? second] };
+}
+
+/* ---------------- what a tree is worth ---------------- */
+
+export { VARIABLES, plainNumber, treeValue };
+
+/** The tree of the longest beginning that is a whole sentence by itself: how far the rules carry. */
+export function partialTree(enabled: readonly string[], outcome: ParseOutcome): ParseTree | null {
+  for (let n = outcome.failAt ?? outcome.tokens.length; n > 0; n -= 1) {
+    const o = parseSentence(grammarOf(enabled), outcome.tokens.slice(0, n), 1);
+    if (o.accepted) return o.trees[0];
+  }
+  return null;
+}
+
+const OPS = ['+', '-', '*', '/'];
+/** A short sentence this very grammar reads in two ways with two results, if there is one. */
+export function findWitness(enabled: readonly string[]): string | null {
+  for (const p of OPS) {
+    for (const q of OPS) {
+      const text = `y = x ${prettySymbol(p)} y ${prettySymbol(q)} z`;
+      const { trees } = analyse(enabled, text);
+      if (trees.length > 1 && treeValue(trees[0]) !== treeValue(trees[1])) return text;
+    }
+  }
+  return null;
+}
+
+/** A short sentence with one tree under these rules, and another result from the compiler of C01, if there is one. */
+export function findGap(enabled: readonly string[]): string | null {
+  for (const p of OPS) {
+    for (const q of OPS) {
+      const text = `y = x ${prettySymbol(p)} y ${prettySymbol(q)} z`;
+      const { tokens, trees } = analyse(enabled, text);
+      if (trees.length === 1 && crosscheck(trees[0], tokens)?.verdict === 'order') return text;
+    }
+  }
+  return null;
+}
+
+/** Turns one word of the sentence to the next of its kind: + − × ÷, or x y z. */
+export function turnWord(tokens: readonly string[], at: number): string {
+  const wheel = [OPS, ['x', 'y', 'z']].find((w) => w.includes(tokens[at]));
+  return tokens.map((t, i) => prettySymbol(i === at && wheel ? wheel[(wheel.indexOf(t) + 1) % wheel.length] : t)).join(' ');
 }
 
 export type CaseVerdict = 'one-tree' | 'ambiguous' | 'rejected';
@@ -161,8 +227,8 @@ export function explainFailure(outcome: ParseOutcome): string {
 export function caseDetail(c: GrammarCase, outcome: ParseOutcome): string {
   const v = verdictOf(outcome);
   if (c.expect === 'accept') {
-    if (v === 'one-tree') return '推导成功，恰好一棵解析树';
-    if (v === 'ambiguous') return '能推导，但得到了两棵不同的解析树：文法有二义性';
+    if (v === 'one-tree') return '推导成功，恰好一棵语法树';
+    if (v === 'ambiguous') return '能推导，但得到了两棵不同的语法树：文法有二义性';
     return `推导不出来：${explainFailure(outcome)}`;
   }
   if (v === 'rejected') return `被正确拒绝（${explainFailure(outcome)}）`;
@@ -182,7 +248,7 @@ export function gradeGrammar(state: GrammarState): GradeResult {
     summary: passed ? `全部 ${results.length} 个句子判断正确` : `${results.filter((r) => r.ok).length} / ${results.length} 个句子判断正确`,
     checks: results.map((r) => ({ label: `${r.c.expect === 'accept' ? '应接受' : '应拒绝'}：${r.c.hidden ? '隐藏句子' : r.c.text}`, passed: r.ok, detail: r.detail })),
     stars: passed ? 3 : undefined,
-    metrics: [{ label: '启用产生式', value: String(extra + LOCKED.length) }],
+    metrics: [{ label: '启用的规则', value: String(extra + LOCKED.length) }],
     focus: firstFail >= 0 ? { kind: 'case', caseId: results[firstFail].c.id, publicIndex: PUBLIC_CASES.findIndex((c) => c.id === results[firstFail].c.id) } : undefined,
   };
 }
@@ -193,24 +259,33 @@ const SOLUTION = ['E1', 'E2', 'E3', 'T1', 'T2', 'T3'];
 
 export function grammarDemo(state: GrammarState): TimedAction<GrammarAction>[] {
   const steps: TimedAction<GrammarAction>[] = [];
+  if (state.tab !== 'diagram') steps.push({ action: { type: 'tab', tab: 'diagram' }, delayMs: 300, caption: '先回到规则和语法图这一页。' });
   const idx = (id: string) => PUBLIC_CASES.findIndex((c) => c.id === id);
   // Start clean: switch off anything the player added that is not in the course grammar.
   const stray = state.enabled.filter((id) => !CANDIDATE_BY_ID.get(id)?.locked && !SOLUTION.includes(id));
-  stray.forEach((id, i) => steps.push({ action: { type: 'set', id, on: false }, delayMs: i === 0 ? 600 : 400, caption: '先关掉多余的规则，从课件给的骨架开始。' }));
-  for (const id of ['E1', 'T1']) if (!state.enabled.includes(id)) steps.push({ action: { type: 'set', id, on: true }, delayMs: 500, caption: '保留最基本的两条：Expression ::= Term，Term ::= Factor。' });
+  stray.forEach((id, i) => steps.push({ action: { type: 'set', id, on: false }, delayMs: i === 0 ? 500 : 250, caption: '先关掉多余的规则，从课件给的骨架开始。' }));
+  for (const id of ['E1', 'T1']) if (!state.enabled.includes(id)) steps.push({ action: { type: 'set', id, on: true }, delayMs: 400, caption: '保留最基本的两条：Expression ::= Term，Term ::= Factor。' });
+  const riddle = 'y = x − y + z';
+  const single = analyse([...LOCKED, 'E1', 'E2', 'E3', 'T1'], riddle);
+  const check = crosscheck(single.trees[0], single.tokens)!;
+  const [mine, theirs] = [check.mine.value, check.compiler.value].map(plainNumber);
+  const [first, second] = analyse([...LOCKED, 'E1', 'E2', 'E3', 'E4', 'T1'], riddle).trees.map((t) => plainNumber(treeValue(t)));
   steps.push(
     { action: { type: 'selectCase', index: idx('g1') }, delayMs: 800, caption: '先试课件例题 z = x + y：只有骨架时，推到加号就卡住了。' },
-    { action: { type: 'set', id: 'E2', on: true }, delayMs: 3200, caption: '加一条 Expression ::= Term + Expression：表达式可以是“一项，加号，再接一个表达式”。' },
-    { action: { type: 'selectCase', index: idx('g1') }, delayMs: 3600, caption: '解析树从 Statement 长出来，叶子正好拼成 z = x + y。' },
-    { action: { type: 'set', id: 'E4', on: true }, delayMs: 3000, caption: '换个写法试试：再加 Expression ::= Expression + Expression，看会发生什么。' },
-    { action: { type: 'selectCase', index: idx('g4') }, delayMs: 1600, caption: '连加 x + y + z 现在有两棵不同的树：先算哪个加号说不清，这就是二义性。' },
-    { action: { type: 'showTree', index: 1 }, delayMs: 3600, caption: '第二棵树把 x + y 放在了一起。同一个句子两种结构，编译器没法决定。' },
-    { action: { type: 'set', id: 'E4', on: false }, delayMs: 3200, caption: '去掉这条有歧义的规则，右递归的写法只会长出一棵树。' },
-    { action: { type: 'set', id: 'E3', on: true }, delayMs: 2400, caption: '减号同理：Expression ::= Term − Expression。' },
-    { action: { type: 'set', id: 'T2', on: true }, delayMs: 1800, caption: '乘除放在下一层：Term ::= Factor × Term。' },
-    { action: { type: 'set', id: 'T3', on: true }, delayMs: 1500, caption: '以及 Term ::= Factor ÷ Term。' },
-    { action: { type: 'selectCase', index: idx('g2') }, delayMs: 1500, caption: 'z = x × y + z：乘号在更深的 Term 层，所以先算 x × y。' },
-    { action: { type: 'selectCase', index: idx('g5') }, delayMs: 3600, caption: '最后检查反例：x + y 没有等号，在第 2 个单词就被拒绝，正是我们想要的。' },
+    { action: { type: 'set', id: 'E2', on: true }, delayMs: 3000, caption: '把 Term + Expression 插到「表达式」下面：表达式可以是“一项，加号，再接一个表达式”。叶子正好拼成 z = x + y。' },
+    { action: { type: 'set', id: 'E3', on: true }, delayMs: 2800, caption: '减号同理：Expression ::= Term − Expression。' },
+    { action: { type: 'set', id: 'E4', on: true }, delayMs: 2400, caption: '再多插一块 Expression + Expression，看会弄坏什么。' },
+    { action: { type: 'custom', text: riddle }, delayMs: 1600, caption: `换一句 ${riddle}：同一句话长出了两棵不同的树。` },
+    { action: { type: 'bet', on: 'differ' }, delayMs: 2800, caption: `x = 12，y = 3，z = 2 时，一棵算出 ${first}，另一棵算出 ${second}。` },
+    { action: { type: 'showTree', index: 1 }, delayMs: 3000, caption: '同一个句子两种结构、两个答案，编译器没法决定听谁的。这就是二义性。' },
+    { action: { type: 'set', id: 'E4', on: false }, delayMs: 3000, caption: `拿掉这块有歧义的积木，只剩一棵树，算出 ${mine}。` },
+    { action: { type: 'tab', tab: 'machine' }, delayMs: 2200, caption: '这就够了吗？把同一句话交给 C01 的编译器，看它长出什么树。' },
+    { action: { type: 'bet', on: 'differ' }, delayMs: 3000, caption: `你的规则先算右边：${bracketed(check.mine.tree)}，得 ${mine}。编译器从左往右：${bracketed(check.compiler.tree)}，得 ${theirs}，和平时一样。` },
+    { action: { type: 'tab', tab: 'diagram' }, delayMs: 4200, caption: '只有一棵树，不等于这棵树就是你想要的。先算哪一边，由规则的写法决定。' },
+    { action: { type: 'set', id: 'T2', on: true }, delayMs: 3600, caption: '乘除放在下一层：Term ::= Factor × Term。' },
+    { action: { type: 'set', id: 'T3', on: true }, delayMs: 1000, caption: '以及 Term ::= Factor ÷ Term。' },
+    { action: { type: 'selectCase', index: idx('g2') }, delayMs: 1300, caption: 'z = x × y + z：乘号在更深的 Term 层，所以先算 x × y。' },
+    { action: { type: 'selectCase', index: idx('g5') }, delayMs: 3000, caption: '最后检查反例：x + y 没有等号，在第 2 个单词就被拒绝，正是我们想要的。' },
   );
   return steps;
 }

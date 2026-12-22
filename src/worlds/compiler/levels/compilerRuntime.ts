@@ -43,6 +43,8 @@ export interface CompilerState {
   readonly tick: number;
   readonly tab: CompilerTab;
   readonly selection: CompilerSelection;
+  /** What the player expects the machine to do, until the program or its inputs change. */
+  readonly guess: number | null;
 }
 
 export type CompilerAction =
@@ -54,6 +56,7 @@ export type CompilerAction =
   | { readonly type: 'play'; readonly on: boolean }
   | { readonly type: 'resetMachine' }
   | { readonly type: 'select'; readonly selection: CompilerSelection }
+  | { readonly type: 'guess'; readonly value: number }
   | { readonly type: 'tab'; readonly tab: CompilerTab };
 
 export interface CompilerDraftV3 {
@@ -79,6 +82,9 @@ function bootMachine(state: CompilerState): MachineState | null {
   return createMachine(state.compiled.assembled, { inputs: inputsFor(spec, state.inputCase) });
 }
 
+/** A recursion on 0 shows nothing, so that act opens with 5. */
+const OPENING_CASE: Readonly<Record<string, number>> = { C05: 2 };
+
 export function createCompilerState(levelId: string, draft?: unknown): CompilerState {
   const spec = COMPILER_LEVEL_BY_ID[levelId];
   if (!spec) throw new Error(`Unknown Mini-C level ${levelId}`);
@@ -86,7 +92,7 @@ export function createCompilerState(levelId: string, draft?: unknown): CompilerS
   const source = parsed && parsed.source.length <= 20000 ? parsed.source : spec.starterSource;
   const cases = publicCases(spec).length;
   const rawCase = draft && typeof draft === 'object' ? (draft as Record<string, unknown>).inputCase : undefined;
-  const inputCase = typeof rawCase === 'number' && Number.isInteger(rawCase) && rawCase >= 0 && rawCase < cases ? rawCase : cases > 0 ? 0 : -1;
+  const inputCase = typeof rawCase === 'number' && Number.isInteger(rawCase) && rawCase >= 0 && rawCase < cases ? rawCase : cases > 0 ? OPENING_CASE[levelId] ?? 0 : -1;
   return {
     levelId,
     source,
@@ -98,6 +104,7 @@ export function createCompilerState(levelId: string, draft?: unknown): CompilerS
     tick: 0,
     tab: 'ast',
     selection: null,
+    guess: null,
   };
 }
 
@@ -118,12 +125,14 @@ export function reduceCompiler(state: CompilerState, action: CompilerAction): Co
   switch (action.type) {
     case 'edit': {
       if (action.source === state.source) return state;
-      return { ...state, source: action.source, compiled: compileMiniC(action.source), machine: null, playing: false };
+      return { ...state, source: action.source, compiled: compileMiniC(action.source), machine: null, playing: false, guess: null };
     }
     case 'compile':
       return { ...state, compiled: compileMiniC(state.source), compileTick: state.compileTick + 1, machine: null, playing: false };
     case 'selectInputs':
-      return { ...state, inputCase: action.index, machine: null, playing: false };
+      return { ...state, inputCase: action.index, machine: null, playing: false, guess: null };
+    case 'guess':
+      return { ...state, guess: action.value };
     case 'resetMachine':
       return { ...state, machine: null, playing: false };
     case 'select':
@@ -381,18 +390,6 @@ export function editActions(start: string, edits: readonly ScriptEdit[], lineDel
     current = before + e.replace + after;
   }
   return { actions, final: current };
-}
-
-/** Counts the instructions until the machine first satisfies `until` (null if it never does). */
-export function instructionsUntil(source: string, inputs: readonly number[], until: (m: MachineState) => boolean, limit = 20000): number | null {
-  const compiled = compileMiniC(source);
-  if (!compiled.assembled || !compiled.ok) return null;
-  const m = createMachine(compiled.assembled, { inputs });
-  for (let i = 1; i <= limit && !m.halted; i += 1) {
-    stepInstruction(m);
-    if (until(m)) return i;
-  }
-  return null;
 }
 
 /** Finds the first AST node of the compiled source matching `pred` (for scripted spotlights). */

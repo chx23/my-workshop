@@ -176,6 +176,7 @@ export function CompilerWorkbench({ state, dispatch, autoPlaying, grade }: Level
           </Button>
           <span className="mc__out mono" data-testid="compiler-out">
             OUT {m && m.outNum.length > 0 ? m.outNum.map((v) => toI16(v)).join(' ') : '—'}
+            {m?.outChar ? <span data-testid="compiler-char">　字符 {m.outChar}</span> : null}
           </span>
         </div>
         <p className="mc__status" data-testid="compiler-status" data-tone={m?.fault || !compiled.ok ? 'error' : m?.halted ? 'done' : 'info'}>

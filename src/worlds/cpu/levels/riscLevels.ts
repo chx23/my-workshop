@@ -84,11 +84,11 @@ function makeR01Case(id: string, x: number, hidden: boolean): RiscTestCase {
       if (m.outNum.length !== 3) {
         return {
           ok: false,
-          detail: `期望输出 3 个数值 [mask, SAR2, ROR4]，实际输出 ${m.outNum.length} 个`,
+          detail: `应输出 3 个数：低 4 位、算术右移、循环右移。实际输出 ${m.outNum.length} 个`,
         };
       }
       const mismatches: string[] = [];
-      const names = ['低4位掩码', 'SAR 2位', 'ROR 4位'];
+      const names = ['低 4 位', '算术右移 2 位', '循环右移 4 位'];
       for (let i = 0; i < 3; i += 1) {
         if (m.outNum[i] !== expected[i]) {
           mismatches.push(
@@ -185,7 +185,7 @@ function makeR04Case(id: string, triple: readonly [number, number, number], hidd
       if (m.stats.callCount < 1 || m.stats.retCount < 1) {
         return {
           ok: false,
-          detail: `须使用 CALL/RET 调用子程序（当前 callCount=${m.stats.callCount}, retCount=${m.stats.retCount}）`,
+          detail: `要用 CALL 调用、用 RET 返回。这次 CALL 了 ${m.stats.callCount} 次，RET 了 ${m.stats.retCount} 次`,
         };
       }
       if (m.sp !== MEM_MAP.STACK_INIT_SP) {
@@ -411,10 +411,12 @@ done:
   OUT R0
   HLT`,
     testCases: [
-      makeR02Case('R02-1', [-10, 5, -30000, 120], false),
+      makeR02Case('R02-1', [-10, 120, -30000, 5], false),
       makeR02Case('R02-2', [-32768, 32767, -1], false),
       makeR02Case('R02-3', [-100, -5, -32768, -200], true),
       makeR02Case('R02-4', [30000, -30000, 32760, -25000], true),
+      // the largest number comes last: a loop that stops one short misses it
+      makeR02Case('R02-5', [-10, 5, -30000, 120], true),
     ],
   },
   {
@@ -549,7 +551,7 @@ finish:
   OUT R4
   HLT
 
-; TODO: 完成 square(x) 子程序，从 [FP + 2] 读取 x，计算 R0 = x * x 并按 ABI 返回
+; TODO: 完成 square(x) 子程序，从 [FP + 2] 读取 x，计算 R0 = x * x，返回值放进 R0
 square:
   PUSH FP
   MOV FP, SP
@@ -709,7 +711,7 @@ fact_ret:
         '显卡 Framebuffer 本质上就是一段映射到地址空间的内存；修改内存数值即改变屏幕像素！',
     },
     defaultInputs: [3],
-    starterSource: `; R06: MMIO 16x16 显存绘图 —— 绘制双对角线 X 图案
+    starterSource: `; R06: 往 16×16 显存写数，画出两条对角线组成的 X
 ; 从 [0xE02] 读取颜色号 c，向 0xF00 + y*16 + x 写入像素
 main:
   LD R1, [0xE02]      ; R1 = 颜色号 c
@@ -822,7 +824,7 @@ fib_loop:
   SUB R3, R3, R4
   JMP fib_loop
 
-  ; 3. 在 16×16 显存绘制多彩渐变外框
+  ; 3. 在 16×16 显存画一圈彩框
 draw_frame:
   MOVI R1, 0          ; i = 0..15
   MOVI R2, 16
@@ -832,7 +834,7 @@ draw_frame:
 border_loop:
   CMP R1, R2
   JGE done
-  ADD R5, R1, R7      ; 颜色索引 1..15 循环
+  OR R5, R1, R7       ; 颜色 1、1、3、3……15、15，不会是 0（黑）
   MOVI R6, 0x000F
   AND R5, R5, R6
   ; 顶边 (i, 0) 与底边 (i, 15)
@@ -968,7 +970,7 @@ export function gradeRiscLevel(levelId: string, source: string): RiscGradeResult
           hidden: false,
           passed: ok,
           detail: ok
-            ? `正常停机（执行 ${machine.instructionCount} 条指令 / ${machine.cycle} 微拍）`
+            ? `正常停机（执行 ${machine.instructionCount} 条指令，${machine.cycle} 拍）`
             : `运行异常：${machine.fault ? `${machine.fault.code}: ${machine.fault.message}` : '未遇到 HLT'}`,
           cycles: machine.cycle,
           instructions: machine.instructionCount,

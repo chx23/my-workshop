@@ -1,11 +1,12 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { PixelCoordinates } from '../../../platform/ui/PixelCoordinates.tsx';
 import { CodeEditor } from '../../../platform/ui/CodeEditor.tsx';
 import { Button, ChipPanel, Segmented, Toggle } from '../../../platform/ui/kit.tsx';
 import { formatHex12, toI16 } from '../engine/isa.ts';
 import { RISC_LEVEL_BY_ID } from '../levels/riscLevels.ts';
-import { currentLine, publicCases, type RiscAction, type RiscState } from '../levels/riscRuntime.ts';
+import { ASK_WAIT, RISC_PLAY } from '../levels/riscPlay.ts';
+import { askAnswer, currentLine, publicCases, runCorrect, type RiscAction, type RiscState } from '../levels/riscRuntime.ts';
 import { useFollowCamera } from './followCamera.ts';
 import './cpu.css';
 
@@ -23,6 +24,8 @@ export function AsmWorkbench({ state, dispatch, autoPlaying, grade, follow = fal
   const cases = publicCases(spec);
   const store = state.pixel !== undefined ? m?.pixelStores[state.pixel] : undefined;
   const line = store && state.assembled.addrToLine[store.pc];
+  const ask = RISC_PLAY[state.levelId]?.ask;
+  const truth = useMemo(() => (ask ? askAnswer(state) : -1), [ask, state]);
   const errorLines = state.assembled.diagnostics.filter((d) => d.severity === 'error').map((d) => d.line);
   const failFocus = grade && !grade.passed ? (grade.focus as { kind?: string; publicIndex?: number } | undefined) : undefined;
 
@@ -36,7 +39,7 @@ export function AsmWorkbench({ state, dispatch, autoPlaying, grade, follow = fal
   const status = !state.assembled.ok
     ? `汇编失败：${state.assembled.diagnostics.length} 处错误`
     : !m
-      ? '程序已汇编，按「单步」或「运行」开始'
+      ? '程序已汇编，按「走一条」或「一口气跑完」开始'
       : m.fault
         ? `故障：${m.fault.message}`
         : m.halted
@@ -121,13 +124,33 @@ export function AsmWorkbench({ state, dispatch, autoPlaying, grade, follow = fal
           </Button>
           {follow ? <Toggle checked={followOn} onChange={setFollowOn} label="镜头跟随数据" testId="asm-follow-camera" /> : null}
         </div>
+        {ask ? (
+          <div className="asm__inputs">
+            <span className="faint">先猜：{ask.question}</span>
+            <Segmented
+              aria-label={ask.question}
+              value={state.guess ?? -1}
+              onChange={(option) => dispatch({ type: 'guess', option })}
+              options={ask.options.map((label, value) => ({ value, label, testId: `asm-ask-${value}` }))}
+            />
+            {state.guess !== undefined && truth >= 0 ? (
+              <span className={truth === state.guess ? 'v8p__ok' : 'v8p__bad'} data-testid="asm-ask-told" aria-live="polite">
+                {truth === state.guess ? '猜对了' : `答案是「${ask.options[truth]}」`}
+              </span>
+            ) : state.guess !== undefined && runCorrect(state) === false ? (
+              <span className="faint" data-testid="asm-ask-wait" aria-live="polite">
+                {ASK_WAIT}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         <p className="asm__status" data-testid="asm-status" data-tone={m?.fault || !state.assembled.ok ? 'error' : m?.halted ? 'done' : 'info'}>
           {status}
         </p>
         {state.levelId === 'R06' && (
           <PixelCoordinates index={state.pixel ?? null} disabled={autoPlaying} onPick={index => dispatch({ type: 'pixel', index })}>
             <span data-testid="asm-pixel-write" aria-live="polite">
-              {state.pixel === undefined ? '点选灯墙或输入坐标，反查写入指令' : store
+              {state.pixel === undefined ? '点选屏幕上的灯或输入坐标，反查写入指令' : store
                 ? `第 ${store.cycle} 拍，PC ${formatHex12(store.pc)}，汇编第 ${line} 行。色号 ${store.before} → ${store.after}`
                 : '本次运行尚未写入这个像素'}
             </span>
@@ -150,10 +173,16 @@ export function AsmWorkbench({ state, dispatch, autoPlaying, grade, follow = fal
             <dt>标志</dt>
             <dd>{m ? (['Z', 'N', 'C', 'V'] as const).filter((f) => m.flags[f]).join('') || '—' : '—'}</dd>
           </div>
-          <div>
+          <div className="asm__wide">
             <dt>OUT</dt>
             <dd data-testid="asm-out">{m && m.outNum.length > 0 ? m.outNum.map((v) => toI16(v)).join(' ') : '—'}</dd>
           </div>
+          {m?.outChar ? (
+            <div className="asm__wide">
+              <dt>字符</dt>
+              <dd data-testid="asm-char">{m.outChar}</dd>
+            </div>
+          ) : null}
         </dl>
       </ChipPanel>
     </div>

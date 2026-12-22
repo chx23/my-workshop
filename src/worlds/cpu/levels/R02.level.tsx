@@ -1,6 +1,7 @@
 import type { TimedAction } from '../../../platform/contracts.ts';
 import { getRiscLevel } from './riscLevels.ts';
 import { createRiscLevel } from './riscModule.tsx';
+import { arrayRoom } from './rooms.ts';
 import { stepScript, type RiscAction } from './riscRuntime.ts';
 
 const spec = getRiscLevel('R02');
@@ -34,10 +35,14 @@ export default createRiscLevel({
       '写成：CMP R0, R2 / JGE skip / MOV R0, R2 / skip:（skip 标号放在 SUB R1, R1, R3 之前）。',
     ],
     contrast: {
-      course: '课本第 1 章讲了补码溢出：两个异号数相减，结果可能超出范围，符号位就不可信了。',
+      course: '教材 1.6 节讲的溢出，是两个正数相加变负，或两个负数相加变正。减一个数等于加它的相反数，所以两个异号数相减也会溢出。',
       here: '这里的 CPU 会把溢出记在 V 标志里，JL / JGE 联合看 N 和 V，所以比较结果在溢出时依然正确。',
     },
     takeaway: '有符号比较不能只看结果的符号位，要看 N 和 V 是否相等。',
   },
   autoSolve: demo,
+  room: {
+    ...arrayRoom(1),
+    intro: [{ position: [15, 7.4, 11], target: [15, 6, 1], durationMs: 2600, caption: '又是那个圈，这次有 65536 个数。差越过接缝时，V 灯会亮，机器自己知道符号反了。' }],
+  },
 });

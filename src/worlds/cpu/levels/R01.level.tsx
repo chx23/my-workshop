@@ -1,6 +1,7 @@
 import type { TimedAction } from '../../../platform/contracts.ts';
 import { getRiscLevel } from './riscLevels.ts';
 import { createRiscLevel } from './riscModule.tsx';
+import { arrayRoom } from './rooms.ts';
 import { stepScript, type RiscAction } from './riscRuntime.ts';
 
 const spec = getRiscLevel('R01');
@@ -38,10 +39,17 @@ export default createRiscLevel({
       '依次写：MOVI R2, 0x000F / AND R0, R1, R2 / OUT R0 / SAR R0, R1, 2 / OUT R0 / ROR R0, R1, 4 / OUT R0。',
     ],
     contrast: {
-      course: '课本的 V8 机器只有一种移位：A 号指令把 8 位寄存器循环右移 X 次，没有算术右移，也没有标志位。',
+      course: '课本的机器只有一种移位：A 号指令把 8 位寄存器循环右移 X 次，没有算术右移，也没有标志位。',
       here: 'CS-RISC-16 是 16 位的，SHL / SHR / SAR / ROR 四种移位都有，最后移出去的那一位还会留在进位标志 C 里。',
     },
     takeaway: 'AND 用来“只留下”，SAR 让负数右移后还是负数，ROR 一位也不丢。',
   },
   autoSolve: demo,
+  room: {
+    ...arrayRoom(0),
+    intro: [
+      { position: [-2.6, 7.6, 11], target: [-2.6, 6.3, 1], durationMs: 2400, caption: '新机器的程序写成一行一行的指令。橙色记号是空位，指令卡就插在它下面。' },
+      { position: [2, 7.4, 11], target: [2, 6.1, 1], durationMs: 2400, caption: '一个字有 16 位。每条槽走一位，看它留在原处、挪开，还是绕回来。' },
+    ],
+  },
 });

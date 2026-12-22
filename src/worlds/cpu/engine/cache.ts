@@ -100,3 +100,18 @@ export function traceDataAccesses(program: AssembleResult, opts: CreateMachineOp
   }
   return { accesses, machine };
 }
+
+/** Like `traceDataAccesses`, but for one stretch of memory of the caller's choice, the framebuffer included. */
+export function traceAccessesIn(program: AssembleResult, from: number, to: number, opts: CreateMachineOptions = {}, maxInstructions = 20000): AccessTraceResult {
+  const machine = createMachine(program, opts);
+  const accesses: MemAccess[] = [];
+  while (!machine.halted && machine.instructionCount < maxInstructions) {
+    const executing = machine.phase === 'EXECUTE';
+    const pc = machine.fetchedPc ?? machine.pc;
+    stepPhase(machine);
+    if (!executing || machine.fault) continue;
+    const { lastAccessKind: kind, lastAccessAddr: addr } = machine.trace;
+    if (kind && addr !== null && addr >= from && addr <= to) accesses.push({ addr, kind, pc });
+  }
+  return { accesses, machine };
+}

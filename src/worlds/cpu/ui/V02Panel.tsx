@@ -1,153 +1,80 @@
 import type { LevelViewProps } from '../../../platform/contracts.ts';
-import { Button, ChipPanel, Segmented, Toggle } from '../../../platform/ui/kit.tsx';
+import { Button, Segmented, Toggle } from '../../../platform/ui/kit.tsx';
 import { decodeV8, describeV8, formatV8, hex2, hex4 } from '../engine/v8.ts';
 import { answerTable, destLabel, roundProgram, TRACE_ROUNDS, type Dest, type V02Action, type V02State } from '../levels/v02Runtime.ts';
-import './cpu.css';
+import { Picks, Strip } from './Strip.tsx';
 
 type DestKind = Dest['kind'];
+const regName = (i: number) => `R${i.toString(16).toUpperCase()}`;
 
 export function V02Panel({ state, dispatch, autoPlaying }: LevelViewProps<V02State, V02Action>) {
   const m = state.machine;
   const prog = roundProgram(state.round);
-  const round = TRACE_ROUNDS[state.round];
-  const codeAddrs = Object.keys(prog.bytes)
-    .map(Number)
-    .filter((a) => prog.addrToLine[a] !== undefined && prog.lineToAddr[prog.addrToLine[a]] === a)
-    .sort((a, b) => a - b);
-  const data = Object.entries(round.memory ?? {}).map(([a, v]) => [Number(a), v] as const);
-  const doneRounds = TRACE_ROUNDS.map((_, i) => (i < state.round ? true : i === state.round ? m.halted : false));
-  const dis = autoPlaying;
-
+  const addrs = Object.values(prog.lineToAddr).sort((a, b) => a - b);
+  const wordAt = (a: number) => (m.mem[a] << 8) | m.mem[(a + 1) & 0xff];
+  const d = state.dest;
   const setKind = (kind: DestKind) => {
-    if (kind === state.dest.kind) return;
-    const dest: Dest = kind === 'reg' ? { kind, index: 0 } : kind === 'mem' ? { kind, addr: 0xa0 } : { kind };
-    dispatch({ type: 'setDest', dest });
+    if (kind === d.kind) return;
+    dispatch({ type: 'setDest', dest: kind === 'reg' ? { kind, index: 0 } : kind === 'mem' ? { kind, addr: 0xa0 } : { kind } });
   };
-
   return (
-    <div className="v8p" data-testid="cpu-panel">
-      <ChipPanel
-        title="程序"
-        actions={<Toggle checked={state.showText} onChange={() => dispatch({ type: 'toggleText' })} label="显示译文" testId="v02-show-text" />}
-        className="v8p__listing"
-        bodyClassName="v8p__listing-body"
-      >
-        <Segmented
-          aria-label="选择题目"
+    <Strip label="逐拍追踪：精确输入">
+      <div className="cs-row">
+        <Picks
+          label="题目"
           value={state.round}
-          onChange={(r) => dispatch({ type: 'goRound', round: r })}
-          options={TRACE_ROUNDS.map((r, i) => ({ value: i, label: `${doneRounds[i] ? '✓ ' : ''}${r.title}`, testId: `v02-round-${i}` }))}
+          onChange={(round) => dispatch({ type: 'goRound', round })}
+          items={TRACE_ROUNDS.map((r, i) => ({ label: r.title, state: i < state.round || (i === state.round && m.halted) ? 'done' : 'todo', testId: `v02-round-${i}` }))}
         />
-        <table className="v8p__table mono" data-testid="v02-listing">
-          <thead>
-            <tr>
-              <th>地址</th>
-              <th>内容</th>
-              {state.showText ? <th>意思</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {codeAddrs.map((a) => {
-              const word = (prog.bytes[a] << 8) | (prog.bytes[(a + 1) & 0xff] ?? 0);
-              const d = decodeV8(word);
-              const current = !m.halted && m.pc === a;
-              return (
-                <tr key={a} data-current={current || undefined}>
-                  <td>{hex2(a)}</td>
-                  <td>
-                    {hex2(word >> 8)} {hex2(word)}
-                  </td>
-                  {state.showText ? (
-                    <td className="v8p__desc" title={describeV8(d)}>
-                      {formatV8(d)}
-                    </td>
-                  ) : null}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        {data.length > 0 ? (
-          <p className="v8p__data mono">数据：{data.map(([a, v]) => `[${hex2(a)}] = ${hex2(v)}`).join('　')}</p>
-        ) : null}
-      </ChipPanel>
-
-      <ChipPanel title="机器现在的样子" className="v8p__state">
-        <div className="v8p__regs mono" data-testid="v02-regs">
-          <div data-hot>
-            <span>PC</span>
-            <b>{hex2(m.pc)}</b>
-          </div>
-          {m.regs.map((v, i) => (
-            <div key={i} data-hot={m.trace.writeReg === i && m.trace.phase === 'EXECUTE' ? true : undefined}>
-              <span>R{i.toString(16).toUpperCase()}</span>
-              <b>{hex2(v)}</b>
-            </div>
-          ))}
-        </div>
-      </ChipPanel>
-
-      <ChipPanel title={m.halted ? '本题完成' : `预测地址 ${hex2(m.pc)} 这条指令（${hex4((m.mem[m.pc] << 8) | m.mem[(m.pc + 1) & 0xff])}）`} className="v8p__predict" strong>
         {m.halted ? (
-          <div className="v8p__answers">
-            <p className="faint">题目要的答案：</p>
-            <dl className="mono" data-testid="v02-answers">
+          <>
+            <span className="v02-answers mono" data-testid="v02-answers">
               {answerTable(state.round, m).map((x) => (
-                <div key={x.label}>
-                  <dt>{x.label}</dt>
-                  <dd>{x.value}</dd>
-                </div>
+                <span key={x.label}>
+                  {x.label} = <b>{x.value}</b>
+                </span>
               ))}
-            </dl>
+            </span>
+            <span className="cs-gap" />
             {state.round < TRACE_ROUNDS.length - 1 ? (
-              <Button size="sm" onClick={() => dispatch({ type: 'nextRound' })} disabled={dis} data-testid="v02-next-round">
+              <Button size="sm" onClick={() => dispatch({ type: 'nextRound' })} disabled={autoPlaying} data-testid="v02-next-round">
                 做下一题
               </Button>
-            ) : (
-              <p className="v8p__ok">两道题都追踪完了，可以提交判题。</p>
-            )}
-          </div>
+            ) : null}
+          </>
         ) : (
-          <div className="v8p__form">
-            <div className="v8p__row">
-              <span className="faint">执行后改变的是</span>
-              <Segmented
-                aria-label="改变的位置"
-                value={state.dest.kind}
-                onChange={setKind}
-                options={[
-                  { value: 'reg', label: '寄存器', testId: 'v02-dest-reg' },
-                  { value: 'mem', label: '内存', testId: 'v02-dest-mem' },
-                  { value: 'jump', label: 'PC（跳转）', testId: 'v02-dest-jump' },
-                  { value: 'halt', label: '停机', testId: 'v02-dest-halt' },
-                ]}
-              />
-            </div>
-            {state.dest.kind === 'reg' ? (
-              <div className="v8p__nibbles" role="group" aria-label="选择寄存器">
-                {Array.from({ length: 16 }, (_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    className="v8p__nib mono"
-                    aria-pressed={state.dest.kind === 'reg' && state.dest.index === i}
-                    disabled={dis}
-                    data-testid={`v02-reg-${i}`}
-                    onClick={() => dispatch({ type: 'setDest', dest: { kind: 'reg', index: i } })}
-                  >
-                    R{i.toString(16).toUpperCase()}
+          <>
+            <span className="mono" data-testid="v02-now">
+              {hex2(m.pc)}：{hex4(wordAt(m.pc))}
+            </span>
+            <Segmented
+              aria-label="执行后改变的位置"
+              value={d.kind}
+              onChange={setKind}
+              options={[
+                { value: 'reg', label: '寄存器', testId: 'v02-dest-reg' },
+                { value: 'mem', label: '内存', testId: 'v02-dest-mem' },
+                { value: 'jump', label: 'PC', testId: 'v02-dest-jump' },
+                { value: 'halt', label: '停机', testId: 'v02-dest-halt' },
+              ]}
+            />
+            {d.kind === 'reg' ? (
+              <div className="v02-regs" role="group" aria-label="选择寄存器">
+                {m.regs.map((_, i) => (
+                  <button key={i} type="button" className="mono" aria-pressed={d.index === i} disabled={autoPlaying} data-testid={`v02-reg-${i}`} onClick={() => dispatch({ type: 'setDest', dest: { kind: 'reg', index: i } })}>
+                    {regName(i)}
                   </button>
                 ))}
               </div>
             ) : null}
-            {state.dest.kind === 'mem' ? (
-              <label className="v8p__row">
-                <span className="faint">地址</span>
+            {d.kind === 'mem' ? (
+              <label className="cs-field">
+                地址
                 <input
-                  className="v8p__hex mono"
-                  value={hex2(state.dest.addr)}
-                  maxLength={2}
-                  disabled={dis}
+                  className="mono"
+                  value={hex2(d.addr)}
+                  maxLength={3}
+                  disabled={autoPlaying}
                   data-testid="v02-mem-addr"
                   onChange={(e) => {
                     const v = parseInt(e.target.value || '0', 16);
@@ -156,37 +83,54 @@ export function V02Panel({ state, dispatch, autoPlaying }: LevelViewProps<V02Sta
                 />
               </label>
             ) : null}
-            {state.dest.kind !== 'halt' ? (
-              <label className="v8p__row">
-                <span className="faint">{state.dest.kind === 'jump' ? '执行后 PC =' : `${destLabel(state.dest)} 的新值 =`}</span>
+            {d.kind !== 'halt' ? (
+              <label className="cs-field">
+                {destLabel(d)} 变成
                 <input
-                  className="v8p__hex mono"
+                  className="mono"
                   value={state.valueText}
                   maxLength={2}
                   placeholder="??"
-                  disabled={dis}
+                  disabled={autoPlaying}
                   data-testid="v02-value"
                   onChange={(e) => dispatch({ type: 'setValue', text: e.target.value.toUpperCase() })}
                   onKeyDown={(e) => e.key === 'Enter' && dispatch({ type: 'commit' })}
                 />
               </label>
             ) : null}
-            <div className="v8p__row">
-              <Button size="sm" onClick={() => dispatch({ type: 'commit' })} disabled={dis} data-testid="v02-commit">
-                执行这一步并核对
-              </Button>
-            </div>
-          </div>
+            <Button size="sm" onClick={() => dispatch({ type: 'commit' })} disabled={autoPlaying} data-testid="v02-commit">
+              执行一步
+            </Button>
+          </>
         )}
-        {state.feedback ? (
-          <p className={state.feedback.ok ? 'v8p__ok' : 'v8p__bad'} data-testid="v02-feedback">
-            {state.feedback.text}
-          </p>
-        ) : null}
-        <p className="faint v8p__count">
-          已对 {state.attempts.filter((a) => a.ok).length} 步，猜错 {state.attempts.filter((a) => !a.ok).length} 次
+      </div>
+      <div className="cs-row">
+        <p className={state.feedback ? (state.feedback.ok ? 'v8p__ok' : 'v8p__bad') : 'faint'} data-testid="v02-feedback" aria-live="polite">
+          {state.feedback?.text ?? '猜对了机器才往下走'}
         </p>
-      </ChipPanel>
-    </div>
+        <span className="cs-gap" />
+        <span className="faint">
+          对 {state.attempts.filter((a) => a.ok).length} 步，猜错 {state.attempts.filter((a) => !a.ok).length} 次
+        </span>
+        <Toggle checked={state.showText} onChange={() => dispatch({ type: 'toggleText' })} label="译文" testId="v02-show-text" />
+      </div>
+      {/* the same program and registers the machine shows, for screen readers */}
+      <div className="sr-only">
+        <table data-testid="v02-listing">
+          <tbody>
+            {addrs.map((a) => (
+              <tr key={a} aria-current={!m.halted && m.pc === a ? 'step' : undefined}>
+                <td>{hex2(a)}</td>
+                <td>
+                  {hex2(prog.bytes[a])} {hex2(prog.bytes[(a + 1) & 0xff])}
+                </td>
+                {state.showText ? <td title={describeV8(decodeV8(wordAt(a)))}>{formatV8(decodeV8(wordAt(a)))}</td> : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p data-testid="v02-regs">{m.regs.map((v, i) => `${regName(i)} ${hex2(v)}`).join('，')}</p>
+      </div>
+    </Strip>
   );
 }

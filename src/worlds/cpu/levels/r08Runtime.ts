@@ -1,10 +1,10 @@
 import type { GradeResult } from '../../../platform/contracts.ts';
 import { assemble, type AssembleResult } from '../engine/assembler.ts';
-import { simulateCache, traceDataAccesses, type CacheConfig, type CacheResult, type MemAccess } from '../engine/cache.ts';
-import { toI16 } from '../engine/isa.ts';
+import { simulateCache, traceAccessesIn, traceDataAccesses, type CacheConfig, type CacheResult, type MemAccess } from '../engine/cache.ts';
+import { MEM_MAP, toI16 } from '../engine/isa.ts';
 
 /**
- * R08 直接映射 Cache: two real programs sum the same 8×8 array (stored row by row at 0x600), one
+ * R08 直接映射缓存: two real programs sum the same 8×8 array (stored row by row at 0x600), one
  * walking it row by row, the other column by column. The player picks the walk and the shape of a
  * 16-word direct-mapped cache; grading runs the program on the machine, replays its data accesses
  * through the cache simulator and checks the hit rate.
@@ -98,6 +98,52 @@ export function r08Run(order: WalkOrder): R08Run {
   return r;
 }
 
+/** Sends the whole 16 × 16 screen to the display: the same 256 reads, along the rows or down the columns. */
+const SCAN: Record<WalkOrder, string> = {
+  row: scanSource(1, 16),
+  col: scanSource(16, 1),
+};
+function scanSource(inner: number, outer: number): string {
+  return `  MOVI R6, 0xF00
+  MOVI R7, 16
+  MOVI R3, 1
+  MOVI R4, ${inner}
+  MOVI R5, ${outer}
+  MOVI R1, 0
+outer:
+  MOV R0, R6
+  MOVI R2, 0
+inner:
+  LDR R0, [R6 + 0]
+  ADD R6, R6, R4
+  ADD R2, R2, R3
+  CMP R2, R7
+  JL inner
+  MUL R0, R4, R7
+  SUB R6, R6, R0
+  ADD R6, R6, R5
+  ADD R1, R1, R3
+  CMP R1, R7
+  JL outer
+  HLT`;
+}
+const scans = new Map<string, readonly MemAccess[]>();
+export function scanAccesses(order: WalkOrder, pixels: readonly number[]): readonly MemAccess[] {
+  const key = `${order}:${pixels.join('')}`;
+  let a = scans.get(key);
+  if (!a) {
+    const initialMemory = Object.fromEntries(pixels.map((v, i) => [MEM_MAP.FB_START + i, v]));
+    a = traceAccessesIn(assemble(SCAN[order]), MEM_MAP.FB_START, MEM_MAP.FB_END, { initialMemory }).accesses;
+    scans.set(key, a);
+  }
+  return a;
+}
+
+/** The reads being replayed now, and the cache they run through. */
+export const accessesOf = (s: Pick<R08State, 'order' | 'own'>) => (s.own ? scanAccesses(s.order, s.own) : r08Run(s.order).accesses);
+export const replayOf = (s: Pick<R08State, 'order' | 'own' | 'config'>, upTo?: number) => simulateCache(accessesOf(s), R08_CONFIGS[s.config], upTo);
+export const baseOf = (s: Pick<R08State, 'own'>) => (s.own ? MEM_MAP.FB_START : R08_BASE);
+
 export function r08Cache(order: WalkOrder, config: number, upTo?: number): CacheResult {
   const run = r08Run(order);
   return simulateCache(run.accesses, R08_CONFIGS[config], upTo);
@@ -109,9 +155,16 @@ export interface R08State {
   /** Number of accesses already replayed (0 … 64). */
   readonly cursor: number;
   readonly playing: boolean;
+  /** The picture of act one, while the walk goes over the screen instead of the question's array. Never graded. */
+  readonly own: readonly number[] | null;
+  /** 「下一次会命中吗」: the last answer, and how many were right. */
+  readonly guess: { readonly said: boolean; readonly right: boolean } | null;
+  readonly score: readonly [right: number, asked: number];
 }
 
 export type R08Action =
+  | { readonly type: 'load'; readonly own: readonly number[] | null }
+  | { readonly type: 'guess'; readonly hit: boolean }
   | { readonly type: 'order'; readonly order: WalkOrder }
   | { readonly type: 'config'; readonly index: number }
   | { readonly type: 'cursor'; readonly n: number }
@@ -121,7 +174,7 @@ export type R08Action =
   | { readonly type: 'play'; readonly on: boolean };
 
 export function createR08State(draft?: unknown): R08State {
-  const base: R08State = { order: 'col', config: 0, cursor: 0, playing: false };
+  const base: R08State = { order: 'col', config: 0, cursor: 0, playing: false, own: null, guess: null, score: [0, 0] };
   if (!draft || typeof draft !== 'object') return base;
   const d = draft as { order?: unknown; config?: unknown };
   return {
@@ -136,8 +189,15 @@ export function serializeR08(s: R08State) {
 }
 
 export function reduceR08(s: R08State, a: R08Action): R08State {
-  const total = r08Run(s.order).accesses.length;
+  const total = accessesOf(s).length;
   switch (a.type) {
+    case 'load':
+      return { ...s, own: a.own && a.own.length === 256 ? a.own : null, cursor: 0, playing: false, guess: null };
+    case 'guess': {
+      if (s.cursor >= total) return s;
+      const right = replayOf(s, s.cursor + 1).events[s.cursor].hit === a.hit;
+      return { ...s, cursor: s.cursor + 1, playing: false, guess: { said: a.hit, right }, score: [s.score[0] + (right ? 1 : 0), s.score[1] + 1] };
+    }
     case 'order':
       return a.order === s.order ? s : { ...s, order: a.order, cursor: 0, playing: false };
     case 'config':
@@ -145,19 +205,19 @@ export function reduceR08(s: R08State, a: R08Action): R08State {
     case 'cursor':
       return { ...s, cursor: Math.max(0, Math.min(total, Math.floor(a.n))) };
     case 'locate': {
-      const i = r08Run(s.order).accesses.findIndex(access => access.addr === R08_BASE + a.word);
+      const i = accessesOf(s).findIndex(access => access.addr === baseOf(s) + a.word);
       return i < 0 ? s : { ...s, cursor: i + 1, playing: false };
     }
     case 'line': {
       // Visit the next access to the selected cache line, cycling back to its first access.
-      const { events } = r08Cache(s.order, s.config);
+      const { events } = replayOf(s);
       const next = events.findIndex((event, i) => i >= s.cursor && event.index === a.index);
       const i = next < 0 ? events.findIndex(event => event.index === a.index) : next;
       return i < 0 ? s : { ...s, cursor: i + 1, playing: false };
     }
     case 'step': {
       const cursor = s.cursor >= total ? 0 : s.cursor + 1;
-      return { ...s, cursor, playing: s.playing && cursor < total };
+      return { ...s, cursor, guess: null, playing: s.playing && cursor < total };
     }
     case 'play':
       return { ...s, playing: a.on, cursor: a.on && s.cursor >= total ? 0 : s.cursor };
@@ -166,8 +226,18 @@ export function reduceR08(s: R08State, a: R08Action): R08State {
   }
 }
 
+/**
+ * What the panel says about a walk: how many of the reads so far were hits, and the rate only once the
+ * whole walk is done, so that nobody reads the answer off before asking the machine.
+ */
+export function rateText(s: Pick<R08State, 'order' | 'own' | 'config' | 'cursor'>): string {
+  if (s.cursor <= 0) return '还没读';
+  const seen = replayOf(s, s.cursor);
+  return s.cursor >= accessesOf(s).length ? pct(seen.hitRate) : `${seen.hits} / ${s.cursor}`;
+}
+
 export const pct = (x: number) => `${(x * 100).toFixed(1).replace(/\.0$/, '')}%`;
-export const configLabel = (c: CacheConfig) => `${c.lines} 行 × ${c.blockWords} 字`;
+export const configLabel = (c: CacheConfig) => `${c.lines} 个缓存行，每行 ${c.blockWords} 字`;
 
 export function gradeR08(s: R08State): GradeResult {
   const run = r08Run(s.order);
@@ -183,7 +253,7 @@ export function gradeR08(s: R08State): GradeResult {
       {
         label: `命中率 ≥ ${pct(R08_TARGET)}`,
         passed: fast,
-        detail: `${s.order === 'row' ? '按行' : '按列'}遍历、${configLabel(cfg)}：命中 ${cache.hits} 次，未命中 ${cache.misses} 次${fast ? '' : '。想想每次未命中时搬进来的那一块里，接下来会不会用到'}`,
+        detail: `${s.order === 'row' ? '按行' : '按列'}读数组，缓存分成 ${configLabel(cfg)}：命中 ${cache.hits} 次，未命中 ${cache.misses} 次${fast ? '' : '。想想每次未命中时搬进来的那一块里，接下来会不会用到'}`,
       },
     ],
     metrics: [

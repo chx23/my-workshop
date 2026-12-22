@@ -1,6 +1,7 @@
 import type { TimedAction } from '../../../platform/contracts.ts';
 import { getRiscLevel } from './riscLevels.ts';
 import { createRiscLevel } from './riscModule.tsx';
+import { towerRoom } from './rooms.ts';
 import { lineOf, stepScript, type RiscAction } from './riscRuntime.ts';
 
 const spec = getRiscLevel('R05');
@@ -16,7 +17,7 @@ function demo(): TimedAction<RiscAction>[] {
   return [
     { action: { type: 'edit', source: spec.starterSource }, delayMs: 300, caption: '起始代码：main 压入 n、CALL fact；fact 搭好栈帧后只会返回 1。' },
     { action: { type: 'selectInputs', index: 0 }, delayMs: 400, caption: '算 fact(5)。' },
-    { action: { type: 'edit', source: WITH_BASE }, delayMs: 1500, caption: '先写基例：n < 1 时返回 1，跳到收尾 fact_ret。' },
+    { action: { type: 'edit', source: WITH_BASE }, delayMs: 1500, caption: '先写基本项（基例）：n < 1 时返回 1，跳到收尾 fact_ret。' },
     { action: { type: 'edit', source: SOLVED }, delayMs: 1800, caption: '再写递归：压入 n − 1，CALL 自己；回来后从 [FP + 2] 重新取本层的 n，乘上返回值。' },
     { action: { type: 'toggleBreakpoint', line: BASE_LINE }, delayMs: 1200, caption: '在基例那一行打个断点，看递归最深时栈长什么样。' },
     ...stepScript(3, 'main：读入 5，压栈，CALL fact。栈塔长出第一层。', 1200, 800),
@@ -34,23 +35,21 @@ export default createRiscLevel({
   id: 'R05',
   brief: {
     goal: '用递归写出 fact(n)，让栈帧一层层压入再弹出，输出 n!。',
-    steps: ['写基例：n < 1 时返回 1', '写递归：压入 n − 1、CALL fact，回来后清掉参数', '递归回来后重新从 [FP + 2] 读本层的 n，再相乘'],
+    steps: ['写基本项（基例）：n < 1 时返回 1', '写递归：压入 n − 1、CALL fact，回来后清掉参数', '递归回来后重新从 [FP + 2] 读本层的 n，再相乘'],
     hints: [
       '每一层 fact 都有自己的栈帧，[FP + 2] 是这一层的参数 n。递归调用会把 R1、R2 改掉，但改不掉栈帧里的 n。',
       '结构是：比较 n 和 1，小于就 MOVI R0, 1 然后跳到收尾；否则 SUB R3, R1, R2 / PUSH R3 / CALL fact / 收回参数槽 / LDR R1, [FP + 2] / MUL R0, R1, R0。',
       '收尾标号 fact_ret 放在 MOV SP, FP 前面；基例用 JGE fact_rec 跳过，fact_rec 里最后一条是 MUL R0, R1, R0。',
     ],
     contrast: {
-      course: '课本第 5 章讲活动记录：每次调用都要有一块地方存参数、返回地址和局部变量。',
-      here: '这里能亲眼看到这些活动记录：栈塔上每种颜色的一段就是一层 fact 的栈帧，最深时有 6 层同时存在。',
+      course: '课件第 5 章讲参数和局部变量，第 4 章把每次调用叫一次激活（activation）。教材第 8 章说，停下来的激活要压进栈，最后停下的最先接着做。',
+      here: '这里能看到停下来的激活怎样叠在一起：栈塔上每种颜色的一段是一层 fact 的栈帧，存着参数、返回地址和旧 FP。算 fact(5) 时最多叠 6 层。',
     },
     takeaway: '递归能工作，是因为每一层的 n 都存在自己的栈帧里，而不是某个共享的寄存器里。',
   },
   autoSolve: demo,
-  scene: { stack: 'deep' },
-  camera: { position: [8.5, 7.5, 11], target: [1.6, 2.4, -1.5] },
-  intro: [
-    { position: [9, 3.5, 7], target: [3.6, 2.5, 1.3], durationMs: 2600, caption: '右边这座塔是栈。递归每深入一层，它就长高三格。' },
-    { position: [-5.5, 4.2, 6.5], target: [-2.4, 0.5, 0], durationMs: 2200, caption: '寄存器只有 8 个，装不下 6 层的 n；每层的 n 都得存在自己的栈帧里。' },
-  ],
+  room: {
+    ...towerRoom(1),
+    intro: [{ position: [15.2, 7.2, 11], target: [15, 5.8, 1], durationMs: 2800, caption: '函数也能调用自己。每调用一次，塔上就多一层，每一层记着自己的 n。' }],
+  },
 });

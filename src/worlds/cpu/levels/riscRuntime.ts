@@ -2,6 +2,7 @@ import type { GradeResult, TimedAction } from '../../../platform/contracts.ts';
 import { assemble, type AssembleResult } from '../engine/assembler.ts';
 import { cloneMachineState, createMachine, runMachine, stepInstruction, stepPhase, type MachineState } from '../engine/machine.ts';
 import { gradeRiscLevel, RISC_LEVEL_BY_ID, type RiscLevelSpec } from './riscLevels.ts';
+import { cursorOf, insertCard, placedAt, removeLines, RISC_PLAY, toggleOmitted } from './riscPlay.ts';
 
 /**
  * Shared, React-free runtime for every CS-RISC-16 level (R01–R08, S-RISC).
@@ -24,6 +25,10 @@ export interface RiscState {
   /** Increments on every machine step; scenes key one-shot effects on it. */
   readonly tick: number;
   readonly pixel?: number;
+  /** Source line the next card goes under (0 = above everything). */
+  readonly cursor?: number;
+  /** The option chosen for the lesson's question, for this input. */
+  readonly guess?: number;
 }
 
 export type RiscAction =
@@ -34,6 +39,13 @@ export type RiscAction =
   | { readonly type: 'pixel'; readonly index: number }
   | { readonly type: 'play'; readonly on: boolean }
   | { readonly type: 'resetMachine' }
+  /** Program rack: point at a line, put a card under it (or under `under`), take a card or a line back, lift out one plate. */
+  | { readonly type: 'cursor'; readonly line: number }
+  | { readonly type: 'putCard'; readonly card: number; readonly under?: number }
+  | { readonly type: 'takeCard'; readonly card: number }
+  | { readonly type: 'takeLine'; readonly line: number }
+  | { readonly type: 'omit' }
+  | { readonly type: 'guess'; readonly option: number }
   | { readonly type: 'toggleBreakpoint'; readonly line: number };
 
 export interface RiscDraftV3 {
@@ -54,11 +66,17 @@ export function inputsFor(spec: RiscLevelSpec, index: number): { inputs: readonl
   return { inputs: tc.inputs ?? spec.defaultInputs, memory: tc.initialMemory ?? spec.defaultMemory };
 }
 
-function bootMachine(state: RiscState): MachineState | null {
+export function bootMachine(state: RiscState): MachineState | null {
   if (!state.assembled.ok) return null;
   const spec = RISC_LEVEL_BY_ID[state.levelId];
   const { inputs, memory } = inputsFor(spec, state.inputCase);
   return createMachine(state.assembled, { inputs, initialMemory: memory });
+}
+
+/** Runs the player's own program from the start on the input now chosen. */
+export function runOwn(s: RiscState) {
+  const { inputs, memory } = inputsFor(RISC_LEVEL_BY_ID[s.levelId], s.inputCase);
+  return runMachine(createMachine(s.assembled, { inputs, initialMemory: memory }), RUN_LIMIT);
 }
 
 function breakpointAddrs(state: RiscState): Set<number> {
@@ -104,6 +122,7 @@ export function serializeRiscDraft(state: RiscState): RiscDraftV3 {
 }
 
 export function reduceRisc(state: RiscState, action: RiscAction): RiscState {
+  if (action.type === 'cursor' && action.line === state.cursor) return state;
   if (action.type === 'pixel') return { ...state, playing: false, pixel: action.index };
   if (state.pixel !== undefined && action.type !== 'toggleBreakpoint') state = { ...state, pixel: undefined };
   switch (action.type) {
@@ -111,8 +130,31 @@ export function reduceRisc(state: RiscState, action: RiscAction): RiscState {
       if (action.source === state.source) return state;
       return { ...state, source: action.source, assembled: assemble(action.source), machine: null, playing: false };
     }
+    case 'cursor':
+      return action.line >= 0 && action.line <= state.source.split('\n').length ? { ...state, cursor: action.line } : state;
+    case 'putCard': {
+      const card = RISC_PLAY[state.levelId]?.cards[action.card];
+      if (!card || placedAt(state.levelId, state.source, card)) return state;
+      const next = insertCard(state.source, action.under ?? cursorOf(state), card);
+      return { ...reduceRisc(state, { type: 'edit', source: next.source }), cursor: next.cursor };
+    }
+    case 'takeCard': {
+      const card = RISC_PLAY[state.levelId]?.cards[action.card];
+      const at = card && placedAt(state.levelId, state.source, card);
+      if (!at) return state;
+      return { ...reduceRisc(state, { type: 'edit', source: removeLines(state.source, at.from, at.to) }), cursor: at.from - 1 };
+    }
+    case 'takeLine':
+      if (action.line < 1 || action.line > state.source.split('\n').length) return state;
+      return { ...reduceRisc(state, { type: 'edit', source: removeLines(state.source, action.line, action.line) }), cursor: action.line - 1 };
+    case 'omit': {
+      const omit = RISC_PLAY[state.levelId]?.omit;
+      return omit ? reduceRisc(state, { type: 'edit', source: toggleOmitted(state.source, omit.code) }) : state;
+    }
+    case 'guess':
+      return { ...state, guess: action.option };
     case 'selectInputs':
-      return { ...state, inputCase: action.index, machine: null, playing: false };
+      return { ...state, inputCase: action.index, machine: null, playing: false, guess: undefined };
     case 'resetMachine':
       return { ...state, machine: null, playing: false };
     case 'toggleBreakpoint': {
@@ -147,6 +189,23 @@ export function reduceRisc(state: RiscState, action: RiscAction): RiscState {
     default:
       return state;
   }
+}
+
+/** Whether the finished run gave the right result for the chosen input; null while there is no finished run. */
+export function runCorrect(state: RiscState): boolean | null {
+  const asked = publicCases(RISC_LEVEL_BY_ID[state.levelId])[state.inputCase];
+  if (!asked || !state.machine?.halted) return null;
+  return !state.machine.fault && asked.verify(state.machine).ok;
+}
+
+/**
+ * The right option of the lesson's question, from a fresh run of the player's program. −1 until that
+ * program has finished with the right result: a broken program would answer for a machine nobody asked about.
+ */
+export function askAnswer(state: RiscState): number {
+  const ask = RISC_PLAY[state.levelId]?.ask;
+  if (!ask || !runCorrect(state)) return -1;
+  return ask.answer(state.machine!, bootMachine(state)!, state.assembled);
 }
 
 /** The editor line of the instruction currently in IR (or about to be fetched). */
@@ -198,7 +257,7 @@ export function gradeRisc(state: RiscState): GradeResult {
     stars,
     metrics: [
       { label: '执行指令', value: String(used) },
-      { label: '微拍', value: String(cycles) },
+      { label: '总拍数', value: String(cycles) },
     ],
     focus: firstFail >= 0 ? { kind: 'case', publicIndex: publicIdx, caseId: g.cases[firstFail].id } : undefined,
   };

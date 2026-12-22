@@ -1,6 +1,7 @@
 import type { TimedAction } from '../../../platform/contracts.ts';
 import { getRiscLevel } from './riscLevels.ts';
 import { createRiscLevel } from './riscModule.tsx';
+import { drawRoom } from './rooms.ts';
 import { lineOf, stepScript, type RiscAction } from './riscRuntime.ts';
 
 const spec = getRiscLevel('R06');
@@ -49,9 +50,8 @@ export default createRiscLevel({
     takeaway: '显存就是一段内存：往地址里写数，屏幕上的点就亮了。',
   },
   autoSolve: demo,
-  camera: { position: [1.2, 5.6, 0.6], target: [0.2, 1.9, -9.5] },
-  intro: [
-    { position: [0.3, 2.8, -5.2], target: [0.1, 2.4, -10.9], durationMs: 2600, caption: '这面 16×16 的灯墙就是屏幕，它背后是地址 0xF00 到 0xFFF 的 256 个内存格子。' },
-    { position: [1.2, 5.6, 0.6], target: [0.2, 1.9, -9.5], durationMs: 2200, caption: 'CPU 往这些地址写一个数，对应的灯就亮成那种颜色。' },
-  ],
+  room: {
+    ...drawRoom(0),
+    intro: [{ position: [2, 7.2, 10.5], target: [2, 5.7, 1], durationMs: 2600, caption: '这块 16×16 的灯屏背后是 256 个内存格子，地址从 F00 到 FFF。往格子里写一个数，对应的灯就亮。' }],
+  },
 });

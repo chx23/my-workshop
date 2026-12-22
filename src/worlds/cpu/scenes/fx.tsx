@@ -1,13 +1,7 @@
-import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import type { V3 } from '../../../platform/three/primitives.tsx';
 import { useStageCamera } from '../../../platform/three/Stage.tsx';
 import { stageBridge } from '../../../platform/three/stageBridge.ts';
-
-/*
- * Shared scene effects for the cpu world: a camera that follows the action without fighting the
- * player, and a clock for level-specific pass shows.
- */
 
 /**
  * Glides the orbit target to `point` whenever `key` changes (one machine step, one clock) — only on
@@ -29,14 +23,4 @@ export function useFollowFocus(point: V3 | null, key: unknown, enabled: boolean,
     if (!c || c.currentAction !== 0) return;
     cam.focusPoint(p, d ?? c.distance);
   }, [key]);
-}
-
-/** Seconds since the level was passed (-1 while not passed). Read it inside `useFrame`. */
-export function usePassClock(passed: boolean) {
-  const t = useRef(-1);
-  useFrame((_, dt) => {
-    if (!passed) t.current = -1;
-    else t.current = t.current < 0 ? 0 : t.current + dt;
-  });
-  return t;
 }

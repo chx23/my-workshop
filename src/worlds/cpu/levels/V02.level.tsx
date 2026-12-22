@@ -1,67 +1,19 @@
-import { useMemo } from 'react';
-import type { LevelModule, LevelViewProps, TimedAction } from '../../../platform/contracts.ts';
-import { sfx } from '../../../platform/audio/sfx.ts';
-import type { V3 } from '../../../platform/three/primitives.tsx';
+import type { LevelModule, TimedAction } from '../../../platform/contracts.ts';
 import { decodeV8, describeV8, hex2, hex4, stepV8 } from '../engine/v8.ts';
-import { useFollowFocus } from '../scenes/fx.tsx';
-import { executedPcs } from '../scenes/sceneMath.ts';
-import { DestMarker, ExecutionTrail } from '../scenes/V02Fx.tsx';
-import { v8MemPos, V8MachineView } from '../scenes/V8Scene.tsx';
+import { ByteMachineScene } from '../scenes/byte/ByteMachineScene.tsx';
+import { BYTE_CAMERAS, BYTE_KEEPSAKES, BYTE_SETS } from '../scenes/byte/layout.ts';
 import { V02Panel } from '../ui/V02Panel.tsx';
 import {
-  bootRound,
   correctPrediction,
   createV02State,
   destLabel,
   gradeV02,
   reduceV02,
-  roundProgram,
   serializeV02,
   TRACE_ROUNDS,
   type V02Action,
   type V02State,
 } from './v02Runtime.ts';
-
-const HOME_TARGET: V3 = [0, 0, -2.6];
-
-/** Camera target for the PC: a third of the way from the machine's centre toward the next instruction. */
-function pcFocus(pc: number): V3 {
-  const p = v8MemPos(pc);
-  return [HOME_TARGET[0] + (p[0] - HOME_TARGET[0]) * 0.35, 0, HOME_TARGET[2] + (p[2] - HOME_TARGET[2]) * 0.35];
-}
-
-function V02Scene({ state, dispatch, quality, phase, autoPlaying, grade }: LevelViewProps<V02State, V02Action>) {
-  const prog = roundProgram(state.round);
-  const codeAddrs = Object.keys(prog.bytes).map(Number);
-  const watch = TRACE_ROUNDS[state.round].asked.flatMap((q) => (q.kind === 'mem' ? [q.addr] : []));
-  const m = state.machine;
-  const boot = useMemo(() => bootRound(state.round), [state.round]);
-  const pcs = useMemo(() => executedPcs(boot, m.steps), [boot, m.steps]);
-  const playing = phase === 'play';
-  const canPick = playing && !autoPlaying && !m.halted;
-  const passed = phase === 'result' && Boolean(grade?.passed);
-  useFollowFocus(pcFocus(m.pc), state.tick, playing);
-  const pick = (dest: V02State['dest']) => {
-    sfx('tick', { gain: 0.5 });
-    dispatch({ type: 'setDest', dest });
-  };
-  return (
-    <group>
-      <V8MachineView
-        machine={m}
-        tick={state.tick}
-        quality={quality}
-        codeAddrs={codeAddrs}
-        watchMem={watch}
-        onPickReg={canPick ? (index) => pick({ kind: 'reg', index }) : undefined}
-        onPickMem={canPick ? (addr) => pick({ kind: 'mem', addr }) : undefined}
-        onPickPc={canPick ? () => pick({ kind: 'jump' }) : undefined}
-      />
-      <ExecutionTrail pcs={pcs} machine={m} passed={passed} />
-      <DestMarker dest={state.dest} machine={m} visible={playing && !m.halted} />
-    </group>
-  );
-}
 
 /** Plays the rest of the trace with correct predictions, narrating how each instruction is read. */
 function demo(start: V02State): TimedAction<V02Action>[] {
@@ -78,7 +30,7 @@ function demo(start: V02State): TimedAction<V02Action>[] {
     guard += 1;
     if (s.machine.halted) {
       if (s.round >= TRACE_ROUNDS.length - 1) break;
-      push({ type: 'nextRound' }, 1500, '第 1 题完成：R0 = A6，R1 = A6，R2 = 4C，[A0] = A6。换期末小测那道题。');
+      push({ type: 'nextRound' }, 1500, '第 1 题完成：R0 = A6，R1 = A6，R2 = 4C，[A0] = A6。换 2024 年期中测验第 4 部分那道题。');
       continue;
     }
     const m = s.machine;
@@ -108,7 +60,7 @@ const V02: LevelModule<V02State, V02Action> = {
   id: 'V02',
   brief: {
     goal: '在每条指令执行之前，预测它会改变哪个寄存器或内存格子、改成多少，一直追到停机。',
-    steps: ['看 PC 指向的两个字节，第一个十六进制数字是操作码', '选出这条指令会改变的位置，填上新值', '按「执行这一步并核对」，引擎真的执行一步来检查你的预测', '两道题都追到停机后提交'],
+    steps: ['PC 指着哪两个字节，机器就取哪两个，第一位数字说做什么', '点一格会变的地方：寄存器、内存、PC，或者按「停机」', '拨出新的值，按「执行一步」，机器真的走一步来核对', '两道题都追到停机后提交'],
     hints: [
       '每条指令最多改一个地方：寄存器、内存或 PC。先查操作码：1、2、4–A 改寄存器，3 改内存，B 可能改 PC，C 停机。',
       '加法 5RST 是补码加法，超过 8 位的进位直接丢掉（A6 + A6 = 14C，只留 4C）。B 号指令比较的是 R 和 R0，相等才跳。',
@@ -116,23 +68,26 @@ const V02: LevelModule<V02State, V02Action> = {
     ],
     contrast: {
       course: '课本第 2 章和作业、考试都考这种题：给一段十六进制机器码，问停机时各寄存器和内存的值。',
-      here: '这一关把每一步都拆开：你先猜，引擎再真的执行一次，左边的寄存器柱和内存格子会把变化演给你看。',
+      here: '这一关把每一步都拆开：你先猜，引擎再真的执行一次，数据沿着导线送到磁芯板和寄存器窗口。',
     },
     takeaway: '机器只会一条条地取指、译码、执行；看懂操作码和三个操作数，就能逐拍推出机器的状态。',
   },
-  layout: 'workspace',
+  layout: 'stage',
   createInitialState: createV02State,
   reduce: reduceV02,
   grade: gradeV02,
   autoSolve: demo,
   serializeDraft: serializeV02,
-  Scene: V02Scene,
+  stageKey: 'byte-machine',
+  set: BYTE_SETS[1],
+  keepsakes: BYTE_KEEPSAKES,
+  Scene: ByteMachineScene,
   Panel: V02Panel,
-  camera: { position: [0, 12.5, 9.5], target: [0, 0, -2.6] },
+  camera: BYTE_CAMERAS[1],
   intro: [
-    { position: [-0.2, 4.2, -1.8], target: [-0.1, 0, -6.6], durationMs: 2600, caption: '这就是课本里的机器：256 个字节的内存，每一格存 2 个十六进制数字。' },
-    { position: [-3.8, 3.4, 3.6], target: [-1.2, 0.4, -1.6], durationMs: 2400, caption: 'PC 指向下一条指令；取指时两个字节一起进入 IR，PC 加 2。' },
-    { position: [0, 12.5, 9.5], target: [0, 0, -2.6], durationMs: 2000, caption: '前排是 16 个寄存器。每执行一步，先猜猜哪根柱子会变。' },
+    { position: [25, 7.2, 10.4], target: [24.9, 6.2, 1], durationMs: 2600, caption: '中间是磁芯存储板：256 格，每格一个字节。真机器里一颗磁环只记一位，一格要八颗，这里只画了示意。' },
+    { position: [30.6, 7.2, 10.4], target: [31, 6.2, 1], durationMs: 2200, caption: '右边是 16 个寄存器。机器只能对它们做运算。' },
+    { position: [24, 6.6, 9.4], target: [24, 2.6, 2.6], durationMs: 2400, caption: 'PC 记着下一条在哪。取来的指令放进 IR，译完就照做。' },
   ],
 };
 

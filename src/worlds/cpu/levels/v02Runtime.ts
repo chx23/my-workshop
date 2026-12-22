@@ -19,8 +19,8 @@ export interface TraceRound {
 export const TRACE_ROUNDS: readonly TraceRound[] = [
   {
     id: 'hw2',
-    title: '作业 2 第 4 题',
-    source: `; 从地址 00 开始运行（作业 2 第 4 题）
+    title: '2024 年作业 2 第 4 题',
+    source: `; 从地址 00 开始运行（2024 年作业 2 第 4 题）
 00: 20A6
 02: 4001
 04: 5201
@@ -35,8 +35,8 @@ export const TRACE_ROUNDS: readonly TraceRound[] = [
   },
   {
     id: 'pickmax',
-    title: '期末小测 PickMax',
-    source: `; 从地址 80 开始运行，x = [A0] = 82，y = [A1] = 94（2024 随堂小测第 4 部分）
+    title: '2024 年期中测验第 4 部分',
+    source: `; 从地址 80 开始运行，x = [A0] = 82，y = [A1] = 94（2024 年期中测验第 4 部分）
 80: 11A0
 82: 12A1
 84: 23FF
@@ -83,9 +83,15 @@ export interface V02State {
   readonly feedback: { readonly ok: boolean; readonly text: string } | null;
   readonly showText: boolean;
   readonly tick: number;
+  /** A side trip that never counts: what the machine does when PC is pointed at data. */
+  readonly stray: V8State | null;
 }
 
+/** Where the stray PC is sent: the numbers of both questions live here. */
+export const STRAY_ADDR = 0xa0;
+
 export type V02Action =
+  | { readonly type: 'stray' }
   | { readonly type: 'setDest'; readonly dest: Dest }
   | { readonly type: 'setValue'; readonly text: string }
   | { readonly type: 'predict'; readonly dest: Dest; readonly value: number }
@@ -155,7 +161,7 @@ function replay(round: number, attempts: readonly Attempt[]): V8State | null {
 }
 
 export function createV02State(draft?: unknown): V02State {
-  const base: V02State = { round: 0, machine: bootRound(0), attempts: [], dest: { kind: 'reg', index: 0 }, valueText: '', feedback: null, showText: false, tick: 0 };
+  const base: V02State = { round: 0, machine: bootRound(0), attempts: [], dest: { kind: 'reg', index: 0 }, valueText: '', feedback: null, showText: false, tick: 0, stray: null };
   if (!draft || typeof draft !== 'object') return base;
   const d = draft as { round?: unknown; attempts?: unknown; showText?: unknown };
   if (typeof d.round !== 'number' || !Number.isInteger(d.round) || d.round < 0 || d.round >= TRACE_ROUNDS.length || !Array.isArray(d.attempts)) return base;
@@ -182,7 +188,9 @@ export function parseHexByte(text: string): number | null {
   return /^[0-9a-f]{1,2}$/i.test(t) ? parseInt(t, 16) : null;
 }
 
-export function reduceV02(s: V02State, a: V02Action): V02State {
+export function reduceV02(state: V02State, a: V02Action): V02State {
+  if (a.type === 'stray') return { ...state, stray: stepV8({ ...state.machine, pc: STRAY_ADDR, phase: 'FETCH', halted: false }), feedback: null, tick: state.tick + 1 };
+  const s = state.stray ? { ...state, stray: null } : state;
   switch (a.type) {
     case 'setDest':
       return { ...s, dest: a.dest, feedback: null };

@@ -1,9 +1,8 @@
-import { stepV8, type V8State } from '../engine/v8.ts';
 import { bubblesInEx, stageAt, type PipelineResult, type PipeStage } from '../engine/pipeline.ts';
 
 /*
  * React-free helpers for the cpu scenes: frame-rate independent damping and the small
- * derivations the 3D views need (execution trail, assembly-line slots, bubble stations).
+ * derivations the conveyor needs (assembly-line slots, bubble stations).
  */
 
 /** Exponential approach: moves `x` toward `target`, `k` ≈ 1 / time constant. */
@@ -19,17 +18,6 @@ export function springStep(x: number, v: number, target: number, stiffness: numb
   const h = Math.min(dt, 1 / 30);
   const nv = v + ((target - x) * stiffness - v * damping) * h;
   return [x + nv * h, nv];
-}
-
-/** Addresses of the instructions executed so far, in order, re-run from the round's boot state. */
-export function executedPcs(boot: V8State, steps: number): number[] {
-  const out: number[] = [];
-  let m = boot;
-  for (let i = 0; i < steps && !m.halted; i += 1) {
-    out.push(m.pc);
-    m = stepV8(m);
-  }
-  return out;
 }
 
 /** Where one instruction sits on the assembly line at a clock cycle. */

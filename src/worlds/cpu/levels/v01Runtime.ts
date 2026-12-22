@@ -15,9 +15,9 @@ export type V01Item =
 export const V01_ITEMS: readonly V01Item[] = [
   { kind: 'encode', prompt: '把地址 6C 里的内容装入 R5', ref: 0x156c, source: '题目整理 第 11 题' },
   { kind: 'encode', prompt: '把 R3 的内容存到地址 45', ref: 0x3345, source: '题目整理 第 12 题' },
-  { kind: 'encode', prompt: '把地址 7A 里的内容装入 R1', ref: 0x117a, source: '作业 2 第 3a 题' },
-  { kind: 'encode', prompt: '把 RA 的内容复制到 RB', ref: 0x40ab, source: '作业 2 第 3b 题' },
-  { kind: 'encode', prompt: '若 RB 等于 R0，就跳到地址 CF', ref: 0xbbcf, source: '作业 2 第 3c 题' },
+  { kind: 'encode', prompt: '把地址 7A 里的内容装入 R1', ref: 0x117a, source: '2024 年作业 2 第 3a 题' },
+  { kind: 'encode', prompt: '把 RA 的内容复制到 RB', ref: 0x40ab, source: '2024 年作业 2 第 3b 题' },
+  { kind: 'encode', prompt: '若 RB 等于 R0，就跳到地址 CF', ref: 0xbbcf, source: '2024 年作业 2 第 3c 题' },
   { kind: 'encode', prompt: '把 R5 和 R6 按补码相加，结果放进 R0', ref: 0x5056, source: '课本程序示例' },
   { kind: 'decode', word: 0xa403, options: [0x2403, 0xa403, 0x1403, 0x3403], source: '循环移位' },
   { kind: 'decode', word: 0x8312, options: [0x7312, 0x5312, 0x9312, 0x8312], source: '逻辑运算' },
@@ -37,6 +37,8 @@ export interface V01State {
 export type V01Action =
   | { readonly type: 'select'; readonly index: number }
   | { readonly type: 'type'; readonly index: number; readonly text: string }
+  /** One thumbwheel of the encoding desk; `place` 0 is the leftmost digit. */
+  | { readonly type: 'digit'; readonly index: number; readonly place: number; readonly value: number }
   | { readonly type: 'choose'; readonly index: number; readonly option: number }
   | { readonly type: 'try' };
 
@@ -85,6 +87,12 @@ export function itemWord(s: V01State, i: number): number | null {
   return parseWord(s.answers[i]);
 }
 
+/** What the four wheels show. Wheels always stand somewhere: an untouched one stands at 0. */
+export function wheelText(s: V01State, i: number): string {
+  const it = V01_ITEMS[i];
+  return it.kind === 'decode' ? hex4(it.word) : s.answers[i].padEnd(4, '0');
+}
+
 export function createV01State(draft?: unknown): V01State {
   const base: V01State = { answers: V01_ITEMS.map(() => ''), choices: V01_ITEMS.map(() => -1), selected: 0, preview: null, tick: 0 };
   if (!draft || typeof draft !== 'object') return base;
@@ -109,6 +117,12 @@ export function reduceV01(s: V01State, a: V01Action): V01State {
       const answers = [...s.answers];
       answers[a.index] = a.text.replace(/[^0-9a-f]/gi, '').toUpperCase().slice(0, 4);
       return { ...s, answers, selected: a.index, preview: null };
+    }
+    case 'digit': {
+      if (V01_ITEMS[a.index]?.kind !== 'encode' || a.place < 0 || a.place > 3) return s;
+      const text = wheelText(s, a.index);
+      const next = text.slice(0, a.place) + (a.value & 0xf).toString(16).toUpperCase() + text.slice(a.place + 1);
+      return reduceV01(s, { type: 'type', index: a.index, text: next });
     }
     case 'choose': {
       if (V01_ITEMS[a.index]?.kind !== 'decode' || a.option < 0 || a.option > 3) return s;

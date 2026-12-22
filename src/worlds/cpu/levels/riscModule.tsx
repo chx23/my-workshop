@@ -22,6 +22,8 @@ export interface RiscLevelConfig {
   readonly camera?: LevelModule['camera'];
   /** Level-specific emphasis in the 3D datapath (e.g. a deep stack for recursion). */
   readonly scene?: DatapathOptions;
+  /** A place in one of the chapter rooms. Without it the lesson runs in the plain datapath (the sandbox). */
+  readonly room?: Pick<LevelModule<RiscState, RiscAction>, 'stageKey' | 'set' | 'keepsakes' | 'closing' | 'relic' | 'Scene' | 'camera' | 'intro'>;
 }
 
 /** Builds a CS-RISC-16 LevelModule: real assembler + machine, 3D datapath, code workbench. */
@@ -41,6 +43,8 @@ export function createRiscLevel(config: RiscLevelConfig): LevelModule<RiscState,
     id: config.id,
     brief: config.brief,
     layout: 'workspace',
+    // in a room every line can be put in place by hand
+    ...(config.room ? { editor: '汇编程序' } : {}),
     createInitialState: (draft) => createRiscState(config.id, draft),
     reduce: reduceRisc,
     grade: gradeRisc,
@@ -50,5 +54,6 @@ export function createRiscLevel(config: RiscLevelConfig): LevelModule<RiscState,
     Panel,
     intro: config.intro ?? DATAPATH_INTRO,
     camera: config.camera ?? DATAPATH_CAMERA,
+    ...config.room,
   };
 }

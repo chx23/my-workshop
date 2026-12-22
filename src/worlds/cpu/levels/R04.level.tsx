@@ -1,6 +1,7 @@
 import type { TimedAction } from '../../../platform/contracts.ts';
 import { getRiscLevel } from './riscLevels.ts';
 import { createRiscLevel } from './riscModule.tsx';
+import { towerRoom } from './rooms.ts';
 import type { RiscAction } from './riscRuntime.ts';
 
 const spec = getRiscLevel('R04');
@@ -44,11 +45,17 @@ export default createRiscLevel({
       '把 MOVI R0, 0 换成两行：LDR R1, [FP + 2] 和 MUL R0, R1, R1。',
     ],
     contrast: {
-      course: '课本第 2 章的机器没有栈和 CALL / RET，子程序不知道该回到哪里，也就没法嵌套或递归。',
+      course: '课本第 2 章的机器没有栈和 CALL / RET。课件第 5 章第 52–53 页用 JUMP R0, 90 跳进子程序，再用 JUMP R0, 88 跳回来：回来的地址写死在指令里，换个地方调用就回错了。',
       here: 'CS-RISC-16 有硬件栈：CALL 自动把返回地址压栈，RET 再弹出来，同一个子程序可以从任意位置反复调用。',
     },
     takeaway: '函数调用就是三件事：参数和返回地址放到栈上，跳过去，用完再原样拆掉。',
   },
   autoSolve: demo,
-  scene: { follow: true },
+  room: {
+    ...towerRoom(0),
+    intro: [
+      { position: [2, 7.2, 11], target: [1.9, 5.8, 1], durationMs: 2800, caption: '这座塔就是栈。PUSH 往上放一块，POP 从顶上拿走一块。橙色箭头 SP 总指着最上面那块。塔越高，地址越小。' },
+      { position: [-2.4, 7.4, 11], target: [-2.4, 6.2, 1], durationMs: 2400, caption: 'CALL 要跳去别处，先把回来的地址压进塔里。RET 再从塔顶取回它。' },
+    ],
+  },
 });

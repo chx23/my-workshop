@@ -1,7 +1,7 @@
 import type { LevelModule, TimedAction } from '../../../platform/contracts.ts';
-import { CacheScene } from '../scenes/CacheScene.tsx';
 import { R08Panel } from '../ui/R08Panel.tsx';
 import { createR08State, gradeR08, reduceR08, serializeR08, type R08Action, type R08State } from './r08Runtime.ts';
+import { drawRoom } from './rooms.ts';
 
 function demo(): TimedAction<R08Action>[] {
   const s: TimedAction<R08Action>[] = [];
@@ -9,17 +9,17 @@ function demo(): TimedAction<R08Action>[] {
   const steps = (n: number, caption: string, first = 1000, gap = 420) => {
     for (let k = 0; k < n; k += 1) add({ type: 'step' }, k === 0 ? first : gap, caption);
   };
-  add({ type: 'order', order: 'col' }, 300, '同一个 8×8 数组，在内存里一行接一行存放。先看按列求和：每次地址 +8。');
-  add({ type: 'config', index: 0 }, 500, 'Cache 一共 16 个字。先排成 16 行、每行 1 个字。');
-  steps(6, '每次读的都是新地址，一行只装 1 个字：全部未命中。', 1100, 450);
-  add({ type: 'config', index: 3 }, 1500, '换成 2 行 × 每行 8 字：一次未命中就把一整行数组（8 个字）搬进来。');
-  steps(6, '可按列走，下一次要的是下一行的数，刚搬进来的 7 个邻居用不上，还互相挤占这 2 行。', 1100, 450);
-  add({ type: 'order', order: 'row' }, 1800, '改成按行求和：地址每次 +1，正好顺着内存走。');
+  add({ type: 'order', order: 'col' }, 300, '同一个 8×8 数组，在内存里一行接一行存放。先看按列求和：顺着数组的一列往下走，每次地址 +8。');
+  add({ type: 'config', index: 0 }, 500, '缓存一共放得下 16 个字。先分成 16 个缓存行，每个只装 1 个字。');
+  steps(6, '每次读的都是新地址，一个缓存行又只装 1 个字：全部未命中。', 1100, 450);
+  add({ type: 'config', index: 3 }, 1500, '换成 2 个缓存行，每个装 8 个字：一次未命中，就把数组的一整行（8 个字）搬进来。');
+  steps(6, '可按列走，下一次要的在数组的下一行。刚搬进来的 7 个邻居用不上，几块数据还抢这 2 个缓存行。', 1100, 450);
+  add({ type: 'order', order: 'row' }, 1800, '改成按行求和：顺着数组的一行走，地址每次 +1，正好顺着内存走。');
   steps(9, '第一次未命中搬进 8 个字，后面 7 次都命中：这就是空间局部性。', 1100, 380);
   add({ type: 'cursor', n: 64 }, 1500, '64 次读：8 次未命中，命中率 87.5%。');
-  add({ type: 'config', index: 2 }, 1800, '对比一下 4 行 × 4 字：每 4 个才未命中一次，75%。');
-  add({ type: 'cursor', n: 64 }, 900, '块越大，顺序访问越占便宜。');
-  add({ type: 'config', index: 3 }, 1600, '选回 2 行 × 8 字，按行遍历，可以提交了。');
+  add({ type: 'config', index: 2 }, 1800, '对比一下 4 个缓存行，每个 4 个字：每 4 次读未命中一次，命中率 75%。');
+  add({ type: 'cursor', n: 64 }, 900, '一次搬进来的字越多，顺着内存读就越划算。');
+  add({ type: 'config', index: 3 }, 1600, '选回 2 个缓存行、每个 8 个字，按行遍历，可以提交了。');
   add({ type: 'cursor', n: 64 }, 900, '命中率 87.5%，求和结果仍然是 1296。');
   return s;
 }
@@ -27,31 +27,30 @@ function demo(): TimedAction<R08Action>[] {
 const R08: LevelModule<R08State, R08Action> = {
   id: 'R08',
   brief: {
-    goal: '为 8×8 数组求和选择遍历顺序和 Cache 形状，让数据 Cache 命中率达到 85%。',
-    steps: ['先回放几次读内存，看每次是命中还是未命中', '换 Cache 形状（总容量都是 16 字），看命中率怎么变', '换遍历顺序，想想数组在内存里是怎么排的', '命中率 ≥ 85% 且求和结果正确就可以提交'],
+    goal: '给 8×8 数组求和：选好读数组的次序和缓存的分法，让命中率达到 85%。命中就是要的数已经在缓存里。',
+    steps: ['先猜下一次会不会命中，再按「读一次」看', '把 64 次读完，看总的命中率', '换缓存的分法：总共 16 个字，分成几个缓存行、每个缓存行装几个字', '换读数组的次序：按行，或者按列。命中率到 85% 就可以提交'],
     hints: [
-      '未命中时，Cache 会把地址所在的一整块搬进来。只有接下来用到这一块里的其他字，搬运才划算。',
-      '数组按行存放：a[i][j] 的地址是 600 + 8i + j。按列走每次跳 8 个字，按行走每次只挪 1 个字。',
-      '选“按行求和”和“2 行 × 8 字”：每 8 次读只有第 1 次未命中，87.5%。',
+      '未命中时，缓存会把这个地址所在的一整块搬进来，放满一个缓存行。接下来用得到这一块里的其他字，搬运才划算。',
+      '数组的一行接一行放在内存里：a[i][j] 的地址是 600 + 8i + j。按列走每次跳 8 个字，按行走每次只挪 1 个字。',
+      '选「按行」和「2 个缓存行，每行 8 字」：每 8 次读只有第 1 次未命中，87.5%。',
     ],
     contrast: {
-      course: '课本只说 Cache 是 CPU 旁边一小块高速存储，存放最近用过的数据，没有讲数据是按块搬进来的。',
-      here: '这里用直接映射 Cache 回放真机程序的 64 次读内存：地址拆成标记、行号、块内偏移，命中率是逐次模拟出来的。',
+      course: '课件说缓存是 CPU 里的一小块高速存储，保存主存当前要用那部分的副本，没有讲数据是按块搬的。',
+      here: '这里让真机程序的 64 次读内存逐次经过缓存。每块数据只能放进一个固定的缓存行，这叫直接映射：地址中间几位说是哪个缓存行，最后几位说是第几个字，前面的标记用来认是不是要的那块。',
     },
-    takeaway: 'Cache 以块为单位搬数据：顺着内存地址访问能用上搬进来的邻居，跳着访问就白搬了。',
+    takeaway: '缓存一次搬一整块：顺着内存地址读，能用上一起搬来的邻居；跳着读就白搬了。',
   },
-  layout: 'workspace',
+  layout: 'stage',
   createInitialState: createR08State,
   reduce: reduceR08,
   grade: gradeR08,
   autoSolve: demo,
   serializeDraft: serializeR08,
-  Scene: CacheScene,
   Panel: R08Panel,
-  camera: { position: [0, 12.5, 10.5], target: [0, 0, -2.6] },
+  ...drawRoom(2),
   intro: [
-    { position: [0, 6.5, -1.5], target: [0, 0, -6.6], durationMs: 2400, caption: '后面是内存里的数组：8 行，每行 8 个字，一行接一行存放。' },
-    { position: [0, 12.5, 10.5], target: [0, 0, -2.6], durationMs: 2000, caption: '前面是 16 个字的 Cache。每读一次内存，看它命中（绿）还是未命中（红）。' },
+    { position: [40.4, 7.4, 11], target: [40.4, 6.1, 1], durationMs: 2400, caption: '左边是内存里的 64 个数，一行接一行放着。' },
+    { position: [47.2, 7.8, 11.5], target: [47.2, 6.4, 1], durationMs: 2400, caption: '右边是两份同样的小缓存，都只放得下 16 个字。一份按行读，一份按列读。' },
   ],
 };
 

@@ -14,9 +14,6 @@
   align-items: center;
   gap: 10px 14px;
 }
-.bk-row--top {
-  align-items: flex-start;
-}
 .bk-spacer {
   flex: 1;
 }
@@ -215,9 +212,6 @@
   outline: none;
   box-shadow: inset 0 0 0 1px var(--cyan);
 }
-.bk-input--wide {
-  width: 100%;
-}
 
 /* small chips: order cards, storage cards */
 .bk-cards {
@@ -256,14 +250,70 @@
 .bk-table td.mono {
   font-family: var(--font-code);
 }
-.bk-swatch {
-  display: inline-block;
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-  vertical-align: middle;
+/* slim strip for chapters whose scene carries the controls */
+.bk-strip > .chip__body {
+  gap: 8px;
+  padding: 9px 14px 10px;
 }
-.bk-table tr[data-tone='coral'] td {
-  color: var(--coral);
+.bk-strip .bk-bit {
+  width: 34px;
+  height: 38px;
+}
+.bk-strip .bk-bit[data-on='true'] .bk-bit__cap {
+  color: var(--wafer);
+}
+.bk-strip .bk-bits__group {
+  padding: 2px;
+}
+.bk-strip .bk-readout {
+  padding: 2px 10px;
+}
+.bk-strip .bk-q {
+  font-size: var(--t-sm);
+}
+.bk-grid--line {
+  grid-template-columns: repeat(16, minmax(42px, 1fr));
+}
+
+/* one lamp of the pixel mixer */
+.bk-channel {
+  display: grid;
+  grid-template-columns: 170px auto;
+  align-items: center;
+  gap: 10px;
+}
+
+/* the storage building from the top floor down, left to right */
+.bk-floors {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+.bk-floor {
+  display: grid;
+  padding: 3px 10px;
+  border-radius: var(--r-sm);
+  background: rgba(160, 170, 255, 0.06);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+}
+.bk-floor strong {
+  color: var(--ink);
+  font-size: var(--t-sm);
+}
+.bk-floor[data-tone='coral'] {
+  box-shadow: inset 0 0 0 1px var(--coral);
+}
+.bk-swap {
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--cyan);
+  font-size: var(--t-xs);
+  cursor: pointer;
+}
+.bk-swap:hover:not(:disabled) {
+  background: rgba(160, 170, 255, 0.1);
 }

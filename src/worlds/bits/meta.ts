@@ -9,7 +9,6 @@ export const BITS_WORLD: WorldMeta = {
   chapterRefs: '第 1 章 数据存储',
   accentVar: '--w-bits',
   prerequisiteWorlds: [],
-  mapSlot: [9, 0, 3, 6],
 };
 
 export const BITS_LESSONS = buildLessons(
@@ -21,7 +20,7 @@ export const BITS_LESSONS = buildLessons(
     ['D03', '浮点标尺', '8 位浮点 S1E3M4 能表示哪些数？截断误差从哪里来', 'Ch1 p47–53', { flagship: true }],
     ['D04', '文字与像素', 'ASCII、Unicode 与 RGB 像素都是比特', 'Ch1 p33–37'],
     ['D05', '哈夫曼森林', '合并频率最小的两棵树，缩短平均码长', 'Ch1 p55–58', { flagship: true }],
-    ['D06', '存储层次塔', '寄存器、缓存、内存、固态盘、磁盘：越快越小越贵', 'Ch1 p26–30，Ch2 p42'],
+    ['D06', '存储楼', '寄存器、缓存、主存、固态盘、机械硬盘：越快越小越贵', 'Ch1 p26–30，Ch2 p42'],
   ],
   ['S-BITS', '编码实验台', '任意数值在各种编码之间来回转换']
 );

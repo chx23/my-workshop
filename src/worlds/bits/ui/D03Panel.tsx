@@ -3,7 +3,7 @@ import { Button } from '../../../platform/ui/kit.tsx';
 import { decodeFloat8, formatDyadic, isNormalized, listFloat8Values, splitFloat8 } from '../engine/float8.ts';
 import { focusRound } from '../levels/common.ts';
 import { D03_ROUNDS, d03RoundLabel, orderSum, type D03Action, type D03State } from '../levels/D03.runtime.ts';
-import { BitToggles, BitsDock, Readout, RoundPicker } from './BitsKit.tsx';
+import { BitToggles, BitsStrip, Readout, RoundPicker } from './BitsKit.tsx';
 
 const VALUES = listFloat8Values();
 const CAPTIONS = ['S', 'E', 'E', 'E', 'M', 'M', 'M', 'M'];
@@ -20,18 +20,31 @@ export function D03Panel({ state, dispatch, autoPlaying, grade }: LevelViewProps
     return touched ? ('done' as const) : ('todo' as const);
   };
   return (
-    <BitsDock title="8 位浮点 S1E3M4" testId="bits-panel" actions={<span className="faint">1 位符号，3 位 excess-4 阶码，4 位尾数（小数点在尾数左边）</span>}>
-      <RoundPicker
-        testId="d03-rounds"
-        value={state.round}
-        disabled={autoPlaying}
-        onChange={(index) => dispatch({ type: 'selectRound', index })}
-        rounds={D03_ROUNDS.map((r, i) => ({ label: d03RoundLabel(r), state: roundState(i) }))}
-      />
+    <BitsStrip label="八位浮点：精确控制" testId="bits-panel">
+      <div className="bk-row">
+        <RoundPicker
+          testId="d03-rounds"
+          value={state.round}
+          disabled={autoPlaying}
+          onChange={(index) => dispatch({ type: 'selectRound', index })}
+          rounds={D03_ROUNDS.map((r, i) => ({ label: d03RoundLabel(r), state: roundState(i) }))}
+        />
+        <p className="bk-q">
+          {round.kind === 'encode' ? (
+            <>
+              把 <strong>{formatDyadic(round.target)}</strong> 存进一个字节：先写成二进制，再挪小数点，让尾数第一位是 1，然后填阶码、填尾数。
+            </>
+          ) : round.kind === 'decode' ? (
+            '这个字节代表多少？在标尺上指出它，也可以用下面的按钮一格一格挪。'
+          ) : (
+            '每做一次加法，结果都要存回一个字节。排一排顺序，让最后的和不丢精度。'
+          )}
+        </p>
+      </div>
       {round.kind === 'encode' ? <EncodeRow state={state} dispatch={dispatch} autoPlaying={autoPlaying} target={round.target} /> : null}
       {round.kind === 'decode' ? <DecodeRow state={state} dispatch={dispatch} autoPlaying={autoPlaying} pattern={round.pattern} /> : null}
       {round.kind === 'order' ? <OrderRow state={state} dispatch={dispatch} autoPlaying={autoPlaying} values={round.values} /> : null}
-    </BitsDock>
+    </BitsStrip>
   );
 }
 
@@ -44,9 +57,6 @@ function EncodeRow({ state, dispatch, autoPlaying, target }: RowProps & { target
   const err = target - v;
   return (
     <>
-      <p className="bk-q">
-        把 <strong>{formatDyadic(target)}</strong> 存进一个字节：先写成二进制，再规格化、填阶码、填尾数。
-      </p>
       <div className="bk-row">
         <BitToggles testId="d03-bits" pattern={p} bits={8} groups={GROUPS} tones={TONES} captions={CAPTIONS} disabled={autoPlaying} onToggle={(bit) => dispatch({ type: 'toggle', bit })} />
         <Readout label="阶码值" tone="cyan">
@@ -58,10 +68,10 @@ function EncodeRow({ state, dispatch, autoPlaying, target }: RowProps & { target
         <Readout label="和目标差" tone={err === 0 ? 'green' : 'coral'}>
           {formatDyadic(err)}
         </Readout>
+        <p className="bk-note" data-tone={!isNormalized(p) ? 'coral' : undefined}>
+          {!isNormalized(p) ? '尾数的第一位还是 0：要从最左边的 1 开始抄，这叫规格化。' : `${formatDyadic(target)} 写成二进制是 ${binaryOf(target)}`}
+        </p>
       </div>
-      <p className="bk-note" data-tone={!isNormalized(p) ? 'coral' : undefined}>
-        {!isNormalized(p) ? '尾数的第一位还是 0：这不是规格化形式，尾数要从最左边的 1 开始抄。' : `二进制 ${binaryOf(target)}`}
-      </p>
     </>
   );
 }
@@ -84,7 +94,6 @@ function DecodeRow({ state, dispatch, autoPlaying, pattern }: RowProps & { patte
   const go = (i: number) => dispatch({ type: 'pickValue', pattern: VALUES[Math.max(0, Math.min(VALUES.length - 1, i))].pattern });
   return (
     <>
-      <p className="bk-q">这个字节代表多少？在标尺上选出它（也可以用下面的按钮一格一格挪）。</p>
       <div className="bk-row">
         <BitToggles testId="d03-given" pattern={pattern} bits={8} groups={GROUPS} tones={TONES} captions={CAPTIONS} disabled onToggle={() => undefined} />
         <Button size="sm" disabled={autoPlaying} onClick={() => go(idx - 1)} data-testid="d03-prev">
@@ -120,7 +129,6 @@ function OrderRow({ state, dispatch, autoPlaying, values }: RowProps & { values:
   const sum = orderSum(state);
   return (
     <>
-      <p className="bk-q">每做一次加法，结果都要存回一个字节。排一排加法顺序，让最后的和不丢精度。</p>
       <div className="bk-row">
         <div className="bk-cards" data-testid="d03-order">
           {state.order.map((i, k) => (
@@ -144,7 +152,6 @@ function OrderRow({ state, dispatch, autoPlaying, values }: RowProps & { values:
           {formatDyadic(sum.stored)}
         </Readout>
       </div>
-      <p className="bk-note">尾数只有 4 位：2 1/2 是 .1010 × 2²，再加 1/8 就需要第 5 位。</p>
     </>
   );
 }

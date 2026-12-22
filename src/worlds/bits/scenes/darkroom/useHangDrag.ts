@@ -1,38 +1,54 @@
 import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
-import { sfx } from '../../../platform/audio/sfx.ts';
-import { useStageCamera } from '../../../platform/three/Stage.tsx';
-import { COLORS, Label } from '../../../platform/three/primitives.tsx';
-import type { HuffTree } from '../engine/compression.ts';
-import { rootOf } from '../levels/D05.runtime.ts';
+import { sfx } from '../../../../platform/audio/sfx.ts';
+import { useStageCamera } from '../../../../platform/three/Stage.tsx';
+import type { HuffTree } from '../../engine/compression.ts';
+import { rootOf } from '../../levels/D05.runtime.ts';
 
-/** Project the moving tree into screen coordinates. A branch can be picked up by any
- * child, but the two whole roots are always what gets merged by the regular pick action. */
-export function useForestDrag(roots: readonly HuffTree[], nodes: RefObject<Map<number, THREE.Group>>, selected: number | null, pick?: (id: number) => void) {
+/** Where the hand holds each hanging piece, in world space. Kept current by the scene. */
+export type Grips = ReadonlyMap<number, THREE.Vector3>;
+
+export interface Held {
+  readonly root: number;
+  /** How far the hand has carried it, in scene units. */
+  readonly by: THREE.Vector3;
+}
+
+/**
+ * Carrying one hanging group to another. A branch may be taken by any of its pieces, but whole
+ * groups are what gets joined, through the same two picks that a click makes.
+ */
+export function useHangDrag(roots: readonly HuffTree[], grips: RefObject<Grips>, selected: number | null, pick?: (id: number) => void) {
   const { camera, gl } = useThree();
-  const ghost = useRef<THREE.Group>(null);
+  const held = useRef<Held | null>(null);
   const [snap, setSnap] = useState<{ id: number; sum: number } | null>(null);
   const cancel = useRef<(() => void) | null>(null);
   const moved = useRef(false);
   useLayoutEffect(() => () => cancel.current?.(), [roots, selected, Boolean(pick)]);
+
   const start = (e: ThreeEvent<PointerEvent>, id: number) => {
     if (!pick || !e.isPrimary || e.button !== 0 || cancel.current) return;
     e.stopPropagation();
     moved.current = false;
     const source = rootOf(roots, id);
     if (!source || roots.length < 2) return;
-    const c = useStageCamera.getState().controls;
-    const enabled = c?.enabled;
-    if (c) c.enabled = false;
+    const controls = useStageCamera.getState().controls;
+    const enabled = controls?.enabled;
+    if (controls) controls.enabled = false;
     const { clientX: x, clientY: y, pointerId } = e;
-    const screen = new THREE.Vector3();
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), e.point);
+    const from = e.point.clone();
+    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -from.z);
     const ray = new THREE.Raycaster();
     const cursor = new THREE.Vector2();
+    const screen = new THREE.Vector3();
+    const hand = new THREE.Vector3();
+    const grip: Held = { root: source.id, by: new THREE.Vector3() };
     let target: HuffTree | null = null;
+
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== pointerId || (!moved.current && Math.hypot(ev.clientX - x, ev.clientY - y) < 5)) return;
+      if (!moved.current) sfx('press', { gain: 0.5 });
       moved.current = true;
       const box = gl.domElement.getBoundingClientRect();
       const px = ev.clientX - box.left;
@@ -40,12 +56,12 @@ export function useForestDrag(roots: readonly HuffTree[], nodes: RefObject<Map<n
       let nearest: HuffTree | null = null;
       let best = Math.min(48, box.height * 0.05);
       if (document.elementFromPoint(ev.clientX, ev.clientY) === gl.domElement) {
-        for (const [nodeId, g] of nodes.current) {
-          g.getWorldPosition(screen).project(camera);
-          const d = Math.hypot(px - (screen.x + 1) * box.width / 2, py - (1 - screen.y) * box.height / 2);
-          if (d >= best || Math.abs(screen.z) > 1) continue;
+        for (const [nodeId, at] of grips.current) {
           const root = rootOf(roots, nodeId);
           if (!root || root === source) continue;
+          screen.copy(at).project(camera);
+          const d = Math.hypot(px - ((screen.x + 1) * box.width) / 2, py - ((1 - screen.y) * box.height) / 2);
+          if (d >= best || Math.abs(screen.z) > 1) continue;
           best = d;
           nearest = root;
         }
@@ -55,15 +71,9 @@ export function useForestDrag(roots: readonly HuffTree[], nodes: RefObject<Map<n
         if (target) sfx('tick', { gain: 0.45 });
         setSnap(target ? { id: target.id, sum: source.weight + target.weight } : null);
       }
-      if (!ghost.current) return;
-      ghost.current.visible = true;
-      if (target) {
-        nodes.current.get(target.id)?.getWorldPosition(ghost.current.position);
-        ghost.current.position.y += 0.65;
-      } else {
-        ray.setFromCamera(cursor.set(px / box.width * 2 - 1, 1 - py / box.height * 2), camera);
-        ray.ray.intersectPlane(plane, ghost.current.position);
-      }
+      ray.setFromCamera(cursor.set((px / box.width) * 2 - 1, 1 - (py / box.height) * 2), camera);
+      if (ray.ray.intersectPlane(plane, hand)) grip.by.copy(hand).sub(from);
+      held.current = grip;
     };
     const end = () => {
       window.removeEventListener('pointermove', move);
@@ -72,8 +82,8 @@ export function useForestDrag(roots: readonly HuffTree[], nodes: RefObject<Map<n
       window.removeEventListener('blur', abort);
       window.removeEventListener('keydown', key);
       cancel.current = null;
-      if (ghost.current) ghost.current.visible = false;
-      if (c && enabled && c === useStageCamera.getState().controls) c.enabled = true;
+      held.current = null;
+      if (controls && enabled && controls === useStageCamera.getState().controls) controls.enabled = true;
       setSnap(null);
     };
     const key = (ev: KeyboardEvent) => {
@@ -100,18 +110,5 @@ export function useForestDrag(roots: readonly HuffTree[], nodes: RefObject<Map<n
     window.addEventListener('blur', abort);
     window.addEventListener('keydown', key);
   };
-  return {
-    start,
-    moved,
-    target: snap?.id,
-    preview: (
-      <group ref={ghost} visible={false}>
-        <mesh>
-          <boxGeometry args={[0.68, 0.38, 0.68]} />
-          <meshStandardMaterial metalness={0.6} roughness={0.24} color={COLORS.ink} emissive={snap ? COLORS.green : COLORS.gold} transparent opacity={0.65} depthWrite={false} />
-        </mesh>
-        {snap && <Label position={[0, 0.8, 0]} tone="green">松开合并成 {snap.sum}</Label>}
-      </group>
-    ),
-  };
+  return { start, moved, held, snap };
 }

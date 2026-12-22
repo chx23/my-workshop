@@ -214,6 +214,34 @@ export function rleDecode(code: string, lengthBits: number): (0 | 1)[] {
   return out;
 }
 
+/** What one bit of a packed picture is for. The last two are the price of a badly chosen field. */
+export type RleCellKind = 'value' | 'length' | 'repeat' | 'idle';
+
+export interface RleCell {
+  readonly bit: 0 | 1;
+  readonly kind: RleCellKind;
+  readonly group: number;
+}
+
+/**
+ * Every bit of the packed form with its purpose. `repeat`: a run too long for the field had to
+ * start another group, value bit and all. `idle`: leading zeros of a field wider than the run needs.
+ */
+export function rleCells(bits: readonly (0 | 1)[], lengthBits: number): RleCell[] {
+  const max = 2 ** lengthBits;
+  const out: RleCell[] = [];
+  const { groups } = rleEncode(bits, lengthBits);
+  groups.forEach((g, group) => {
+    const again = group > 0 && groups[group - 1].value === g.value;
+    const first = g.length === max ? 0 : g.code.indexOf('1', 1) - 1;
+    [...g.code].forEach((ch, i) => {
+      const kind: RleCellKind = again ? 'repeat' : i === 0 ? 'value' : i - 1 < first ? 'idle' : 'length';
+      out.push({ bit: ch === '1' ? 1 : 0, kind, group });
+    });
+  });
+  return out;
+}
+
 /** The 7×7 black-and-white picture from the course slide (row-major, 49 bits). */
 export const COURSE_RLE_IMAGE: readonly (0 | 1)[] = [
   [0, 0, 0, 0, 0, 0, 0],

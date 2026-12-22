@@ -84,6 +84,15 @@ export function RoundPicker({ rounds, value, onChange, disabled, testId }: { rou
   );
 }
 
+/** The strip under a scene that already shows everything: exact values and keyboard access, no title. */
+export function BitsStrip({ label, children, testId }: { label: string; children: ReactNode; testId: string }) {
+  return (
+    <ChipPanel className="bk-strip" aria-label={label} data-testid={testId} bodyClassName="bk-dock__body">
+      {children}
+    </ChipPanel>
+  );
+}
+
 /** The standard bits-world dock: one glass strip with a title row and free content. */
 export function BitsDock({ title, actions, children, testId }: { title: ReactNode; actions?: ReactNode; children: ReactNode; testId: string }) {
   return (

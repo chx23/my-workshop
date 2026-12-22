@@ -7,7 +7,7 @@ import { INT_WIDTHS, TEXT_MAX, intFormat, parseNumber, type SBitsAction, type SB
 import { BitToggles, BitsDock, Readout } from './BitsKit.tsx';
 
 const TAB_LABELS: Record<SandboxTab, string> = { int: '整数', float: '8 位浮点', text: '文字' };
-const STATUS: Record<string, string> = { zero: '零', exact: '精确', truncated: '截断了', overflow: '太大，溢出', underflow: '太小，变成 0' };
+const STATUS: Record<string, string> = { zero: '零', exact: '精确', truncated: '截断了', overflow: '太大，溢出（这里约定存成最大的数）', underflow: '太小，变成 0' };
 
 function fmtInt(v: number): string {
   return Object.is(v, -0) ? '−0' : v < 0 ? `−${-v}` : String(v);
@@ -99,7 +99,7 @@ function FloatTab({ state, dispatch }: TabProps) {
         {enc ? (
           <span className="bk-note" data-tone={enc.status === 'exact' || enc.status === 'zero' ? 'green' : 'coral'}>
             {STATUS[enc.status]}：存成 {formatDyadic(enc.stored)}
-            {enc.error ? `，误差 ${formatDyadic(Math.abs(enc.error))}` : ''}
+            {enc.error ? `，误差约 ${Number(Math.abs(enc.error).toPrecision(3))}` : ''}
           </span>
         ) : state.floatInput ? (
           <span className="bk-note" data-tone="coral">

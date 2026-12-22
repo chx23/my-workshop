@@ -1,27 +1,25 @@
 import type { LevelViewProps } from '../../../platform/contracts.ts';
 import { Button, Segmented } from '../../../platform/ui/kit.tsx';
-import { ENCODING_NAMES, INT_ENCODINGS, decodeInt, toBits, type IntEncoding } from '../engine/integers.ts';
-import { D02_BITS, D02_ROUNDS, fmt4, fmtSigned, roundLabel, roundState, sumOf, type D02Action, type D02State } from '../levels/D02.runtime.ts';
-import { BitsDock, Readout, RoundPicker } from './BitsKit.tsx';
+import { ENCODING_NAMES, INT_ENCODINGS, toBits, type IntEncoding } from '../engine/integers.ts';
+import { breaksOf, D02_BITS, D02_ROUNDS, fmtSigned, pickedValue, roundLabel, roundState, solvedFind, type D02Action, type D02State } from '../levels/D02.runtime.ts';
+import { BitsStrip, Readout, RoundPicker } from './BitsKit.tsx';
 
 export function D02Panel({ state, dispatch, autoPlaying, grade }: LevelViewProps<D02State, D02Action>) {
   const round = D02_ROUNDS[state.round];
   const pick = state.picks[state.round];
   const isAdd = round.kind === 'add';
   const answerEnc: IntEncoding = round.kind === 'find' ? round.encoding : 'twosComplement';
-  const pickValue = pick === null ? null : decodeInt(fmt4(answerEnc), pick);
-  const walked = state.walked[state.round];
-  const sum = round.kind === 'add' ? sumOf(round) : null;
+  const value = pickedValue(state, answerEnc);
   return (
-    <BitsDock title="4 位补码环" testId="bits-panel" actions={<span className="faint">点舞台上的柱子或下面的格子来选位置</span>}>
-      <RoundPicker
-        testId="d02-rounds"
-        value={state.round}
-        disabled={autoPlaying}
-        onChange={(index) => dispatch({ type: 'selectRound', index })}
-        rounds={D02_ROUNDS.map((r, i) => ({ label: roundLabel(r), state: roundState(state, i, grade) }))}
-      />
+    <BitsStrip label="四位补码环：精确控制" testId="bits-panel">
       <div className="bk-row">
+        <RoundPicker
+          testId="d02-rounds"
+          value={state.round}
+          disabled={autoPlaying}
+          onChange={(index) => dispatch({ type: 'selectRound', index })}
+          rounds={D02_ROUNDS.map((r, i) => ({ label: roundLabel(r), state: roundState(state, i, grade) }))}
+        />
         <p className="bk-q" data-testid="d02-question">
           {round.kind === 'find' ? (
             <>
@@ -41,8 +39,8 @@ export function D02Panel({ state, dispatch, autoPlaying, grade }: LevelViewProps
           options={INT_ENCODINGS.map((e) => ({ value: e, label: ENCODING_NAMES[e], testId: `d02-view-${e}` }))}
         />
       </div>
-      <div className="bk-row bk-row--top">
-        <div className="bk-grid" style={{ width: 420 }} role="group" aria-label="16 个位模式">
+      <div className="bk-row">
+        <div className="bk-grid bk-grid--line" role="group" aria-label="16 个位模式">
           {Array.from({ length: 16 }, (_, p) => (
             <button
               type="button"
@@ -58,7 +56,7 @@ export function D02Panel({ state, dispatch, autoPlaying, grade }: LevelViewProps
           ))}
         </div>
         <Readout label={`选中（按${ENCODING_NAMES[answerEnc]}读）`} tone={pick === null ? 'dim' : 'gold'} testId="d02-pick">
-          {pick === null ? '—' : `${toBits(pick, D02_BITS)} = ${fmtSigned(pickValue as number)}`}
+          {pick === null ? '—' : `${toBits(pick, D02_BITS)} = ${value === null ? '?' : fmtSigned(value)}`}
         </Readout>
         {isAdd ? (
           <>
@@ -75,14 +73,23 @@ export function D02Panel({ state, dispatch, autoPlaying, grade }: LevelViewProps
               走一遍看看
             </Button>
           </>
-        ) : null}
+        ) : (
+          <>
+            <Button size="sm" disabled={autoPlaying || pick === null || state.checked[state.round]} onClick={() => dispatch({ type: 'check' })} data-testid="d02-check">
+              揭晓
+            </Button>
+            <span className="faint" data-testid="d02-told" aria-live="polite">
+              {solvedFind(state, state.round)
+                ? `对。${ENCODING_NAMES[answerEnc]}的一圈断开 ${breaksOf(answerEnc).length} 处`
+                : value !== null
+                  ? `不是 ${fmtSigned(round.kind === 'find' ? round.value : 0)}，换一根再揭晓`
+                  : pick === null
+                    ? '先推出是哪四位，再点'
+                    : ''}
+            </span>
+          </>
+        )}
       </div>
-      {isAdd && walked && sum ? (
-        <p className="bk-note" data-tone={sum.overflow ? 'coral' : 'green'} data-testid="d02-walk-result">
-          落在 {sum.bits}（{fmtSigned(sum.value)}）；真实的和是 {fmtSigned(sum.trueSum)}
-          {sum.overflow ? '，超出 −8 … 7，跨过了接缝：溢出。' : sum.carryOut ? '，最高位进位被丢掉，但没跨接缝，不算溢出。' : '，没跨接缝。'}
-        </p>
-      ) : null}
-    </BitsDock>
+    </BitsStrip>
   );
 }

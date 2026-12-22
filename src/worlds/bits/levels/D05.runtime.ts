@@ -34,7 +34,7 @@ export interface HuffPuzzle {
 export const D05_MESSAGE = 'ABRACADABRA';
 export const D05_PUZZLES: readonly HuffPuzzle[] = [
   {
-    title: '课本例子',
+    title: '课件例子',
     weights: [
       { symbol: 'A', weight: 50 },
       { symbol: 'B', weight: 30 },
@@ -79,6 +79,10 @@ export interface D05State {
   /** Root picked first, waiting for its partner. */
   readonly selected: number | null;
   readonly rleBits: number | null;
+  /** The film has been wound with the current field: its real length is on show. */
+  readonly wound: boolean;
+  /** Field widths wound so far, for comparing the strips. */
+  readonly tried: readonly number[];
   readonly tick: number;
 }
 
@@ -87,7 +91,8 @@ export type D05Action =
   | { readonly type: 'pick'; readonly id: number }
   | { readonly type: 'undo' }
   | { readonly type: 'resetForest' }
-  | { readonly type: 'setRleBits'; readonly bits: number };
+  | { readonly type: 'setRleBits'; readonly bits: number }
+  | { readonly type: 'wind' };
 
 function withMerges(s: D05State, puzzle: number, merges: readonly (readonly [number, number])[]): D05State {
   const roots = replayForest(D05_PUZZLES[puzzle], merges);
@@ -106,6 +111,8 @@ export function createD05State(draft?: unknown): D05State {
     forests: D05_PUZZLES.map((p) => makeLeaves(p.weights)),
     selected: null,
     rleBits: null,
+    wound: false,
+    tried: [],
     tick: 0,
   };
   if (!isRecord(draft) || !isIntIn(draft.round, 0, ROUNDS - 1)) return base;
@@ -114,11 +121,12 @@ export function createD05State(draft?: unknown): D05State {
   if (!merges || rle === undefined) return base;
   const forests = merges.map((m, i) => replayForest(D05_PUZZLES[i], m));
   if (forests.some((f) => f === null)) return base;
-  return { ...base, round: draft.round, merges, forests: forests as HuffTree[][], rleBits: rle };
+  const tried = Array.isArray(draft.tried) ? RLE_CHOICES.filter((k) => (draft.tried as unknown[]).includes(k)) : [];
+  return { ...base, round: draft.round, merges, forests: forests as HuffTree[][], rleBits: rle, tried, wound: draft.wound === true && rle !== null && tried.includes(rle) };
 }
 
 export function serializeD05(s: D05State): unknown {
-  return { round: s.round, merges: s.merges, rleBits: s.rleBits };
+  return { round: s.round, merges: s.merges, rleBits: s.rleBits, wound: s.wound, tried: s.tried };
 }
 
 /** The root a node belongs to (clicking any node of a subtree picks its root). */
@@ -147,7 +155,12 @@ export function reduceD05(s: D05State, a: D05Action): D05State {
       if (p >= D05_PUZZLES.length || (s.merges[p].length === 0 && s.selected === null)) return s;
       return withMerges(s, p, []);
     case 'setRleBits':
-      return RLE_CHOICES.includes(a.bits) ? { ...s, rleBits: a.bits, tick: s.tick + 1 } : s;
+      return RLE_CHOICES.includes(a.bits) ? { ...s, rleBits: a.bits, wound: s.wound && a.bits === s.rleBits, tick: s.tick + 1 } : s;
+    case 'wind': {
+      const k = s.rleBits;
+      if (k === null || p !== RLE_ROUND) return s;
+      return { ...s, wound: true, tried: RLE_CHOICES.filter((c) => c === k || s.tried.includes(c)), tick: s.tick + 1 };
+    }
     default:
       return s;
   }
@@ -159,6 +172,11 @@ export function optimalCost(puzzle: HuffPuzzle): number {
 
 export function bestRleBits(): number {
   return Math.min(...RLE_CHOICES.map((k) => rleEncode(COURSE_RLE_IMAGE, k).totalBits));
+}
+
+/** Field width for packing the picture later: the player's own, or the first of the best ones. */
+export function packingBits(s: D05State): number {
+  return s.rleBits ?? RLE_CHOICES.find((k) => rleEncode(COURSE_RLE_IMAGE, k).totalBits === bestRleBits())!;
 }
 
 export interface ForestSummary {
@@ -225,17 +243,18 @@ export function autoSolveD05(start: D05State): TimedAction<D05Action>[] {
   };
   const name = (t: HuffTree) => (t.kind === 'leaf' ? `${t.symbol}（${t.weight}）` : `子树（${t.weight}）`);
   D05_PUZZLES.forEach((puzzle, i) => {
-    push({ type: 'selectRound', index: i }, i === 0 ? 400 : 1200, i === 0 ? '课本的例子：A 0.50、B 0.30、C 0.15、D 0.05。' : `${D05_MESSAGE} 里 A 出现 5 次，B、R 各 2 次，C、D 各 1 次。`);
+    push({ type: 'selectRound', index: i }, i === 0 ? 400 : 1200, i === 0 ? '课件的例子：A 0.50、B 0.30、C 0.15、D 0.05。' : `${D05_MESSAGE} 里 A 出现 5 次，B、R 各 2 次，C、D 各 1 次。`);
     if (s.merges[i].length > 0 || s.selected !== null) push({ type: 'resetForest' }, 600, '先把这片森林恢复原样。');
     while (s.forests[i].length > 1) {
       const [a, b] = twoSmallest(s.forests[i]);
       push({ type: 'pick', id: a.id }, 900, `现在最小的是 ${name(a)}`);
-      push({ type: 'pick', id: b.id }, 900, `和 ${name(b)} 合并成 ${a.weight + b.weight}，重的一边放 0。`);
+      push({ type: 'pick', id: b.id }, 900, `和 ${name(b)} 合并成 ${a.weight + b.weight}，重的一组挂左边，左边记 0。`);
     }
   });
-  push({ type: 'selectRound', index: RLE_ROUND }, 1200, '课本那张 7×7 的图：游程是 7、25、3、4、10。');
+  push({ type: 'selectRound', index: RLE_ROUND }, 1200, '课件那张 7×7 的图：游程是 7、25、3、4、10。');
   const best = RLE_CHOICES.find((k) => rleEncode(COURSE_RLE_IMAGE, k).totalBits === bestRleBits()) as number;
-  push({ type: 'setRleBits', bits: best }, 1500, `长度字段 ${best} 位最多记 ${2 ** best} 个，每组 ${1 + best} 位，共 ${rleEncode(COURSE_RLE_IMAGE, best).totalBits} 位，比 3 位时的 36 位更短。`);
+  push({ type: 'setRleBits', bits: best }, 1500, `长度字段 ${best} 位最多记 ${2 ** best} 个，每组 ${1 + best} 位，共 ${rleEncode(COURSE_RLE_IMAGE, best).totalBits} 位，比 3 位时的 ${rleEncode(COURSE_RLE_IMAGE, 3).totalBits} 位更短。`);
+  push({ type: 'wind' }, 1500, `摇一下把胶片卷起来：${COURSE_RLE_IMAGE.length} 格变成了 ${bestRleBits()} 格，一个像素都没丢。`);
   return out;
 }
 

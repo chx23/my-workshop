@@ -1,5 +1,6 @@
 import type { LevelModule } from '../../../platform/contracts.ts';
-import { D01Scene } from '../scenes/D01Scene.tsx';
+import { ByteLabScene } from '../scenes/bytelab/ByteLabScene.tsx';
+import { BYTE_CAMERAS, BYTE_KEEPSAKES, BYTE_SETS } from '../scenes/bytelab/layout.ts';
 import { D01Panel } from '../ui/D01Panel.tsx';
 import { autoSolveD01, createD01State, gradeD01, reduceD01, serializeD01, type D01Action, type D01State } from './D01.runtime.ts';
 
@@ -8,7 +9,7 @@ const D01: LevelModule<D01State, D01Action> = {
   layout: 'stage',
   brief: {
     goal: '只用八个开关，依次拼出 6、19、85、200 这四个数，每拼好一个就记下来。',
-    steps: ['点开关（舞台上或下方按键）把某一位变成 1', '看后面的小方块：每个开关背后正好有 2 的若干次方块', '对上目标后按「记下这个数」，全部记完再提交'],
+    steps: ['点开关（舞台上或下方按键）把某一位变成 1', '看后面的小方块：每个开关背后正好有 2 的若干次方块', '对上目标后按「记下这个数」，全部记完再提交', '想弄坏它，就把八个开关全打开，再按「加 1」（不计分）'],
     hints: [
       '每个开关的“分量”不一样：最右边是 1，往左依次翻倍。',
       '从最左边的 128 开始问：放得下就打开，再用剩下的数去问下一位。',
@@ -25,12 +26,15 @@ const D01: LevelModule<D01State, D01Action> = {
   grade: gradeD01,
   autoSolve: autoSolveD01,
   serializeDraft: serializeD01,
-  Scene: D01Scene,
+  stageKey: 'byte-lab',
+  set: BYTE_SETS[0],
+  keepsakes: BYTE_KEEPSAKES,
+  Scene: ByteLabScene,
   Panel: D01Panel,
-  camera: { position: [2, 6.6, 11.8], target: [2, -0.3, -0.4] },
+  camera: BYTE_CAMERAS[0],
   intro: [
-    { position: [-6, 2.2, 5], target: [-3, 0.6, 0], durationMs: 2200, caption: '这是一排开关。每个开关只记一件事：开，或者关。' },
-    { position: [4, 4.2, 3], target: [2, 1, -1.5], durationMs: 2400, caption: '每个开关背后都码着一堆小方块：1、2、4、8……越往左越多。' },
+    { position: [-5.5, 2.6, 9.5], target: [-1.6, 1.1, 3.4], durationMs: 2400, caption: '这是一排开关。每个开关只记一件事：开，或者关。' },
+    { position: [5.2, 3.6, 7.6], target: [-0.6, 1.5, -0.6], durationMs: 2600, caption: '每个开关后面码着一堆小方块：1、2、4、8……推上去，这一堆就飞上天平。' },
   ],
 };
 

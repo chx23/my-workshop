@@ -18,11 +18,14 @@ export interface D01State {
   /** Index of the switch flipped last (scene pulse), −1 for none. */
   readonly lastFlip: number;
   readonly tick: number;
+  /** The last step was 255 + 1: the carry had nowhere to go (not saved). */
+  readonly wrapped?: boolean;
 }
 
 export type D01Action =
   | { readonly type: 'toggle'; readonly bit: number }
   | { readonly type: 'clear' }
+  | { readonly type: 'addOne' }
   | { readonly type: 'selectTarget'; readonly index: number }
   | { readonly type: 'lock' };
 
@@ -46,16 +49,20 @@ export function reduceD01(s: D01State, a: D01Action): D01State {
   switch (a.type) {
     case 'toggle':
       if (!isIntIn(a.bit, 0, D01_BITS - 1)) return s;
-      return { ...s, pattern: s.pattern ^ (1 << a.bit), lastFlip: a.bit, tick: s.tick + 1 };
+      return { ...s, pattern: s.pattern ^ (1 << a.bit), lastFlip: a.bit, tick: s.tick + 1, wrapped: false };
     case 'clear':
-      return s.pattern === 0 ? s : { ...s, pattern: 0, lastFlip: -1, tick: s.tick + 1 };
+      return s.pattern === 0 ? s : { ...s, pattern: 0, lastFlip: -1, tick: s.tick + 1, wrapped: false };
+    case 'addOne': {
+      const pattern = (s.pattern + 1) % 2 ** D01_BITS;
+      return { ...s, pattern, lastFlip: -1, tick: s.tick + 1, wrapped: pattern === 0 };
+    }
     case 'selectTarget':
       if (!isIntIn(a.index, 0, D01_TARGETS.length - 1)) return s;
-      return { ...s, target: a.index, pattern: s.answers[a.index] ?? s.pattern };
+      return { ...s, target: a.index, pattern: s.answers[a.index] ?? s.pattern, wrapped: false };
     case 'lock': {
       const answers = setAt(s.answers, s.target, s.pattern);
       const next = answers.findIndex((v, i) => v === null && i !== s.target);
-      return { ...s, answers, target: next >= 0 ? next : s.target, pattern: next >= 0 ? 0 : s.pattern, tick: s.tick + 1 };
+      return { ...s, answers, target: next >= 0 ? next : s.target, pattern: next >= 0 ? 0 : s.pattern, tick: s.tick + 1, wrapped: false };
     }
     default:
       return s;

@@ -39,13 +39,19 @@ export interface D03State {
   /** Addition order (indices into the order round's values). */
   readonly order: readonly number[];
   readonly tick: number;
+  /** The byte the player sets freely once the chapter is done; it is what they carry away. Never graded. */
+  readonly free: number;
 }
+
+/** A byte the player has just read off the ruler: 188, −68 and −3/8 at once. */
+const FREE_START = 0b10111100;
 
 export type D03Action =
   | { readonly type: 'selectRound'; readonly index: number }
   | { readonly type: 'toggle'; readonly bit: number }
   | { readonly type: 'pickValue'; readonly pattern: number }
-  | { readonly type: 'swapOrder'; readonly index: number };
+  | { readonly type: 'swapOrder'; readonly index: number }
+  | { readonly type: 'toggleFree'; readonly bit: number };
 
 function isPermutation(x: unknown): x is number[] {
   return Array.isArray(x) && x.length === ORDER_LEN && [...x].sort().every((v, i) => v === i);
@@ -54,16 +60,16 @@ function isPermutation(x: unknown): x is number[] {
 const REPRESENTABLE = new Set(listFloat8Values().map((v) => v.pattern));
 
 export function createD03State(draft?: unknown): D03State {
-  const base: D03State = { round: 0, patterns: D03_ROUNDS.map(() => 0), picks: D03_ROUNDS.map(() => null), order: Array.from({ length: ORDER_LEN }, (_, i) => i), tick: 0 };
+  const base: D03State = { round: 0, patterns: D03_ROUNDS.map(() => 0), picks: D03_ROUNDS.map(() => null), order: Array.from({ length: ORDER_LEN }, (_, i) => i), tick: 0, free: FREE_START };
   if (!isRecord(draft)) return base;
   const patterns = arrayOf(draft.patterns, N, (v): v is number => isIntIn(v, 0, 255));
   const picks = arrayOf(draft.picks, N, nullOr((v): v is number => isIntIn(v, 0, 255) && REPRESENTABLE.has(v)));
   if (!isIntIn(draft.round, 0, N - 1) || !patterns || !picks || !isPermutation(draft.order)) return base;
-  return { ...base, round: draft.round, patterns, picks, order: draft.order };
+  return { ...base, round: draft.round, patterns, picks, order: draft.order, free: isIntIn(draft.free, 0, 255) ? draft.free : FREE_START };
 }
 
 export function serializeD03(s: D03State): unknown {
-  return { round: s.round, patterns: s.patterns, picks: s.picks, order: s.order };
+  return { round: s.round, patterns: s.patterns, picks: s.picks, order: s.order, free: s.free };
 }
 
 export function reduceD03(s: D03State, a: D03Action): D03State {
@@ -84,6 +90,8 @@ export function reduceD03(s: D03State, a: D03Action): D03State {
       [order[a.index], order[a.index + 1]] = [order[a.index + 1], order[a.index]];
       return { ...s, order, tick: s.tick + 1 };
     }
+    case 'toggleFree':
+      return isIntIn(a.bit, 0, 7) ? { ...s, free: s.free ^ (1 << a.bit) } : s;
     default:
       return s;
   }
@@ -103,7 +111,7 @@ export function gradeD03(s: D03State): GradeResult {
       const v = decodeFloat8(p);
       const label = `把 ${formatDyadic(r.target)} 存进一个字节`;
       if (p === want.pattern) return { label, passed: true, detail: `${float8Groups(p)}${want.status === 'truncated' ? `，截断误差 ${formatDyadic(want.error)}` : ''}` };
-      if (v === want.stored) return { label, passed: false, detail: `${float8Groups(p)} 的值对了，但尾数没从最左边的 1 开始，不是规格化形式` };
+      if (v === want.stored) return { label, passed: false, detail: `${float8Groups(p)} 的值对了，但尾数第一位是 0。要从最左边的 1 开始抄，这样写法才只有一种` };
       if (Math.abs(v) > Math.abs(r.target)) return { label, passed: false, detail: `${float8Groups(p)} 是 ${formatDyadic(v)}，比目标还大；放不下的位只能丢掉` };
       return { label, passed: false, detail: `${float8Groups(p)} 是 ${formatDyadic(v)}，还能更接近 ${formatDyadic(r.target)}` };
     }
@@ -138,7 +146,7 @@ export function autoSolveD03(start: D03State): TimedAction<D03Action>[] {
         bit === 7
           ? '符号位：正数是 0。'
           : bit >= 4
-            ? `阶码：小数点要从 .mmmm 右移 ${want.shift} 位，excess-4 写成 ${(((want.pattern >> 4) & 7) >>> 0).toString(2).padStart(3, '0')}。`
+            ? `阶码：小数点要从 .mmmm 右移 ${want.shift} 位，加上 4 写成 ${(((want.pattern >> 4) & 7) >>> 0).toString(2).padStart(3, '0')}。`
             : `尾数：从最左边的 1 开始抄，${(want.pattern & 15).toString(2).padStart(4, '0')}${want.status === 'truncated' ? `，最后的 ${want.lostBits} 放不下，丢掉` : ''}。`;
       const flips = [7, 6, 5, 4, 3, 2, 1, 0].filter((bit) => ((s.patterns[i] ^ want.pattern) >> bit) & 1);
       const note = want.status === 'truncated' ? ` 存进去的是 ${formatDyadic(want.stored)}，比目标少了 ${formatDyadic(want.error)}：这就是截断误差。` : '';

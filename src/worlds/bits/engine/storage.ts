@@ -52,7 +52,7 @@ export interface TowerCheck {
  */
 export function checkTower(order: readonly StorageId[]): TowerCheck {
   if (order.length !== STORAGE_LEVELS.length || new Set(order).size !== order.length) {
-    return { ok: false, firstBad: -1, reason: `塔里要放齐 ${STORAGE_LEVELS.length} 种存储，每种一次` };
+    return { ok: false, firstBad: -1, reason: `楼里要放齐 ${STORAGE_LEVELS.length} 种存储，每种一次` };
   }
   for (let i = 0; i + 1 < order.length; i += 1) {
     const up = STORAGE_BY_ID[order[i]];
@@ -79,6 +79,51 @@ export function requiredHitRate(targetNs: number, hitNs: number, missNs: number)
   if (targetNs < hitNs) return null;
   if (targetNs >= missNs) return 0;
   return (missNs - targetNs) / (missNs - hitNs);
+}
+
+export interface Access {
+  readonly hit: boolean;
+  /** When this request leaves the CPU: the next one waits until the previous one is back. */
+  readonly startNs: number;
+  readonly ns: number;
+}
+
+export interface AccessRun {
+  readonly accesses: readonly Access[];
+  readonly hits: number;
+  readonly totalNs: number;
+  /** Measured: total time over the number of requests. */
+  readonly averageNs: number;
+}
+
+export const RUN_LENGTH = 100;
+
+/**
+ * Sends 100 requests one after another and adds up what each one costs. Which of them hit is
+ * scattered by a fixed shuffle (37 has no common factor with 100), so the same rate replays the
+ * same run, and raising the rate only turns misses into hits.
+ */
+export function runAccesses(hitPercent: number, hitNs: number, missNs: number): AccessRun {
+  if (!(Number.isInteger(hitPercent) && hitPercent >= 0 && hitPercent <= 100)) throw new RangeError(`命中率必须是 0–100 的整数，收到 ${hitPercent}`);
+  let clock = 0;
+  let hits = 0;
+  const accesses = Array.from({ length: RUN_LENGTH }, (_, i) => {
+    const hit = (i * 37 + 11) % RUN_LENGTH < hitPercent;
+    const access = { hit, startNs: clock, ns: hit ? hitNs : missNs };
+    clock += access.ns;
+    if (hit) hits += 1;
+    return access;
+  });
+  return { accesses, hits, totalNs: clock, averageNs: clock / RUN_LENGTH };
+}
+
+/** The same latency on a human scale, where one register access takes one second. */
+export function humanScale(ns: number): string {
+  const s = Math.round(ns / STORAGE_LEVELS[0].latencyNs);
+  if (s < 60) return `${s} 秒`;
+  if (s < 3600) return `${Math.floor(s / 60)} 分 ${s % 60} 秒`;
+  if (s < 86_400) return `${Math.round(s / 3600)} 小时`;
+  return `${Math.round(s / 86_400)} 天`;
 }
 
 /** Human-readable size: 1024 → "1 KB". */

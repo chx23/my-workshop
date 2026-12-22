@@ -25,6 +25,7 @@ export const SORT_QUESTIONS: readonly QuizQuestion[] = [
     prompt: `第 ${PREDICT_PASS} 趟结束后，这一排数从左到右是什么？（做第 ${PREDICT_PASS} 趟之前先预测）`,
     kind: 'sequence',
     placeholder: '8 个数，用空格隔开',
+    chars: 22,
     expected: () => sortPasses()[PREDICT_PASS - 1].array.join(' '),
     explain: () => `第 ${PREDICT_PASS} 趟只动第 ${PREDICT_PASS + 1} 张牌：把它插进前面已排好的 ${PREDICT_PASS} 张里，后面的牌原地不动。`,
   },
@@ -46,6 +47,25 @@ export const SORT_QUESTIONS: readonly QuizQuestion[] = [
   },
 ];
 
+/** The same eight cards dealt another way, sorted by the machine: what order does to the count. */
+export type TrialKind = 'sorted' | 'reversed';
+export interface Trial {
+  readonly kind: TrialKind;
+  /** Cards inserted so far, 0 … n−1. */
+  readonly done: number;
+}
+export const trialInput = (kind: TrialKind): number[] => [...SORT_DATA].sort((a, b) => (kind === 'sorted' ? a - b : b - a));
+const trials = new Map<TrialKind, EventOf<'pass'>[]>();
+export function trialPasses(kind: TrialKind): EventOf<'pass'>[] {
+  let p = trials.get(kind);
+  if (!p) trials.set(kind, (p = eventsOf(insertionTrace(trialInput(kind)).events, 'pass')));
+  return p;
+}
+/** Comparisons made in each pass, in order. */
+export const perPass = (passes: readonly EventOf<'pass'>[]): number[] => passes.map((p, k) => p.comparisons - (passes[k - 1]?.comparisons ?? 0));
+/** Comparisons a hand makes that carries card `pass` left until it rests at `at`. */
+export const comparesTo = (pass: number, at: number): number => pass - at + (at > 0 ? 1 : 0);
+
 export interface SortState {
   readonly quiz: Quiz;
   readonly array: readonly number[];
@@ -53,9 +73,10 @@ export interface SortState {
   readonly pass: number;
   readonly mistakes: number;
   readonly wrong: number | null;
+  readonly trial: Trial | null;
 }
 
-export type SortAction = { readonly type: 'insert'; readonly at: number } | QuizAction;
+export type SortAction = { readonly type: 'insert'; readonly at: number } | { readonly type: 'trial'; readonly kind: TrialKind | null } | { readonly type: 'trialStep' } | QuizAction;
 
 export function sortFinished(s: SortState): boolean {
   return s.pass >= SORT_DATA.length;
@@ -67,7 +88,7 @@ export function passBlocked(s: SortState): boolean {
 }
 
 export function createSortState(draft?: unknown): SortState {
-  const base: SortState = { quiz: {}, array: [...SORT_DATA], pass: 1, mistakes: 0, wrong: null };
+  const base: SortState = { quiz: {}, array: [...SORT_DATA], pass: 1, mistakes: 0, wrong: null, trial: null };
   if (!draft || typeof draft !== 'object') return base;
   const d = draft as Record<string, unknown>;
   const quiz = sanitizeQuiz(d.quiz, SORT_QUESTIONS);
@@ -76,7 +97,7 @@ export function createSortState(draft?: unknown): SortState {
   const p = ok ? pass : 1;
   const array = p === 1 ? [...SORT_DATA] : [...sortPasses()[p - 2].array];
   const mistakes = typeof d.mistakes === 'number' && Number.isInteger(d.mistakes) && d.mistakes >= 0 ? Math.min(99, d.mistakes) : 0;
-  return { quiz, array, pass: p, mistakes, wrong: null };
+  return { quiz, array, pass: p, mistakes, wrong: null, trial: null };
 }
 
 export function serializeSortDraft(s: SortState): unknown {
@@ -88,6 +109,9 @@ export function reduceSort(state: SortState, action: SortAction): SortState {
     const quiz = reduceQuiz(state.quiz, action, SORT_QUESTIONS);
     return quiz === state.quiz ? state : { ...state, quiz };
   }
+  // trials wait until the course's row is in order and the worst case has been guessed
+  if (action.type === 'trial') return !sortFinished(state) || !isRevealed(state.quiz, 'worst') ? state : { ...state, trial: action.kind ? { kind: action.kind, done: 0 } : null };
+  if (action.type === 'trialStep') return state.trial && state.trial.done < SORT_DATA.length - 1 ? { ...state, trial: { ...state.trial, done: state.trial.done + 1 } } : state;
   if (action.type !== 'insert' || sortFinished(state) || passBlocked(state)) return state;
   const expected = sortPasses()[state.pass - 1];
   const next = insertByHand(state.array, state.pass, action.at);

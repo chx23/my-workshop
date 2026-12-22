@@ -1,5 +1,5 @@
 import type { GradeResult, TimedAction } from '../../../platform/contracts.ts';
-import { bucketOf, collisionCount, hashTrace, noCollisionProbability } from '../engine/hashing.ts';
+import { bucketOf, collisionCount, hashTrace, moreKeys, noCollisionProbability, type HashResult } from '../engine/hashing.ts';
 import { clampCursor } from '../engine/steps.ts';
 import { answerSteps, isQuizAction, isRevealed, quizChecks, quizRetries, reduceQuiz, sanitizeQuiz, starsFromMistakes, type Quiz, type QuizAction, type QuizQuestion } from './quiz.ts';
 
@@ -35,16 +35,40 @@ export interface HashState {
   readonly size: BucketCount;
   readonly cursor: number;
   readonly seen: readonly BucketCount[];
+  /** Free play once both predictions are in: any number of buckets, and more records. */
+  readonly probe: number | null;
+  readonly load: number;
+  /** The record being looked for. */
+  readonly find: number | null;
 }
 
-export type HashAction = { readonly type: 'size'; readonly size: BucketCount } | { readonly type: 'cursor'; readonly cursor: number } | QuizAction;
+export type HashAction =
+  | { readonly type: 'size'; readonly size: BucketCount }
+  | { readonly type: 'cursor'; readonly cursor: number }
+  | { readonly type: 'probe'; readonly n: number }
+  | { readonly type: 'load'; readonly count: number }
+  | { readonly type: 'find'; readonly key: number | null }
+  | QuizAction;
+
+export const PROBE_MIN = 2;
+export const PROBE_MAX = 60;
+export const LOAD_STEP = 20;
+export const LOAD_MAX = 160;
+const MORE = moreKeys(LOAD_MAX);
+const REST = { probe: null, load: 0, find: null } as const;
 
 export const hashOpen = (s: HashState, size: BucketCount = s.size) => isRevealed(s.quiz, GATE[size]);
 export const hashEvents = (size: BucketCount) => hashTrace(KEYS, size).events;
+export const freePlay = (s: HashState) => hashOpen(s, 40) && hashOpen(s, 41);
+/** The buckets as they stand. `extra` are records that come in from elsewhere. */
+export function hashTable(s: HashState, extra: readonly number[] = []): HashResult {
+  const free = s.probe !== null || s.load > 0;
+  return hashTrace([...(free ? KEYS : KEYS.slice(0, s.cursor)), ...extra, ...MORE.slice(0, s.load)], s.probe ?? s.size).result;
+}
 const isSize = (v: unknown): v is BucketCount => v === 40 || v === 41;
 
 export function createHashState(draft?: unknown): HashState {
-  const base: HashState = { quiz: {}, size: 40, cursor: 0, seen: [] };
+  const base: HashState = { quiz: {}, size: 40, cursor: 0, seen: [], ...REST };
   if (!draft || typeof draft !== 'object') return base;
   const d = draft as Record<string, unknown>;
   const quiz = sanitizeQuiz(d.quiz, HASH_QUESTIONS);
@@ -57,18 +81,36 @@ export const serializeHashDraft = (s: HashState): unknown => ({ quiz: s.quiz, si
 export function reduceHash(state: HashState, action: HashAction): HashState {
   if (isQuizAction(action)) {
     const quiz = reduceQuiz(state.quiz, action, HASH_QUESTIONS);
-    return quiz === state.quiz ? state : { ...state, quiz };
+    if (quiz === state.quiz) return state;
+    // a second guess about 40 or 41 buckets needs that ring on the floor, not one of the player's own size
+    if (action.type !== 'retry' || action.id === 'birthday') return { ...state, quiz };
+    return { ...state, ...REST, quiz, size: action.id === 'c40' ? 40 : 41, cursor: 0 };
   }
   switch (action.type) {
     case 'size':
-      return isSize(action.size) && action.size !== state.size ? { ...state, size: action.size, cursor: 0 } : state;
+      if (!isSize(action.size)) return state;
+      if (action.size === state.size) return state.probe === null && !state.load ? state : { ...state, ...REST };
+      return { ...state, ...REST, size: action.size, cursor: 0 };
     case 'cursor': {
       if (!hashOpen(state)) return state;
       const cursor = clampCursor(action.cursor, KEYS.length);
       if (cursor === state.cursor) return state;
       const seen = cursor === KEYS.length && !state.seen.includes(state.size) ? [...state.seen, state.size] : state.seen;
-      return { ...state, cursor, seen };
+      return { ...state, ...REST, cursor, seen };
     }
+    case 'probe': {
+      if (!freePlay(state) || !Number.isInteger(action.n) || action.n < PROBE_MIN || action.n > PROBE_MAX) return state;
+      if (!isSize(action.n)) return { ...state, probe: action.n, find: null };
+      // a size that was filled before comes back full
+      const back = reduceHash(state, { type: 'size', size: action.n });
+      return { ...back, load: state.load, cursor: state.seen.includes(action.n) ? KEYS.length : back.cursor };
+    }
+    case 'load': {
+      const load = Math.min(LOAD_MAX, Math.max(0, Math.round(action.count / LOAD_STEP) * LOAD_STEP));
+      return freePlay(state) && load !== state.load ? { ...state, load, find: null } : state;
+    }
+    case 'find':
+      return action.key === state.find ? state : { ...state, find: action.key };
     default:
       return state;
   }

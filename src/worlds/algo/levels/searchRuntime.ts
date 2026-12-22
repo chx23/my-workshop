@@ -1,10 +1,11 @@
 import type { GradeResult, TimedAction } from '../../../platform/contracts.ts';
-import { binaryTrace, binaryWorstCase, makeShelf, sequentialTrace } from '../engine/search.ts';
+import { binaryTrace, binaryWorstCase, halvings, makeShelf, scanTrace, sequentialAverage, sequentialTrace } from '../engine/search.ts';
+import { STUDENTS } from '../engine/students.ts';
 import { eventsOf, type EventOf } from '../engine/steps.ts';
 import { answerSteps, isQuizAction, quizChecks, quizDone, quizRetries, reduceQuiz, sanitizeQuiz, starsFromMistakes, type Quiz, type QuizAction, type QuizQuestion } from './quiz.ts';
 
 /**
- * A02: a shelf of 30,000 sorted student records. The player runs the binary search by hand —
+ * A02: a drawer of 30,000 sorted student cards. The player runs the binary search by hand —
  * at every probe they say whether the target is before, at or after the middle record — and
  * then predicts the counts that make the course's "2.5 minutes vs 0.15 seconds" point.
  * Each pick is checked against the next `probe` event of the engine's binary-search stream.
@@ -18,6 +19,44 @@ export const MS_PER_COMPARE = 10;
 
 export type Pick = 'left' | 'hit' | 'right';
 
+/**
+ * The warm-up with the eight cards of this class: the same two methods, small enough to turn
+ * every card by hand. Binary search may also be let loose on the cards before they are sorted.
+ * Never graded; the finished counts travel on to the last act.
+ */
+export interface Drill {
+  readonly method: 'scan' | 'half';
+  readonly sorted: boolean;
+  /** Key of the student looked for. */
+  readonly goal: number;
+  /** Cards turned so far. */
+  readonly turned: number;
+}
+/** Counts so far for one person among the sorted cards. Another person starts another tally. */
+export interface Tally {
+  readonly goal: number | null;
+  readonly scan: number | null;
+  readonly half: number | null;
+}
+/** The same person looked for both ways: only this pair can be compared. */
+export interface Counts {
+  readonly goal: number;
+  readonly scan: number;
+  readonly half: number;
+}
+export const DRILL: Drill = { method: 'scan', sorted: true, goal: 55, turned: 0 };
+const MIXED = STUDENTS.map((s) => s.key);
+const SORTED = [...MIXED].sort((a, b) => a - b);
+export const drillCards = (d: Drill): readonly number[] => (d.sorted ? SORTED : MIXED);
+export const drillTrace = (d: Drill) => (d.method === 'scan' ? scanTrace : binaryTrace)(drillCards(d), d.goal);
+export const drillProbes = (d: Drill) => eventsOf(drillTrace(d).events, 'probe');
+export const drillOver = (d: Drill) => d.turned >= drillProbes(d).length;
+const countFor = (method: Drill['method'], goal: number) => drillProbes({ method, sorted: true, goal, turned: 0 }).length;
+/** Comparisons for this class: what the player counted, or else what the engine counts for the first card asked for. */
+export function classCounts(s: SearchState): Counts & { /** The player turned these cards. */ readonly own: boolean } {
+  return s.counted ? { ...s.counted, own: true } : { goal: DRILL.goal, scan: countFor('scan', DRILL.goal), half: countFor('half', DRILL.goal), own: false };
+}
+
 export interface SearchState {
   readonly quiz: Quiz;
   /** Correct picks so far, one per probe of the engine trace. */
@@ -27,9 +66,18 @@ export interface SearchState {
   readonly wrong: Pick | null;
   /** Bumped to replay the sequential-search sweep on the stage. */
   readonly raceTick: number;
+  readonly drill: Drill;
+  readonly tally: Tally;
+  /** The last person found both ways; goes on to the last act and into the keepsake. */
+  readonly counted: Counts | null;
 }
 
-export type SearchAction = { readonly type: 'pick'; readonly pick: Pick } | { readonly type: 'race' } | QuizAction;
+export type SearchAction =
+  | { readonly type: 'pick'; readonly pick: Pick }
+  | { readonly type: 'race' }
+  | { readonly type: 'drill'; readonly set: Partial<Omit<Drill, 'turned'>> }
+  | { readonly type: 'turn' }
+  | QuizAction;
 
 export const PICK_TEXT: Record<Pick, string> = { left: '在前半段', hit: '就是它', right: '在后半段' };
 
@@ -50,26 +98,39 @@ export function sequentialCount(): number {
 
 export const pickFor = (p: EventOf<'probe'>): Pick => (p.outcome === 'lt' ? 'left' : p.outcome === 'gt' ? 'right' : 'hit');
 
-export function searchFinished(state: SearchState): boolean {
+const probeWords = (p: EventOf<'probe'>) =>
+  p.outcome === 'eq' ? `第 ${p.comparisons} 次：中间这张正是 ${TARGET}，找到了` : `第 ${p.comparisons} 次：剩 ${p.hi - p.lo + 1} 张，中间是 ${SHELF[p.index]}，目标${p.outcome === 'lt' ? '更小，去前半段' : '更大，去后半段'}`;
+
+export function searchFinished(state: { readonly picks: readonly Pick[] }): boolean {
   return state.picks.length > 0 && state.picks[state.picks.length - 1] === 'hit';
 }
+
+const WORST = binaryWorstCase(SHELF_SIZE);
+const HALVES = halvings(SHELF_SIZE);
+/** 30000 → 15000 → 7500 → … → 1 */
+const CHAIN = [SHELF_SIZE, ...HALVES.slice(0, 2), '…', HALVES[HALVES.length - 1]].join(' → ');
+/** The other half of the hint: how the count comes out. */
+export const WORST_WORDS = `减半 ${HALVES.length} 次只剩 1 张，这 1 张还要再比一次，最多 ${WORST} 次`;
+
+/** Questions that cannot be answered yet, and what has to happen first. */
+export const searchWaits = (s: { readonly picks: readonly Pick[] }): Readonly<Record<string, string>> => (searchFinished(s) ? {} : { seq: '这一题问的是你要找的那张卡片。先用二分查找找到它，再来答。' });
 
 export const SEARCH_QUESTIONS: readonly QuizQuestion[] = [
   {
     id: 'worst',
-    prompt: `书架上有 ${SHELF_SIZE.toLocaleString('en-US')} 条记录。不管找哪一条，二分查找最多要比较几次？`,
+    prompt: `抽屉里有 ${SHELF_SIZE.toLocaleString('en-US')} 张卡片。不管找哪一张，二分查找最多要比较几次？`,
     kind: 'number',
     unit: '次',
-    expected: () => String(binaryWorstCase(SHELF_SIZE)),
-    explain: () => `每比一次剩下的最多一半：30000 → 15000 → … → 1，减半 ${binaryWorstCase(SHELF_SIZE)} 次就到底了。`,
+    expected: () => String(WORST),
+    explain: () => `每比一次，剩下的最多是一半：${CHAIN}，${WORST_WORDS}。`,
   },
   {
     id: 'seq',
-    prompt: '你刚找到的那条记录排在第几本，顺序查找从第 1 本看起，要看多少条才能找到它？',
+    prompt: '你刚找到的那张排在第几张？顺序查找从第 1 张看起，要看多少张才能找到它？',
     kind: 'number',
-    unit: '条',
+    unit: '张',
     expected: () => String(sequentialCount()),
-    explain: () => `顺序查找一条条往后看，排在第 ${TARGET_INDEX + 1} 本就得看 ${TARGET_INDEX + 1} 条。`,
+    explain: () => `顺序查找一张张往后看，排在第 ${TARGET_INDEX + 1} 张就得看 ${TARGET_INDEX + 1} 张。`,
   },
   {
     id: 'time',
@@ -77,13 +138,13 @@ export const SEARCH_QUESTIONS: readonly QuizQuestion[] = [
     kind: 'number',
     unit: '秒',
     tolerance: 0.0005,
-    expected: () => String((binaryWorstCase(SHELF_SIZE) * MS_PER_COMPARE) / 1000),
-    explain: () => '15 × 10 毫秒 = 0.15 秒；顺序查找平均要看 15000 条，是 150 秒，也就是 2.5 分钟。',
+    expected: () => String((WORST * MS_PER_COMPARE) / 1000),
+    explain: () => `${WORST} × ${MS_PER_COMPARE} 毫秒 = ${(WORST * MS_PER_COMPARE) / 1000} 秒；顺序查找平均要看 ${Math.floor(sequentialAverage(SHELF_SIZE))} 张，是 150 秒，也就是 2.5 分钟。`,
   },
 ];
 
 export function createSearchState(draft?: unknown): SearchState {
-  const base: SearchState = { quiz: {}, picks: [], mistakes: 0, wrong: null, raceTick: 0 };
+  const base: SearchState = { quiz: {}, picks: [], mistakes: 0, wrong: null, raceTick: 0, drill: DRILL, tally: { goal: null, scan: null, half: null }, counted: null };
   if (!draft || typeof draft !== 'object') return base;
   const d = draft as Record<string, unknown>;
   const probes = binaryProbes();
@@ -95,15 +156,36 @@ export function createSearchState(draft?: unknown): SearchState {
     }
   }
   const mistakes = typeof d.mistakes === 'number' && Number.isInteger(d.mistakes) && d.mistakes >= 0 ? Math.min(d.mistakes, 99) : 0;
-  return { ...base, quiz: sanitizeQuiz(d.quiz, SEARCH_QUESTIONS), picks, mistakes };
+  // counts are kept only if the engine gets the same ones; older drafts did not say who was looked for
+  const read = (v: unknown): Tally => {
+    const t = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+    if (typeof t.goal !== 'number' || !MIXED.includes(t.goal)) return base.tally;
+    const { goal } = t;
+    const known = (m: Drill['method']) => (t[m] === countFor(m, goal) ? countFor(m, goal) : null);
+    return { goal, scan: known('scan'), half: known('half') };
+  };
+  const quiz = sanitizeQuiz(d.quiz, SEARCH_QUESTIONS);
+  const early = Object.keys(searchWaits({ picks })).filter((id) => quiz[id]);
+  return {
+    ...base,
+    // answered before the card was found, which is no longer possible: the number stays, the stamp waits
+    quiz: early.length ? { ...quiz, ...Object.fromEntries(early.map((id) => [id, { ...quiz[id], locked: false }])) } : quiz,
+    picks,
+    mistakes,
+    tally: read(d.tally),
+    counted: pairOf(read(d.counted)),
+  };
 }
 
+const pairOf = ({ goal, scan, half }: Tally): Counts | null => (goal !== null && scan !== null && half !== null ? { goal, scan, half } : null);
+
 export function serializeSearchDraft(s: SearchState): unknown {
-  return { quiz: s.quiz, picks: s.picks, mistakes: s.mistakes };
+  return { quiz: s.quiz, picks: s.picks, mistakes: s.mistakes, tally: s.tally, counted: s.counted };
 }
 
 export function reduceSearch(state: SearchState, action: SearchAction): SearchState {
   if (isQuizAction(action)) {
+    if (searchWaits(state)[action.id]) return state;
     const quiz = reduceQuiz(state.quiz, action, SEARCH_QUESTIONS);
     // Committing the sequential-search prediction plays the sweep that checks it.
     const race = action.type === 'commit' && action.id === 'seq' && quiz !== state.quiz;
@@ -119,6 +201,20 @@ export function reduceSearch(state: SearchState, action: SearchAction): SearchSt
     }
     case 'race':
       return { ...state, raceTick: state.raceTick + 1 };
+    case 'drill': {
+      const { method = state.drill.method, sorted = state.drill.sorted, goal = state.drill.goal } = action.set;
+      if (!MIXED.includes(goal)) return state;
+      return { ...state, drill: { method: method === 'half' ? 'half' : 'scan', sorted: Boolean(sorted), goal, turned: 0 } };
+    }
+    case 'turn': {
+      if (drillOver(state.drill)) return state;
+      const drill = { ...state.drill, turned: state.drill.turned + 1 };
+      // unsorted cards, or two different people, give counts that say nothing about the two methods
+      if (!drill.sorted || !drillOver(drill)) return { ...state, drill };
+      const before: Tally = state.tally.goal === drill.goal ? state.tally : { goal: drill.goal, scan: null, half: null };
+      const tally = { ...before, [drill.method]: drill.turned };
+      return { ...state, drill, tally, counted: pairOf(tally) ?? state.counted };
+    }
     default:
       return state;
   }
@@ -139,7 +235,7 @@ export function gradeSearch(state: SearchState): GradeResult {
   const mistakes = state.mistakes + quizRetries(SEARCH_QUESTIONS, state.quiz);
   return {
     passed,
-    summary: passed ? `${probes.length} 次比较找到 1 条，顺序查找要看 ${TARGET_INDEX + 1} 条` : !done ? '二分查找还没走完' : '还有预测没有答对',
+    summary: passed ? `${probes.length} 次比较找到 1 张，顺序查找要看 ${TARGET_INDEX + 1} 张` : !done ? '二分查找还没走完' : '还有预测没有答对',
     checks,
     stars: passed ? starsFromMistakes(mistakes) : undefined,
     metrics: [
@@ -157,13 +253,13 @@ export function searchDemo(state: SearchState): TimedAction<SearchAction>[] {
     steps.push({
       action: { type: 'pick', pick: pickFor(p) },
       delayMs: k === 0 ? 1600 : k < 4 ? 1900 : 1200,
-      caption: k === 0 ? `先看正中间那本。${p.note}。` : p.note,
+      caption: `${k === 0 ? '先看正中间那张。' : ''}${probeWords(p)}。`,
     });
   });
   const wrap = (a: QuizAction): SearchAction => a;
   const [worst, seq, time] = SEARCH_QUESTIONS;
-  steps.push(...answerSteps(worst, state.quiz, 1600, '刚才 30000 条里找一条只用了十几次：每次砍掉一半，最多 15 次。', wrap));
-  steps.push(...answerSteps(seq, state.quiz, 1500, `找到的这本排在第 ${TARGET_INDEX + 1} 本，顺序查找得从头看这么多条。`, wrap));
-  steps.push(...answerSteps(time, state.quiz, 3200, '每次 10 毫秒：二分最坏 15 次，就是 0.15 秒。', wrap));
+  steps.push(...answerSteps(worst, state.quiz, 1600, `刚才 ${SHELF_SIZE} 张里找一张只用了十几次：每次砍掉一半，${WORST_WORDS}。`, wrap));
+  steps.push(...answerSteps(seq, state.quiz, 1500, `找到的这张排在第 ${TARGET_INDEX + 1} 张，顺序查找得从头看这么多张。`, wrap));
+  steps.push(...answerSteps(time, state.quiz, 3200, `每次 ${MS_PER_COMPARE} 毫秒：二分最坏 ${WORST} 次，就是 ${(WORST * MS_PER_COMPARE) / 1000} 秒。`, wrap));
   return steps;
 }

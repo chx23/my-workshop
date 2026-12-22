@@ -59,3 +59,26 @@ export function firstLikelyCollision(buckets: number): number {
   while (noCollisionProbability(buckets, k) >= 0.5) k += 1;
   return k;
 }
+
+/** Records looked at before `key` is found in its bucket, or the whole bucket when it is not there. */
+export function lookUp(buckets: readonly (readonly number[])[], key: number): { readonly bucket: number; readonly looks: number; readonly found: boolean } {
+  const bucket = bucketOf(key, buckets.length);
+  const at = buckets[bucket].indexOf(key);
+  return { bucket, looks: at < 0 ? buckets[bucket].length : at + 1, found: at >= 0 };
+}
+
+/** Looks needed on average, every stored record being asked for once. */
+export function averageLooks(buckets: readonly (readonly number[])[]): number {
+  const total = buckets.reduce((s, b) => s + b.length, 0);
+  return total ? buckets.reduce((s, b) => s + (b.length * (b.length + 1)) / 2, 0) / total : 0;
+}
+
+/** More records of no particular pattern: the same ones every time (a multiplicative generator). */
+export function moreKeys(count: number): number[] {
+  const seen = new Set<number>();
+  for (let x = 7; seen.size < count; ) {
+    x = (x * 16807) % 2147483647;
+    seen.add(200 + (x % 800));
+  }
+  return [...seen];
+}

@@ -11,11 +11,15 @@ import { answerSteps, isQuizAction, isRevealed, quizChecks, quizRetries, reduceQ
 
 export const FILE_A: readonly number[] = [12, 25, 31, 47, 58];
 export const FILE_B: readonly number[] = [9, 20, 33, 34, 60, 72];
-/** Interleaved keys: the merge has to compare until the very last record. */
-const WORST_A = [1, 3, 5, 7, 9];
+/** Interleaved keys: the last two records left lie one in each file, so all but one is compared. */
+const WORST_A = [1, 3, 5, 7, 11];
 const WORST_B = [2, 4, 6, 8, 10, 12];
 
+/** The first file dropped on the floor and picked up in any order. */
+export const MIXED_A: readonly number[] = [31, 12, 58, 25, 47];
+
 export const mergeTakes = (): EventOf<'take'>[] => eventsOf(mergeTrace(FILE_A, FILE_B).events, 'take');
+export const mixedTakes = (): EventOf<'take'>[] => eventsOf(mergeTrace(MIXED_A, FILE_B).events, 'take');
 
 export const MERGE_QUESTIONS: readonly QuizQuestion[] = [
   {
@@ -32,7 +36,7 @@ export const MERGE_QUESTIONS: readonly QuizQuestion[] = [
     kind: 'number',
     unit: '次',
     expected: () => String(mergeTrace(WORST_A, WORST_B).result.comparisons),
-    explain: () => '两边交错时，要一直比到其中一个文件只剩最后一条之后：m + n − 1 次。',
+    explain: () => '每比一次就输出一条，只有最后剩下的那一条不用比，所以最坏是 m + n − 1 次。',
   },
 ];
 
@@ -41,9 +45,11 @@ export interface MergeState {
   readonly takes: readonly (0 | 1)[];
   readonly mistakes: number;
   readonly wrong: 0 | 1 | null;
+  /** Records taken in the trial with an unsorted first file; null when no trial is on. */
+  readonly trial: number | null;
 }
 
-export type MergeAction = { readonly type: 'take'; readonly from: 0 | 1 } | QuizAction;
+export type MergeAction = { readonly type: 'take'; readonly from: 0 | 1 } | { readonly type: 'mix'; readonly on: boolean } | { readonly type: 'mixStep' } | QuizAction;
 
 export const mergeOpen = (s: MergeState) => isRevealed(s.quiz, 'comps');
 export const mergeDone = (s: MergeState) => s.takes.length === FILE_A.length + FILE_B.length;
@@ -52,8 +58,16 @@ export function pointers(takes: readonly (0 | 1)[]): [number, number] {
   return [takes.filter((t) => t === 0).length, takes.filter((t) => t === 1).length];
 }
 
+/** What the belts show: the two files as they stand and the records taken so far. */
+export function mergeRun(s: MergeState) {
+  const mixed = s.trial !== null;
+  return { files: [mixed ? MIXED_A : FILE_A, FILE_B] as const, takes: (mixed ? mixedTakes() : mergeTakes()).slice(0, s.trial ?? s.takes.length) };
+}
+/** The merged file, as far as it has got. */
+export const mergedKeys = (s: MergeState): number[] => mergeTakes().slice(0, s.takes.length).map((t) => t.key);
+
 export function createMergeState(draft?: unknown): MergeState {
-  const base: MergeState = { quiz: {}, takes: [], mistakes: 0, wrong: null };
+  const base: MergeState = { quiz: {}, takes: [], mistakes: 0, wrong: null, trial: null };
   if (!draft || typeof draft !== 'object') return base;
   const d = draft as Record<string, unknown>;
   const quiz = sanitizeQuiz(d.quiz, MERGE_QUESTIONS);
@@ -64,7 +78,7 @@ export function createMergeState(draft?: unknown): MergeState {
     takes.push(t);
   }
   const mistakes = typeof d.mistakes === 'number' && Number.isInteger(d.mistakes) && d.mistakes >= 0 ? Math.min(99, d.mistakes) : 0;
-  return { quiz, takes, mistakes, wrong: null };
+  return { quiz, takes, mistakes, wrong: null, trial: null };
 }
 
 export const serializeMergeDraft = (s: MergeState): unknown => ({ quiz: s.quiz, takes: s.takes, mistakes: s.mistakes });
@@ -74,6 +88,8 @@ export function reduceMerge(state: MergeState, action: MergeAction): MergeState 
     const quiz = reduceQuiz(state.quiz, action, MERGE_QUESTIONS);
     return quiz === state.quiz ? state : { ...state, quiz };
   }
+  if (action.type === 'mix') return mergeDone(state) && action.on === (state.trial === null) ? { ...state, trial: action.on ? 0 : null } : state;
+  if (action.type === 'mixStep') return state.trial !== null && state.trial < mixedTakes().length ? { ...state, trial: state.trial + 1 } : state;
   if (action.type !== 'take' || !mergeOpen(state) || mergeDone(state)) return state;
   const next = mergeTakes()[state.takes.length];
   const [i, j] = pointers(state.takes);
@@ -107,6 +123,6 @@ export function mergeDemo(state: MergeState): TimedAction<MergeAction>[] {
   mergeTakes()
     .slice(state.takes.length)
     .forEach((t, k) => s.push({ action: { type: 'take', from: t.from }, delayMs: k === 0 ? 1200 : 1500, caption: t.note }));
-  s.push(...answerSteps(MERGE_QUESTIONS[1], state.quiz, 2200, '两边交错时要比到最后：5 + 6 − 1 = 10 次。', wrap));
+  s.push(...answerSteps(MERGE_QUESTIONS[1], state.quiz, 2200, '每比一次输出一条，只有最后一条不用比：5 + 6 − 1 = 10 次。', wrap));
   return s;
 }

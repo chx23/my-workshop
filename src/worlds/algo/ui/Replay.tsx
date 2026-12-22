@@ -41,8 +41,8 @@ export function Replay({
     return () => window.clearInterval(t);
   }, [playing, disabled, intervalMs]);
   useEffect(() => {
-    if (cursor >= length) setPlaying(false);
-  }, [cursor, length]);
+    if (cursor >= length || locked) setPlaying(false);
+  }, [cursor, length, locked]);
 
   if (locked) {
     return (

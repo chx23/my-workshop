@@ -16,7 +16,7 @@ export interface LoopCase {
 }
 
 export const LOOP_CASES: readonly LoopCase[] = [
-  { id: 'c1', program: { kind: 'while', init: 1, op: 'not', limit: 7, step: 3 }, note: '课本第 5 章习题 28' },
+  { id: 'c1', program: { kind: 'while', init: 1, op: 'not', limit: 7, step: 3 }, note: '教材第 11 版第 5 章习题 28' },
   { id: 'c2', program: { kind: 'while', init: 1, op: 'not', limit: 6, step: 3 }, note: '同一题，把 7 改成 6' },
   { id: 'c3', program: { kind: 'while', init: 9, op: '<', limit: 7, step: 1 }, note: '一开始条件就不成立' },
   { id: 'c4', program: { kind: 'repeat', init: 9, op: '>=', limit: 7, step: 1 }, note: '同样的起点，换成 repeat' },
@@ -62,18 +62,33 @@ export interface LoopState {
   readonly quiz: Quiz;
   readonly caseIndex: number;
   readonly cursor: number;
+  /** The player's own setting of the end mark and the stride; null while the course's loop runs. */
+  readonly own: { readonly limit: number; readonly step: number } | null;
 }
 
-export type LoopAction = { readonly type: 'case'; readonly index: number } | { readonly type: 'cursor'; readonly cursor: number } | QuizAction;
+export type LoopAction =
+  | { readonly type: 'case'; readonly index: number }
+  | { readonly type: 'cursor'; readonly cursor: number }
+  | { readonly type: 'own'; readonly limit?: number; readonly step?: number }
+  | QuizAction;
+
+/** The loop on the track: the course's, or the same one with the wheels turned by hand. */
+export function liveProgram(s: LoopState): LoopProgram {
+  const p = LOOP_CASES[s.caseIndex].program;
+  return s.own ? { ...p, ...s.own } : p;
+}
+export function liveTrace(s: LoopState): Trace<LoopResult> {
+  return s.own ? loopTrace(liveProgram(s)) : caseTrace(s.caseIndex);
+}
 
 export const loopUnlocked = (s: LoopState, k = s.caseIndex) => isRevealed(s.quiz, LOOP_CASES[k].id);
 
 export function createLoopState(draft?: unknown): LoopState {
-  const base: LoopState = { quiz: {}, caseIndex: 0, cursor: 0 };
+  const base: LoopState = { quiz: {}, caseIndex: 0, cursor: 0, own: null };
   if (!draft || typeof draft !== 'object') return base;
   const d = draft as Record<string, unknown>;
   const caseIndex = typeof d.caseIndex === 'number' && Number.isInteger(d.caseIndex) && d.caseIndex >= 0 && d.caseIndex < LOOP_CASES.length ? d.caseIndex : 0;
-  return { quiz: sanitizeQuiz(d.quiz, LOOP_QUESTIONS), caseIndex, cursor: 0 };
+  return { quiz: sanitizeQuiz(d.quiz, LOOP_QUESTIONS), caseIndex, cursor: 0, own: null };
 }
 
 export const serializeLoopDraft = (s: LoopState): unknown => ({ quiz: s.quiz, caseIndex: s.caseIndex });
@@ -83,16 +98,24 @@ export function reduceLoop(state: LoopState, action: LoopAction): LoopState {
     const quiz = reduceQuiz(state.quiz, action, LOOP_QUESTIONS);
     if (quiz === state.quiz) return state;
     const k = LOOP_CASES.findIndex((c) => c.id === action.id);
-    // Working on a question brings its flowchart to the stage.
-    return k >= 0 && k !== state.caseIndex ? { quiz, caseIndex: k, cursor: 0 } : { ...state, quiz };
+    // Working on a question brings its flowchart to the stage, and a second guess is about the
+    // loop as the question has it, not about the player's own end mark and stride.
+    return k !== state.caseIndex || action.type === 'retry' ? { quiz, caseIndex: k, cursor: 0, own: null } : { ...state, quiz };
   }
   switch (action.type) {
     case 'case':
-      return action.index >= 0 && action.index < LOOP_CASES.length && action.index !== state.caseIndex ? { ...state, caseIndex: action.index, cursor: 0 } : state;
+      return action.index >= 0 && action.index < LOOP_CASES.length && (action.index !== state.caseIndex || state.own) ? { ...state, caseIndex: action.index, cursor: 0, own: null } : state;
     case 'cursor': {
       if (!loopUnlocked(state)) return state;
-      const cursor = clampCursor(action.cursor, caseTrace(state.caseIndex).events.length);
+      const cursor = clampCursor(action.cursor, liveTrace(state).events.length);
       return cursor === state.cursor ? state : { ...state, cursor };
+    }
+    case 'own': {
+      // only after the prediction: before it, turning a wheel would give the answer away
+      if (!loopUnlocked(state)) return state;
+      const now = liveProgram(state);
+      const whole = (v: number | undefined, lo: number, fallback: number) => (v === undefined || !Number.isInteger(v) ? fallback : Math.max(lo, Math.min(9, v)));
+      return { ...state, own: { limit: whole(action.limit, 0, now.limit), step: whole(action.step, 0, now.step) }, cursor: 0 };
     }
     default:
       return state;

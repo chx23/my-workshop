@@ -1,45 +1,44 @@
 import type { LevelViewProps } from '../../../platform/contracts.ts';
-import { ChipPanel, Slider } from '../../../platform/ui/kit.tsx';
-import { compactCount, GROWTH, humanTime, steps } from '../engine/growth.ts';
-import { GROWTH_QUESTIONS, N_MAX, N_MIN, STEPS_PER_SECOND, type GrowthAction, type GrowthState } from '../levels/growthRuntime.ts';
-import { QuizList } from './QuizList.tsx';
+import { ChipPanel } from '../../../platform/ui/kit.tsx';
+import { GROWTH, compactCount, humanTime, steps } from '../engine/growth.ts';
+import { GROWTH_QUESTIONS, N_MAX, N_MIN, STEPS_PER_SECOND, asked, type GrowthAction, type GrowthState } from '../levels/growthRuntime.ts';
+import { QuizBar } from './QuizBar.tsx';
 import './algo.css';
 
-/** A05 dock: the n slider and the growth table for the current n. */
 export function GrowthPanel({ state, dispatch, autoPlaying }: LevelViewProps<GrowthState, GrowthAction>) {
   return (
-    <div className="ad" data-testid="algo-panel">
-      <ChipPanel className="ad__main" title="增长表">
-        <div className="ad__col">
-          <Slider label="数据量 n" value={state.n} min={N_MIN} max={N_MAX} onChange={(n) => dispatch({ type: 'n', n })} disabled={autoPlaying} testId="growth-n" />
-          <table className="atable" data-testid="growth-table">
-            <thead>
-              <tr>
-                <th style={{ textAlign: 'left' }}>增长</th>
-                <th>步数</th>
-                <th>每秒 10⁶ 步要多久</th>
-                <th style={{ textAlign: 'left' }}>课件里的例子</th>
-              </tr>
-            </thead>
-            <tbody>
+    <ChipPanel className="ad" aria-label="增长：精确控制" data-testid="algo-panel">
+      <div className="ad__row">
+        <label className="ad__field ad__field--wide">
+          数据量 n
+          <input type="range" min={N_MIN} max={N_MAX} value={state.n} disabled={autoPlaying} data-testid="growth-n" onChange={(e) => dispatch({ type: 'n', n: Number(e.target.value) })} />
+          <b className="mono">{state.n}</b>
+        </label>
+        <table className="atable" data-testid="growth-table">
+          <tbody>
+            <tr>
+              <th>步数</th>
+              {GROWTH.map((g) => (
+                <td key={g.id} title={g.example}>
+                  {g.label} <b>{asked(state, g.id) ? '？' : compactCount(steps(g.id, state.n))}</b>
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <th>每秒 10⁶ 步要</th>
               {GROWTH.map((g) => {
                 const v = steps(g.id, state.n);
                 return (
-                  <tr key={g.id}>
-                    <td style={{ textAlign: 'left' }}>{g.label}</td>
-                    <td>{compactCount(v)}</td>
-                    <td data-tone={v > STEPS_PER_SECOND ? 'coral' : undefined}>{humanTime(v, STEPS_PER_SECOND)}</td>
-                    <td style={{ textAlign: 'left', fontFamily: 'var(--font-ui)' }}>{g.example}</td>
-                  </tr>
+                  <td key={g.id} data-tone={v > STEPS_PER_SECOND ? 'coral' : undefined}>
+                    {asked(state, g.id) ? '？' : humanTime(v, STEPS_PER_SECOND)}
+                  </td>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-      </ChipPanel>
-      <ChipPanel className="ad__quiz" title="先算，再拖滑块验证">
-        <QuizList questions={GROWTH_QUESTIONS} quiz={state.quiz} dispatch={dispatch} disabled={autoPlaying} />
-      </ChipPanel>
-    </div>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <QuizBar questions={GROWTH_QUESTIONS} quiz={state.quiz} dispatch={dispatch} disabled={autoPlaying} />
+    </ChipPanel>
   );
 }

@@ -73,7 +73,10 @@ export const serializeArrayDraft = (s: ArrayState): unknown => ({ quiz: s.quiz, 
 export function reduceArray(state: ArrayState, action: ArrayAction): ArrayState {
   if (isQuizAction(action)) {
     const quiz = reduceQuiz(state.quiz, action, ARRAY_QUESTIONS);
-    return quiz === state.quiz ? state : { ...state, quiz };
+    if (quiz === state.quiz) return state;
+    // working on a question puts the memory in the order it asks about
+    const order: MajorOrder = action.id === 'column' ? 'column' : 'row';
+    return order !== state.order || (action.type === 'retry' && action.id === order) ? { ...state, quiz, order, cursor: 0 } : { ...state, quiz };
   }
   switch (action.type) {
     case 'order':

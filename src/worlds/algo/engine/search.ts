@@ -37,6 +37,23 @@ export function* sequentialSearch(list: readonly number[], target: number): Gene
   return { found: false, index: -1, comparisons };
 }
 
+/**
+ * Looks at every entry in turn until the target turns up. Unlike the course's sequential search
+ * it does not stop at the first larger entry, so it also works on a list that is not sorted.
+ */
+export function* scanAll(list: readonly number[], target: number): Generator<StepEvent, SearchResult, void> {
+  for (let i = 0; i < list.length; i += 1) {
+    const outcome = target < list[i] ? 'lt' : target > list[i] ? 'gt' : 'eq';
+    yield { kind: 'probe', index: i, lo: i, hi: list.length - 1, outcome, comparisons: i + 1, note: `第 ${i + 1} 次：翻开第 ${i + 1} 张，${outcome === 'eq' ? '就是他' : '不是'}` };
+    if (outcome === 'eq') {
+      yield { kind: 'found', index: i, comparisons: i + 1, note: `找到了，一共翻了 ${i + 1} 张` };
+      return { found: true, index: i, comparisons: i + 1 };
+    }
+  }
+  yield { kind: 'missing', comparisons: list.length, note: `全部 ${list.length} 张都翻过了，没有这个人` };
+  return { found: false, index: -1, comparisons: list.length };
+}
+
 /** Index of the course's "middle" entry of the inclusive portion [lo, hi]. */
 export function middleOf(lo: number, hi: number): number {
   return lo + Math.floor((hi - lo + 1) / 2);
@@ -79,6 +96,10 @@ export function sequentialTrace(list: readonly number[], target: number) {
   return collect(sequentialSearch(list, target));
 }
 
+export function scanTrace(list: readonly number[], target: number) {
+  return collect(scanAll(list, target));
+}
+
 export function binaryTrace(list: readonly number[], target: number) {
   return collect(binarySearch(list, target));
 }
@@ -96,6 +117,13 @@ export function binaryWorstCase(n: number): number {
     len = Math.floor(len / 2);
   }
   return probes;
+}
+
+/** What n becomes each time it is halved (rounding down) until a single entry is left: 7 → 3 → 1. */
+export function halvings(n: number): number[] {
+  const out: number[] = [];
+  for (let len = Math.floor(n); len > 1; ) out.push((len = Math.floor(len / 2)));
+  return out;
 }
 
 /** Average entries examined by a successful sequential search over n entries: (n + 1) / 2. */

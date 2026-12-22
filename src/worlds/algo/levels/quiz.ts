@@ -17,6 +17,8 @@ export interface QuizQuestion {
   readonly options?: readonly { readonly value: string; readonly label: string }[];
   readonly placeholder?: string;
   readonly unit?: string;
+  /** Room in the panel's field, in characters, when the answer is a long one. */
+  readonly chars?: number;
   /** Allowed absolute error for `number` answers. */
   readonly tolerance?: number;
   /** Canonical expected answer, recomputed by the engine on every call. */
@@ -111,7 +113,7 @@ export function quizChecks(questions: readonly QuizQuestion[], quiz: Quiz): Grad
     return {
       label: q.prompt,
       passed: ok,
-      detail: !s.locked ? (s.value ? '填了但还没点「确认预测」' : '还没有预测') : ok ? `预测 ${s.value} 正确` : `你预测 ${s.value}，引擎算出来不是这个，点「再试一次」`,
+      detail: !s.locked ? (s.value ? '填了但还没盖章确认' : '还没有预测') : ok ? `预测 ${s.value} 正确` : `你预测 ${s.value}，算出来不是这个，点「再试一次」`,
     };
   });
 }

@@ -16,7 +16,7 @@ export interface GrowthFn {
 export const GROWTH: readonly GrowthFn[] = [
   { id: 'logn', label: 'log₂n', example: '二分查找', f: (n) => (n <= 1 ? 0 : Math.log2(n)) },
   { id: 'n', label: 'n', example: '顺序查找', f: (n) => n },
-  { id: 'nlogn', label: 'n log₂n', example: '归并排序', f: (n) => (n <= 1 ? 0 : n * Math.log2(n)) },
+  { id: 'nlogn', label: 'n log₂n', example: '合并排序（也叫归并排序）', f: (n) => (n <= 1 ? 0 : n * Math.log2(n)) },
   { id: 'n2', label: 'n²', example: '插入排序', f: (n) => n * n },
   { id: 'exp', label: '2ⁿ', example: '穷举所有子集', f: (n) => 2 ** n },
 ];

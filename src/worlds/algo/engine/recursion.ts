@@ -50,6 +50,7 @@ export interface RecursionResult {
   readonly overflow: boolean;
 }
 
+/** Where this machine gives up. A real one allows far more, but a pile that tall could not be watched. */
 export const MAX_DEPTH = 40;
 
 class Overflow extends Error {}
@@ -177,6 +178,40 @@ export function stackAt(events: readonly StepEvent[], cursor: number): { frame: 
     else if (e.kind === 'return') stack.pop();
   }
   return stack;
+}
+
+/** One activation as it lies in the pile: what it was called with, where it stopped, what it was given back. */
+export interface Activation {
+  readonly frame: number;
+  readonly proc: string;
+  readonly arg: number;
+  readonly depth: number;
+  /** Line of the call it is waiting on; −1 while it is the one at work. */
+  readonly waiting: number;
+  readonly got: readonly number[];
+}
+
+/** Everything called so far: the pile (bottom first) and what has been taken off it, in order. */
+export function activationsAt(events: readonly StepEvent[], cursor: number): { readonly pile: readonly Activation[]; readonly done: readonly (Activation & { readonly value: number | null })[] } {
+  const pile: Activation[] = [];
+  const done: (Activation & { value: number | null })[] = [];
+  for (const e of events.slice(0, cursor)) {
+    const top = pile.length - 1;
+    if (e.kind === 'call') {
+      if (top >= 0) pile[top] = { ...pile[top], waiting: e.line };
+      pile.push({ frame: e.frame, proc: e.proc, arg: e.arg, depth: e.depth, waiting: -1, got: [] });
+    } else if (e.kind === 'return') {
+      done.push({ ...pile.pop()!, value: e.value });
+      if (top > 0) pile[top - 1] = { ...pile[top - 1], waiting: -1, got: e.value === null ? pile[top - 1].got : [...pile[top - 1].got, e.value] };
+    }
+  }
+  return { pile, done };
+}
+
+/** The next thing a hand can do: conditions decide themselves, so they are passed over. */
+export function nextBeat(events: readonly StepEvent[], cursor: number): { readonly at: number; readonly event: StepEvent } | null {
+  for (let i = cursor; i < events.length; i += 1) if (events[i].kind !== 'test') return { at: i + 1, event: events[i] };
+  return null;
 }
 
 /* ---------------- textbook programs ---------------- */

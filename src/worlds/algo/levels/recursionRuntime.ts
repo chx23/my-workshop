@@ -1,5 +1,5 @@
 import type { GradeResult, TimedAction } from '../../../platform/contracts.ts';
-import { FACTORIAL, FIBONACCI, MYSTERY, TEST1, TEST2, recursionTrace, type RecursiveProgram } from '../engine/recursion.ts';
+import { FACTORIAL, FIBONACCI, MYSTERY, RUNAWAY, TEST1, TEST2, recursionTrace, type RecursiveProgram } from '../engine/recursion.ts';
 import { clampCursor, type StepEvent, type Trace } from '../engine/steps.ts';
 import type { RecursionResult } from '../engine/recursion.ts';
 import { answerSteps, isQuizAction, isRevealed, quizChecks, quizDone, quizRetries, reduceQuiz, sanitizeQuiz, starsFromMistakes, type Quiz, type QuizAction, type QuizQuestion } from './quiz.ts';
@@ -27,6 +27,11 @@ export function traceOf(id: RecProgramId): Trace<RecursionResult> {
   return t;
 }
 
+let runaway: Trace<RecursionResult> | null = null;
+/** What is being run: the program on the board, or Test1 started with 6, which never meets its end. */
+export const liveTraceOf = (s: Pick<RecState, 'program' | 'wild'>): Trace<RecursionResult> => (s.wild ? (runaway ??= recursionTrace(RUNAWAY)) : traceOf(s.program));
+export const liveProgramOf = (s: Pick<RecState, 'program' | 'wild'>): RecursiveProgram => (s.wild ? RUNAWAY : programOf(s.program));
+
 export const REC_QUESTIONS: readonly QuizQuestion[] = [
   {
     id: 'test1',
@@ -46,7 +51,7 @@ export const REC_QUESTIONS: readonly QuizQuestion[] = [
   },
   {
     id: 'mystery',
-    prompt: 'MysteryPrint(3) 打印出什么？（课本第 5 章习题 34）',
+    prompt: 'MysteryPrint(3) 打印出什么？（教材第 11 版第 5 章习题 34）',
     kind: 'sequence',
     placeholder: '用空格隔开',
     expected: () => traceOf('mystery').result.output.join(' '),
@@ -68,9 +73,11 @@ export interface RecState {
   readonly quiz: Quiz;
   readonly program: RecProgramId;
   readonly cursor: number;
+  /** Test1 started with 6. Only to watch; never graded or saved. */
+  readonly wild: boolean;
 }
 
-export type RecAction = { readonly type: 'program'; readonly id: RecProgramId } | { readonly type: 'cursor'; readonly cursor: number } | QuizAction;
+export type RecAction = { readonly type: 'wild'; readonly on: boolean } | { readonly type: 'program'; readonly id: RecProgramId } | { readonly type: 'cursor'; readonly cursor: number } | QuizAction;
 
 /** The replay of a program opens once its prediction is committed (Fibonacci is free to explore). */
 export function replayUnlocked(state: RecState, id: RecProgramId = state.program): boolean {
@@ -79,16 +86,16 @@ export function replayUnlocked(state: RecState, id: RecProgramId = state.program
 }
 
 export function currentEvent(state: RecState): StepEvent | null {
-  const ev = traceOf(state.program).events;
+  const ev = liveTraceOf(state).events;
   return state.cursor > 0 ? ev[state.cursor - 1] : null;
 }
 
 export function createRecState(draft?: unknown): RecState {
-  const base: RecState = { quiz: {}, program: 'test1', cursor: 0 };
+  const base: RecState = { quiz: {}, program: 'test1', cursor: 0, wild: false };
   if (!draft || typeof draft !== 'object') return base;
   const d = draft as Record<string, unknown>;
   const program = IDS.includes(d.program as RecProgramId) ? (d.program as RecProgramId) : 'test1';
-  return { quiz: sanitizeQuiz(d.quiz, REC_QUESTIONS), program, cursor: 0 };
+  return { quiz: sanitizeQuiz(d.quiz, REC_QUESTIONS), program, cursor: 0, wild: false };
 }
 
 export function serializeRecDraft(s: RecState): unknown {
@@ -98,14 +105,19 @@ export function serializeRecDraft(s: RecState): unknown {
 export function reduceRec(state: RecState, action: RecAction): RecState {
   if (isQuizAction(action)) {
     const quiz = reduceQuiz(state.quiz, action, REC_QUESTIONS);
-    return quiz === state.quiz ? state : { ...state, quiz };
+    if (quiz === state.quiz) return state;
+    // Working on a question brings its own program to the board: never Test1(6) or Fibonacci.
+    const program = IDS.find((id) => QUESTION_OF[id] === action.id)!;
+    return state.wild || state.program !== program || action.type === 'retry' ? { quiz, program, cursor: 0, wild: false } : { ...state, quiz };
   }
   switch (action.type) {
     case 'program':
-      return IDS.includes(action.id) && action.id !== state.program ? { ...state, program: action.id, cursor: 0 } : state;
+      return IDS.includes(action.id) && (action.id !== state.program || state.wild) ? { ...state, program: action.id, cursor: 0, wild: false } : state;
+    case 'wild':
+      return action.on !== state.wild && replayUnlocked(state, 'test1') ? { ...state, program: 'test1', cursor: 0, wild: action.on } : state;
     case 'cursor': {
       if (!replayUnlocked(state)) return state;
-      const cursor = clampCursor(action.cursor, traceOf(state.program).events.length);
+      const cursor = clampCursor(action.cursor, liveTraceOf(state).events.length);
       return cursor === state.cursor ? state : { ...state, cursor };
     }
     default:

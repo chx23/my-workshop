@@ -1,56 +1,61 @@
 /* Algo world docks and stage labels. Tokens only (see DESIGN.md). */
 
-/* ---------- dock layout: work area + predictions, side by side ---------- */
-.ad {
-  display: flex;
-  gap: 12px;
-  align-items: stretch;
-  max-height: 100%;
-  min-height: 0;
-}
-.ad > .chip {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.ad > .chip > .chip__body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-.ad__main {
-  flex: 1.25 1 0;
-}
-.ad__quiz {
-  flex: 1 1 0;
-}
-.ad {
-  max-height: 272px;
-}
-.ad__col {
+/* ---------- one strip under the picture: exact values and the keyboard ---------- */
+.ad > .chip__body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding: 8px 12px;
 }
 .ad__row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 12px;
   font-size: var(--t-sm);
 }
-.ad__hint {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--t-sm);
+/* a panel with many small parts keeps to one line, so that the desk above it stays in sight */
+.ad--tight .ad__row {
+  gap: 6px 10px;
 }
-.ad__mono {
+.ad--tight .replay {
+  flex: 1 1 18em;
+}
+.ad--tight .ad__status {
+  flex: 0 1 auto;
+}
+.ad__code {
+  color: var(--ink);
   font-family: var(--font-code);
+  font-size: var(--t-xs);
+}
+.ad__row button[aria-pressed='true'] {
+  background: var(--oxide-2);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.ad__field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+}
+.ad__field input[type='number'] {
+  width: 4em;
+}
+.ad__field--wide {
+  flex: 1 1 16em;
+}
+.ad__field--wide input {
+  flex: 1;
+  accent-color: var(--cyan);
 }
 .ad__status {
+  flex: 1 1 18em;
   margin: 0;
-  font-size: var(--t-sm);
   color: var(--ink-2);
+  font-size: var(--t-sm);
 }
 .ad__status[data-tone='ok'] {
   color: var(--green);
@@ -64,50 +69,62 @@
 
 /* ---------- predictions ---------- */
 .aq {
-  margin: 0;
-  padding: 0;
-  list-style: none;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.aq__item {
-  padding: 6px 10px;
-  border-radius: var(--r-sm);
-  background: rgba(160, 170, 255, 0.05);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.aq__item[data-active='true'] {
-  box-shadow: inset 0 0 0 1px var(--cyan);
-}
-.aq__item[data-state='right'] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 55%, transparent);
-}
-.aq__item[data-state='wrong'] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--coral) 60%, transparent);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
 }
 .aq__prompt {
-  margin: 0 0 4px;
-  font-size: var(--t-xs);
+  flex: 1 1 24em;
+  margin: 0;
   color: var(--ink);
-  line-height: 1.45;
+  font-size: var(--t-sm);
+  line-height: 1.4;
 }
-.aq__num {
-  display: inline-block;
-  min-width: 1.4em;
-  color: var(--accent);
+.aq__prompt[data-state='right'] {
+  color: var(--green);
 }
 .aq__row {
   display: flex;
   flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.aq__item {
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+.aq__num {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(160, 170, 255, 0.08);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+  cursor: pointer;
+}
+.aq__num[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--wafer);
+}
+.aq__item[data-state='right'] .aq__num {
+  box-shadow: inset 0 0 0 1px var(--green);
+}
+.aq__item[data-state='wrong'] .aq__num {
+  box-shadow: inset 0 0 0 1px var(--coral);
 }
 .aq__input {
-  flex: 1 1 8em;
-  min-width: 6em;
-  max-width: 16em;
-  padding: 4px 8px;
+  width: auto;
+  min-width: 0;
+  padding: 3px 8px;
   border: 0;
   border-radius: 4px;
   background: var(--oxide);
@@ -121,11 +138,6 @@
 }
 .aq__input:disabled {
   color: var(--ink-2);
-}
-.aq__choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 .aq__choice {
   padding: 3px 10px;
@@ -153,20 +165,13 @@
 .aq__verdict--ok {
   color: var(--green);
 }
-.aq__verdict--bad {
-  color: var(--coral);
-}
-.aq__explain {
-  margin: 6px 0 0;
-  font-size: var(--t-xs);
-  color: var(--ink-2);
-}
 
 /* ---------- replay controls ---------- */
 .replay {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex: 1 1 22em;
+  align-items: center;
+  gap: 4px 10px;
 }
 .replay__buttons {
   display: flex;
@@ -174,17 +179,14 @@
   gap: 4px;
 }
 .replay__count {
-  margin-left: 8px;
+  margin-left: 4px;
   font-size: var(--t-xs);
 }
 .replay__caption {
+  flex: 1;
   margin: 0;
-  min-height: 1.45em;
+  color: var(--ink-2);
   font-size: var(--t-sm);
-  color: var(--ink);
-}
-.replay--locked {
-  padding: 6px 0;
 }
 
 /* ---------- small pieces ---------- */
@@ -249,16 +251,6 @@ button.atape__cell:hover:not(:disabled) {
   white-space: pre;
   overflow-x: auto;
 }
-.acode__line {
-  display: block;
-  padding: 0 4px;
-  border-radius: 3px;
-}
-.acode__line[data-on='true'] {
-  background: color-mix(in srgb, var(--cyan) 18%, transparent);
-  color: var(--cyan);
-}
-
 .atable {
   border-collapse: collapse;
   font-size: var(--t-xs);
@@ -279,23 +271,59 @@ button.atape__cell:hover:not(:disabled) {
 .atable td[data-tone='coral'] {
   color: var(--coral);
 }
-.atable td[data-tone='green'] {
-  color: var(--green);
+
+.atape__gap {
+  min-width: 18px;
+  padding: 2px 4px;
 }
-.atable select,
-.atable input {
-  width: 6.5em;
-  padding: 1px 4px;
-  border: 0;
-  border-radius: 3px;
-  background: var(--oxide);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-  color: var(--ink);
-  font: inherit;
+.ad__more {
+  position: relative;
+  font-size: var(--t-xs);
+}
+.ad__more summary {
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.ad__more[open] > .acode {
+  position: absolute;
+  bottom: 24px;
+  left: 0;
+  z-index: 3;
+  box-shadow: 0 0 0 1px var(--line-strong);
 }
 
-/* stage labels */
-.al-key {
+/* ---------- paper tags on the memory cells ---------- */
+.s-label.al-tag {
+  padding: 0 5px;
+  border-radius: 2px;
+  background: #f3ead2;
+  box-shadow: 0 1px 2px rgba(30, 18, 6, 0.6);
+  color: #23170b;
   font-family: var(--font-code);
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 17px;
+}
+.s-label.al-tag--at {
+  background: rgba(243, 234, 210, 0.82);
+}
+.s-label.al-tag--loud {
+  padding: 2px 9px;
+  background: #ffd98a;
+  font-family: var(--font-ui);
+}
+.s-label.al-tag--bad {
+  padding: 3px 12px;
+  background: #b8402c;
+  color: #fff3e4;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 22px;
+}
+.al-tag__name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

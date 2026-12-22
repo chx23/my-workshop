@@ -1,13 +1,14 @@
 import type { LevelModule } from '../../../platform/contracts.ts';
-import { FlowchartScene } from '../scenes/FlowchartScene.tsx';
+import { HallScene } from '../scenes/hall/HallScene.tsx';
+import { HALL_CAMERAS, HALL_KEEPSAKES, HALL_SETS } from '../scenes/hall/layout.ts';
 import { LoopPanel } from '../ui/LoopPanel.tsx';
 import { createLoopState, gradeLoop, loopDemo, reduceLoop, serializeLoopDraft, type LoopAction, type LoopState } from './loopRuntime.ts';
 
 const module: LevelModule<LoopState, LoopAction> = {
   id: 'A01',
   brief: {
-    goal: '判断四段 while / repeat 循环各执行几次循环体，再让小球沿流程图走一遍来验证。',
-    steps: ['选一段循环，读它的伪代码', '在右边选出循环体会执行几次（或停不下来），确认', '点「播放」看小球在流程图上怎么走'],
+    goal: '一张张翻卡片，要写成一步步说得清的步骤。猜四段循环各翻几张，再推小车沿轨道走一遍。',
+    steps: ['读左边那块板上的步骤，在桌上按下你猜的次数，盖章', '推小车：它每到菱形牌就判断一次，每过压牌机就翻一张', '盖章以后拨牌子上的数字，试试怎样让小车停不下来'],
     hints: [
       'while 是“先判断再执行”，菱形在循环体前面；repeat 是“先执行再判断”，菱形在后面。',
       '把 Count 每一圈的值写下来：1、4、7……看判断条件什么时候改变结果。',
@@ -25,9 +26,12 @@ const module: LevelModule<LoopState, LoopAction> = {
   grade: gradeLoop,
   autoSolve: loopDemo,
   serializeDraft: serializeLoopDraft,
-  Scene: FlowchartScene,
+  stageKey: 'archive-hall',
+  set: HALL_SETS[0],
+  keepsakes: HALL_KEEPSAKES,
+  Scene: HallScene,
   Panel: LoopPanel,
-  camera: { position: [1.3, 3.2, 12.8], target: [1.3, 1.9, 0] },
+  camera: HALL_CAMERAS[0],
 };
 
 export default module;

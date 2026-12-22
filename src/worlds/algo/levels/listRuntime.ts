@@ -25,7 +25,8 @@ export const INITIAL_MEMORY: Memory = buildMemory(
   ],
   0x44
 );
-export const NODE_ADDRESSES: readonly number[] = [0x44, 0x32, 0x4a, 0x3c, CAROL];
+/** In the order of the cells, which says nothing about the order of the list. */
+export const NODE_ADDRESSES: readonly number[] = [0x32, CAROL, 0x3c, 0x44, 0x4a];
 export const TARGET_NAMES: readonly string[] = ['Alice', 'Bill', 'Carol', 'David'];
 const POINTER_CELLS = new Set(NODE_ADDRESSES.map((a) => a + 1));
 
@@ -49,9 +50,10 @@ export function deletePointerCell(): number {
 export const LIST_QUESTIONS: readonly QuizQuestion[] = [
   {
     id: 'path',
-    prompt: '从头指针出发顺着指针走，依次经过哪些节点地址？（例如 0x44 0x32 …）',
+    prompt: '按最初的接线，从头指针出发顺着指针走，依次经过哪些节点地址？',
     kind: 'sequence',
     placeholder: '十六进制地址，用空格隔开',
+    chars: 24,
     expected: () => listAddresses(INITIAL_MEMORY).map(hex).join(' '),
     explain: () => '名字在地址 a，指针在 a + 1；指针里存的就是下一个节点的地址，直到 NIL。',
   },
@@ -68,7 +70,7 @@ export const LIST_QUESTIONS: readonly QuizQuestion[] = [
   },
   {
     id: 'delete',
-    prompt: '删除 Fred，只需要改哪个地址里的指针？',
+    prompt: '在最初的名单里删除 Fred，只需要改哪个地址里的指针？',
     kind: 'sequence',
     placeholder: '例如 0x45',
     expected: () => hex(deletePointerCell()),
@@ -82,6 +84,8 @@ export interface ListState {
   readonly writes: number;
   readonly undo: readonly Memory[];
   readonly cursor: number;
+  /** The player's rewiring while the route is still a question: from an older draft, or from before a second guess. It comes back with the stamp. */
+  readonly aside: { readonly mem: Memory; readonly writes: number } | null;
 }
 
 export type ListAction =
@@ -96,10 +100,13 @@ export const listEvents = (mem: Memory) => traverseTrace(mem).events;
 
 const validTarget = (v: unknown): v is number | null => v === null || (typeof v === 'number' && NODE_ADDRESSES.includes(v));
 
+const rewired = ({ mem, writes }: Pick<ListState, 'mem' | 'writes'>) => writes > 0 || mem.head !== INITIAL_MEMORY.head || mem.cells.some((c, i) => c !== INITIAL_MEMORY.cells[i]);
+
 export function createListState(draft?: unknown): ListState {
-  const base: ListState = { quiz: {}, mem: INITIAL_MEMORY, writes: 0, undo: [], cursor: 0 };
+  const base: ListState = { quiz: {}, mem: INITIAL_MEMORY, writes: 0, undo: [], cursor: 0, aside: null };
   if (!draft || typeof draft !== 'object') return base;
   const d = draft as Record<string, unknown>;
+  const quiz = sanitizeQuiz(d.quiz, LIST_QUESTIONS);
   let mem = INITIAL_MEMORY;
   if (d.pointers && typeof d.pointers === 'object') {
     for (const a of NODE_ADDRESSES) {
@@ -109,33 +116,41 @@ export function createListState(draft?: unknown): ListState {
   }
   if (validTarget(d.head)) mem = setHead(mem, d.head);
   const writes = typeof d.writes === 'number' && Number.isInteger(d.writes) && d.writes >= 0 ? Math.min(d.writes, 999) : 0;
-  return { ...base, quiz: sanitizeQuiz(d.quiz, LIST_QUESTIONS), mem, writes };
+  if (isRevealed(quiz, 'path')) return { ...base, quiz, mem, writes };
+  return { ...base, quiz, aside: rewired({ mem, writes }) ? { mem, writes } : null };
 }
 
 export function serializeListDraft(s: ListState): unknown {
+  const { mem, writes } = s.aside ?? s;
   const pointers: Record<string, number | null> = {};
-  for (const a of NODE_ADDRESSES) pointers[hex(a + 1)] = s.mem.cells[a + 1 - MEM_BASE] as number | null;
-  return { quiz: s.quiz, pointers, head: s.mem.head, writes: s.writes };
+  for (const a of NODE_ADDRESSES) pointers[hex(a + 1)] = mem.cells[a + 1 - MEM_BASE] as number | null;
+  return { quiz: s.quiz, pointers, head: mem.head, writes };
 }
 
 export function reduceList(state: ListState, action: ListAction): ListState {
   if (isQuizAction(action)) {
     const quiz = reduceQuiz(state.quiz, action, LIST_QUESTIONS);
-    return quiz === state.quiz ? state : { ...state, quiz };
+    if (quiz === state.quiz) return state;
+    if (state.aside && isRevealed(quiz, 'path')) return { ...state, quiz, ...state.aside, aside: null };
+    // the first question is about the list as it was handed over, so a second guess gets it back
+    if (action.id !== 'path' || action.type !== 'retry') return { ...state, quiz };
+    return { ...state, quiz, mem: INITIAL_MEMORY, writes: 0, undo: [], cursor: 0, aside: rewired(state) ? { mem: state.mem, writes: state.writes } : null };
   }
   const change = (mem: Memory) => ({ ...state, mem, undo: [...state.undo.slice(-31), state.mem], writes: state.writes + 1, cursor: 0 });
   switch (action.type) {
     case 'undo': {
       const mem = state.undo.at(-1);
-      return mem ? { ...state, mem, undo: state.undo.slice(0, -1), cursor: 0 } : state;
+      // a step taken back does not count: the task itself asks for one wrong turn
+      return mem ? { ...state, mem, undo: state.undo.slice(0, -1), writes: Math.max(0, state.writes - 1), cursor: 0 } : state;
     }
     case 'write': {
+      if (!traversalUnlocked(state)) return state;
       if (!POINTER_CELLS.has(action.address) || !inMemory(state.mem, action.address) || !validTarget(action.value)) return state;
       if (state.mem.cells[action.address - MEM_BASE] === action.value) return state;
       return change(writeCell(state.mem, action.address, action.value));
     }
     case 'head':
-      return validTarget(action.value) && action.value !== state.mem.head ? change(setHead(state.mem, action.value)) : state;
+      return traversalUnlocked(state) && validTarget(action.value) && action.value !== state.mem.head ? change(setHead(state.mem, action.value)) : state;
     case 'cursor': {
       if (!traversalUnlocked(state)) return state;
       const cursor = clampCursor(action.cursor, listEvents(state.mem).length);
@@ -150,7 +165,7 @@ export function gradeList(state: ListState): GradeResult {
   const t = traverseTrace(state.mem).result;
   const okList = t.ok && t.names.join() === TARGET_NAMES.join();
   const checks = [
-    { label: `链表变成 ${TARGET_NAMES.join(' → ')}`, passed: okList, detail: t.ok ? `现在顺着指针读到：${t.names.join(' → ') || '（空）'}` : `顺着指针走到一半出错了：${t.names.join(' → ')} 之后指针指错或绕圈` },
+    { label: `链表变成 ${TARGET_NAMES.join(' → ')}`, passed: okList, detail: !traversalUnlocked(state) ? '先猜最初的路线，盖章后才能改接线' : t.ok ? `现在顺着指针读到：${t.names.join(' → ') || '（空）'}` : `顺着指针走到一半出错了：${t.names.join(' → ')} 之后指针指错或绕圈` },
     ...quizChecks(LIST_QUESTIONS, state.quiz),
   ];
   const passed = checks.every((c) => c.passed);

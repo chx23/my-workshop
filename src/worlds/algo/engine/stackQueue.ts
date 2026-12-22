@@ -33,12 +33,10 @@ export function emptyQueue(capacity: number): QueueState {
   return { cells: Array.from({ length: capacity }, () => null), head: 0, tail: 0, count: 0 };
 }
 
-/** The slides' example (p.51): 12 cells holding F … O, head at F (cell 4), tail at cell 2. */
+/** The slides' example (p.51), read from the drawing top to bottom: N O, the tail's empty cell, two more empty ones, then F … M. */
 export function courseQueue(): QueueState {
-  const letters = 'FGHIJKLMNO'.split('');
-  const cells: (string | null)[] = Array.from({ length: 12 }, () => null);
-  letters.forEach((c, k) => (cells[(4 + k) % 12] = c));
-  return { cells, head: 4, tail: 2, count: 10 };
+  const cells = ['N', 'O', null, null, null, 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'];
+  return { cells, head: cells.indexOf('F'), tail: cells.indexOf('O') + 1, count: cells.filter((c) => c !== null).length };
 }
 
 export function push(s: StackState, value: string): { state: StackState; event: StepEvent } {

@@ -1,5 +1,6 @@
 import type { LevelModule } from '../../../platform/contracts.ts';
 import { SandboxScene } from '../scenes/SandboxScene.tsx';
+import { HALL_SETS } from '../scenes/hall/layout.ts';
 import { SandboxPanel } from '../ui/SandboxPanel.tsx';
 import { createSandboxState, gradeSandbox, reduceSandbox, sandboxDemo, serializeSandboxDraft, type SandboxAction, type SandboxState } from './sandboxRuntime.ts';
 
@@ -23,7 +24,9 @@ const module: LevelModule<SandboxState, SandboxAction> = {
   serializeDraft: serializeSandboxDraft,
   Scene: SandboxScene,
   Panel: SandboxPanel,
-  camera: { position: [1.6, 3.0, 11], target: [1.6, 1.3, 0] },
+  stageKey: 'archive-hall-sandbox',
+  set: HALL_SETS[1],
+  camera: { position: [26.9, 6.8, 13.4], target: [26.9, 1.55, 0.4] },
 };
 
 export default module;

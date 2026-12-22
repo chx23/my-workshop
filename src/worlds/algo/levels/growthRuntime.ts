@@ -1,6 +1,6 @@
 import type { GradeResult, TimedAction } from '../../../platform/contracts.ts';
-import { growthRatio, maxNWithin, steps } from '../engine/growth.ts';
-import { answerSteps, isQuizAction, quizChecks, quizDone, quizRetries, reduceQuiz, sanitizeQuiz, starsFromMistakes, type Quiz, type QuizAction, type QuizQuestion } from './quiz.ts';
+import { growthRatio, maxNWithin, steps, type GrowthId } from '../engine/growth.ts';
+import { answerSteps, isQuizAction, isRevealed, quizChecks, quizDone, quizRetries, reduceQuiz, sanitizeQuiz, starsFromMistakes, type Quiz, type QuizAction, type QuizQuestion } from './quiz.ts';
 
 /**
  * A05: the complexity terrain. The player sweeps n across the terrain with a slider and
@@ -31,6 +31,9 @@ export interface GrowthState {
 }
 
 export type GrowthAction = { readonly type: 'n'; readonly n: number } | QuizAction;
+
+/** True while the model stands at a value one of the questions still asks for: it shows a "?" there. */
+export const asked = (s: GrowthState, id: GrowthId): boolean => s.n === 16 && ((id === 'nlogn' && !isRevealed(s.quiz, 'nlogn16')) || (id === 'n2' && !isRevealed(s.quiz, 'n2-16')));
 
 export function createGrowthState(draft?: unknown): GrowthState {
   const base: GrowthState = { quiz: {}, n: 8 };

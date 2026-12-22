@@ -73,7 +73,7 @@ function Face({ kind, data }: { kind: RelicKind; data: unknown }) {
  * on the shelf. About 2.7 wide, 2.2 high and 1 deep; `scale` it to the room. It faces +z.
  * `rise` lets it come up out of the bench once, when it first appears.
  */
-export function Keepsake({ kind, data, name, own = true, position, rotation, scale = 1, rise = false }: {
+export function Keepsake({ kind, data, name, own = true, position, rotation, scale = 1, rise = false, away = false }: {
   kind: RelicKind;
   data: unknown;
   /** Engraved on the brass plate. */
@@ -84,6 +84,8 @@ export function Keepsake({ kind, data, name, own = true, position, rotation, sca
   rotation?: V3;
   scale?: number;
   rise?: boolean;
+  /** On its way between two rooms: this one is not to be seen, but stays ready to be. */
+  away?: boolean;
 }) {
   const ref = useRef<THREE.Group>(null);
   const t = useRef(rise && !stageBridge.motionReduced() ? 0 : 1);
@@ -95,7 +97,7 @@ export function Keepsake({ kind, data, name, own = true, position, rotation, sca
     ref.current!.scale.setScalar(0.6 + 0.4 * k);
   });
   return (
-    <group position={[...position]} rotation={rotation ? [...rotation] : undefined} scale={scale}>
+    <group position={[...position]} rotation={rotation ? [...rotation] : undefined} scale={away ? 1e-4 : scale}>
       <group ref={ref}>
         <Block mat="walnut" size={[W + 0.4, 0.3, 0.94]} position={[0, 0.15, 0]} bevel={0.05} />
         <Block mat="brass" size={[W + 0.44, 0.04, 0.98]} position={[0, 0.03, 0]} bevel={0.01} />

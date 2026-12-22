@@ -14,6 +14,7 @@ import { carriedInto, fits, type Carried, type RelicKind } from '../relics.ts';
 import { fromEvent, lessonRoute, navigate } from '../router.ts';
 import { autoDraftKey, useWorkspace } from '../store.ts';
 import { COLORS, ChipBlock, DieFloor, Label, PulseRing } from '../three/primitives.tsx';
+import { carry, travelling, useCarry } from '../three/carry.ts';
 import { useStageCamera } from '../three/Stage.tsx';
 import { Stage } from '../three/Surface.tsx';
 import { motionReduced } from '../transition/runtime.ts';
@@ -321,6 +322,18 @@ function LevelRuntime({ module, lesson, chapter, quality, ready }: { module: Lev
     if (chapterView.closing && module.closing) useStageCamera.getState().focus(module.closing.position, module.closing.target);
   }, [chapterView.closing, module]);
 
+  // The next chapter opens with this very thing: it is carried across in plain sight.
+  const onward = chapterView.closing && relic && leave ? stopAfter(chapter.id) : null;
+  const ahead = onward?.route.name === 'level' ? chapterByStep[onward.route.lessonId].id : null;
+  const taken = useMemo(() => (ahead ? carriedInto(ahead, journey) : null), [ahead, journey]);
+  useEffect(() => (taken && leave && !motionReduced() ? carry.offer({ kind: taken.kind, data: taken.data, name: taken.name, own: taken.own }, leave) : undefined), [taken, leave]);
+  const away = useCarry(travelling);
+  useLayoutEffect(() => {
+    if (!chapterView.closing) carry.put(opening && carried ? { kind: carried.kind, data: carried.data, name: carried.name, own: carried.own } : null, arrive);
+    // only what was in hand when the page opened
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const viewProps = { state, dispatch, phase, quality, autoPlaying, grade, lesson, chapter: chapterView };
   const Scene = module.Scene;
   const Panel = module.Panel;
@@ -384,8 +397,8 @@ function LevelRuntime({ module, lesson, chapter, quality, ready }: { module: Lev
         >
           <Scene key={module.stageKey ?? replay} {...viewProps} />
           <Suspense fallback={null}>
-            {carried && arrive ? <Keepsake key="arrive" {...arrive} kind={carried.kind} data={carried.data} name={carried.name} own={carried.own} /> : null}
-            {relic && leave && fits(chapter.id, relic.kind, relic.data) ? <Keepsake key="leave" {...leave} rise kind={relic.kind as RelicKind} data={relic.data} name={chapter.story!.relic} /> : null}
+            {carried && arrive ? <Keepsake key="arrive" {...arrive} kind={carried.kind} data={carried.data} name={carried.name} own={carried.own} away={away} /> : null}
+            {relic && leave && fits(chapter.id, relic.kind, relic.data) ? <Keepsake key="leave" {...leave} rise kind={relic.kind as RelicKind} data={relic.data} name={chapter.story!.relic} away={away} /> : null}
           </Suspense>
           {/* a chapter's room is wider than one act: the show happens where the camera is looking */}
           <group position={module.set ? [camera.target[0], 0, 0] : [0, 0, 0]}>
@@ -691,7 +704,10 @@ function Payoff({
               data-testid="next-lesson-btn"
               onPointerEnter={() => stop.route.name === 'level' && warmLesson(stop.route.lessonId)}
               onFocus={() => stop.route.name === 'level' && warmLesson(stop.route.lessonId)}
-              onClick={(e) => navigate(stop.route, { ...fromEvent(e), ...(relic && leave ? { at: lookingAt(leave).target } : {}) })}
+              onClick={(e) => {
+                carry.take();
+                navigate(stop.route, { ...fromEvent(e), ...(relic && leave ? { at: lookingAt(leave).target } : {}) });
+              }}
             >
               {stop.route.name === 'level' ? '下一关' : '去玩'}：{stop.label}
             </Button>

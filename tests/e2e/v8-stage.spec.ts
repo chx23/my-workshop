@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { GUIDE_SEEN, V2_KEY, attachErrorGuards, demoWorkspace, expectNoErrors, useLocalChrome } from './helpers.ts';
+import { GUIDE_SEEN, V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, useLocalChrome } from './helpers.ts';
 
 useLocalChrome();
 
@@ -56,5 +56,28 @@ test('leaving covers the stage until the next place is ready, and never for long
   await page.goBack();
   await expect(page.getByTestId('world-page')).toBeVisible();
   await expect.poll(() => page.evaluate(() => (window as unknown as { cover: string[] }).cover)).toEqual(['covered', 'open', 'covered', 'open']);
+  await expectNoErrors(guards);
+});
+
+test('the keepsake of one chapter is carried in sight to the bench of the next', async ({ page }) => {
+  test.setTimeout(90_000);
+  const guards = attachErrorGuards(page);
+  await openApp(page, '#/w/bits/D03', { key: V2_KEY, value: demoWorkspace({ introsSeen: { D03: true, D04: true } }) });
+  await expectCanvasPainted(page, '.level-stage canvas');
+  await page.getByTestId('auto-solve-btn').click();
+  await page.getByTestId('auto-solve-speed-4').click();
+  await expect(page.getByTestId('auto-solve-bar')).toHaveAttribute('data-status', 'ready_to_submit', { timeout: 60_000 });
+  await page.getByTestId('submit-grade-btn').click();
+  await expect(page.getByTestId('payoff-relic')).toBeVisible();
+  // made ready while the card is read
+  await page.waitForTimeout(2500);
+  await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas')!;
+    const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
+    new MutationObserver(() => seen.push(`${canvas.dataset.carrying ?? 'none'} ${location.hash}`)).observe(canvas, { attributeFilter: ['data-carrying'] });
+  });
+  await page.getByTestId('next-lesson-btn').click();
+  await expect(page.getByTestId('level-page')).toHaveAttribute('data-lesson', 'D04');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual(['held #/w/bits/D03', 'down #/w/bits/D04', 'none #/w/bits/D04']);
   await expectNoErrors(guards);
 });

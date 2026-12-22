@@ -13,6 +13,7 @@ import { useFx, useFxFlags } from './fxStore.ts';
 import { stageBridge } from './stageBridge.ts';
 import { waferSet } from './sets/wafer.ts';
 import type { StageSet } from './sets/types.ts';
+import { Carry } from './Carry.tsx';
 import { curtain } from './curtain.ts';
 import { Flight } from './Flight.tsx';
 import { drawingsOf, isDrawable, link } from './programs.ts';
@@ -612,6 +613,7 @@ export function Surface({
         </Place>
         <CameraRig camera={camera} intro={intro} introActive={introActive} onIntroDone={onIntroDone} navId={navId} glide={glide} from={from} />
         <Flight navId={navId} />
+        <Carry set={set} navId={navId} />
         {high && glow > 0 ? <Rehearsal /> : null}
         {high && glow > 0 ? (
           <EffectComposer multisampling={2}>

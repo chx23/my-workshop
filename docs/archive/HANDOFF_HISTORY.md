@@ -4,6 +4,50 @@
 
 ---
 
+## v7 两个样板待试玩 e7c3ef3（未提交）
+
+~~~md
+# HANDOFF.md — v7「从比特到应用」· 两个样板待试玩 · 2026-12-22
+
+- **现状**　分支 `v7/journey`，基线 HEAD `e7c3ef3`，**改动全部在工作区、尚未提交**。正式站与汇报站未动。用户已批准方案：73 个检查点合成 25 个大关，加 7 个应用，组成 6 段旅程。做完两个样板后停下，等用户试玩确认再铺开
+- **地基**　`src/platform/{chapters,journey,journeys,apps}.ts`；多幕关卡页与应用页在 `shell/{LevelPage,AppPage,TraceDown}.tsx`；操作件在 `three/kit/`，实景参数在 `three/sets/`。契约见 [platform-contracts](specs/platform-contracts.md)「当前契约 · v7」
+- **样板**　大关「同一个字节，三种读法」`#/w/bits/D01`；应用「会看会想的机械臂」`#/app/arm/play`（训练脚本 `scripts/train/`，MNIST 原始数据不入库）
+- **存档**　检查点仍写原键；大关、接力物、应用进度写新键 `cs-workshop:journey:v1`，旧版会忽略它，可安全回滚
+
+## 本轮实测（M3 Max）
+
+- `check:hygiene` OK；`npx vitest run` 41 个文件 788 项通过；`npm run build` 通过；`talk` 类型检查与 `test:deployment` 通过
+- 端到端 234 项通过，含 `A11Y_ALL=1` 的 94 项。用 `WORKSHOP_METAL=1` 显卡渲染跑；默认软件渲染没有跑完整套
+- 首屏脚本 gzip 430 KB（v6 为 445 KB）。接触阴影库 `n8ao` 改为进实景时才加载，`vite.config.ts` 用别名挡住后处理包里的静态引用
+- 生产包 1440×900 DPR 2：两个样板各状态 57–60 FPS，P95 ≤16.8 ms；反复进出四轮，贴图与几何体数量不增长
+- 三维刻字：`scripts/label-fit-probe.mjs` 现在也量画布贴图里的字，两个样板 15 种状态 519 处，无一小于 12 px
+- 样板一三幕只用鼠标在三维里打通；样板二三幕也用真实指针走通
+
+## 已知与未验证
+
+- 接力物目前只保存并显示在结算卡：下一关开场还没用上它，旅程图上也没有成果架。铺开时做
+- 本机常有别的项目同时跑 Playwright 浏览器。清理进程只按自己启动的进程号，不按名称匹配
+- 第一次进 D01 有一帧约 230 ms（v6 约 100 ms），在转场里；再次进入约 70 ms
+- 机械臂试跑 12 盘时偶有一帧约 67 ms。其他机型的帧率没测
+- 教学内容的独立审查按方案放在总验收，还没做
+
+## Next Steps
+
+1. 用户试玩两个样板，确认合并节奏、手感、画面
+2. 确认后按方案第七节铺开其余 24 个大关、6 个应用、首页陈列台和旅程图
+3. 部署仍按[部署与回退](deployment-workshop-ppt.md)：DNS 与证书全由 Wonder 管理，禁止运行历史签发或改解析脚本，只用个人受限 SSH。历史见 [归档](archive/HANDOFF_HISTORY.md)
+~~~
+
+## 两站切换至个人子域，v7 开工前 e7c3ef3
+
+~~~md
+# 2026-12-18 两站切换至个人子域
+
+- [课堂汇报](https://workshop-ppt.chx.wenai.tech:20230/) 已发布 `0a67b71`，构建 `20261218T090201Z-0a67b71a`。全程 11 段测试无 problems。二维码解码指向[正式工坊](https://chx-workshop.chx.wenai.tech:20230/)，游戏仍为 `af5999b9`，新域名像素控制台交互用例通过。
+- `npm run talk:check` 和 `npm run build` 通过。此轮未跑游戏全量。当前 Chrome 新旧高端口正式站存档分别导出，除时间戳外相同，进度和草稿为空。其他浏览器的数据各自独立。
+- 1Panel 两站登记 HTTPS 20230，WAF 防护模式，旧站停止并拒绝 TLS。DNS 与证书全由 Wonder 管理，禁止运行历史签发或改解析脚本。只用个人受限 SSH。见[部署与回退](deployment-workshop-ppt.md)、[历史](archive/HANDOFF_HISTORY.md)。
+~~~
+
 ## 汇报页精修完毕，发布前 7c436e1
 
 ~~~md

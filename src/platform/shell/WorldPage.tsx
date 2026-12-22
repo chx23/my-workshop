@@ -2,10 +2,11 @@ import { useDepthWheel, enterByWheel } from '../transition/useDepthWheel.ts';
 import { positionFor } from '../map/WorldMachines.tsx';
 import { WorldIcon } from './WorldIcon.tsx';
 import { useMemo, useState } from 'react';
-import { LESSON_BY_ID, WORLD_BY_ID, getMissingPrerequisites, getResumeLesson, warmLesson, getLevelLoader } from '../catalog.ts';
-import { challenges, challengeProgress, nodeRecords, continueAt, challengeByStep } from '../challenges.ts';
+import { LESSON_BY_ID, WORLD_BY_ID, getMissingPrerequisites, warmLesson } from '../catalog.ts';
+import { chapterByStep, chapterProgress, chapterRecords, chaptersOf, continueAt, resumeChapter } from '../chapters.ts';
 import { isLessonUnlocked, type ResolvedQuality, type WorldId } from '../contracts.ts';
 import { WorldScene } from '../map/WorldScene.tsx';
+import { appsOf } from '../journeys.ts';
 import { fromEvent, navigate, type NavigateOptions } from '../router.ts';
 import { useWorkspace } from '../store.ts';
 import { Stage } from '../three/Surface.tsx';
@@ -15,20 +16,22 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
   const ws = useWorkspace((s) => s.ws);
   const mod = WORLD_BY_ID[world];
   const [hovered, setHovered] = useState<string | null>(null);
-  const progress = challengeProgress(ws, world);
-  const nodes = useMemo(() => challenges.filter((item) => item.world === world), [world]);
-  const records = useMemo(() => nodeRecords(ws), [ws]);
-  const entry = (id: string) => continueAt(challengeByStep[id], ws);
+  const progress = chapterProgress(ws, world);
+  const nodes = useMemo(() => chaptersOf(world), [world]);
+  const records = useMemo(() => chapterRecords(ws), [ws]);
+  const entry = (id: string) => continueAt(chapterByStep[id], ws);
   const canOpen = (id: string) => isLessonUnlocked(LESSON_BY_ID[entry(id)], ws.completions, ws.unlockMode);
-  const resume = challengeByStep[getResumeLesson(world, ws.completions, ws.unlockMode).id];
+  const resume = resumeChapter(world, ws);
+  const apps = useMemo(() => appsOf(nodes.map((c) => c.id)), [nodes]);
   const preview = (id: string | null) => {
     setHovered(id);
     if (id) warmLesson(entry(id));
   };
 
-  const open = (id: string, opts?: NavigateOptions) => {
-    const lesson = LESSON_BY_ID[entry(id)];
-    if (!canOpen(id)) {
+  /** `id` names a chapter; `act` goes straight to one of its acts. */
+  const open = (id: string, opts?: NavigateOptions, act = entry(id)) => {
+    const lesson = LESSON_BY_ID[act];
+    if (!isLessonUnlocked(lesson, ws.completions, ws.unlockMode)) {
       const missing = getMissingPrerequisites(lesson, ws.completions).map((l) => `${l.id} ${l.title}`);
       toast(`这一关需要先完成：${missing.join('、')}`, 'info', {
         label: '全部解锁',
@@ -37,8 +40,8 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
       return;
     }
     navigate(
-      { name: 'level', world, lessonId: entry(id) },
-      { ...opts, at: positionFor(world, nodes.indexOf(challengeByStep[id]), nodes.length) }
+      { name: 'level', world, lessonId: act },
+      { ...opts, at: positionFor(world, nodes.indexOf(chapterByStep[id]), nodes.length) }
     );
   };
 
@@ -101,42 +104,77 @@ export function WorldPage({ world, quality }: { world: WorldId; quality: Resolve
             {progress.completed === 0 ? '开始' : progress.completed === progress.total ? '再玩一遍' : '继续'}：{entry(resume.id)}
           </Button>
           <ol className="world-panel__list" data-testid={`lesson-rail-${world}`} data-guide="world-list">
-            {nodes.map((l) => {
-              const done = records[l.id];
-              const unlocked = canOpen(l.id);
-              const ready = Boolean(getLevelLoader(entry(l.id)));
+            {nodes.map((c, n) => {
+              const done = records[c.id];
+              const passed = c.stepIds.filter((id) => ws.completions[id]?.origin === 'user').length;
               return (
-                <li key={l.id}>
+                <li key={c.id} className="chapter-row" data-hover={hovered === c.id} data-current={resume.id === c.id}>
                   <button
                     type="button"
-                    className="world-panel__item"
-                    data-testid={`rail-lesson-${l.id}`}
+                    className="chapter-row__head"
+                    data-testid={`chapter-${c.id}`}
                     data-done={Boolean(done)}
-                    data-locked={!unlocked}
-                    data-hover={hovered === l.id}
-                    onMouseEnter={() => preview(l.id)}
-                    onFocus={() => preview(l.id)}
-                    onBlur={() => preview(null)}
-                    aria-current={resume.id === l.id ? 'step' : undefined}
+                    data-locked={!canOpen(c.id)}
+                    onMouseEnter={() => preview(c.id)}
                     onMouseLeave={() => setHovered(null)}
-                    onClick={(e) => open(l.id, fromEvent(e))}
+                    onFocus={() => preview(c.id)}
+                    onBlur={() => preview(null)}
+                    onClick={(e) => open(c.id, fromEvent(e))}
                   >
-                    <span className="world-panel__code mono">{l.kind === 'sandbox' ? '沙盒' : l.id}</span>
-                    <span className="world-panel__name">
-                      {l.title}
-                      {l.stepIds.length > 1 && <small>　{l.stepIds.filter((id) => ws.completions[id]?.origin === 'user').length}/2</small>}
-                      {l.extension ? <span className="pill">拓展</span> : null}
-                      {!ready ? <span className="pill">施工中</span> : null}
-                    </span>
-                    {done ? (
-                      <span className={`pill pill--${done.origin}`}>
-                        {done.origin === 'user' ? '已通关' : done.origin === 'auto' ? '看过演示' : '参考'}
+                    <span className="chapter-row__n mono">{c.story ? n + 1 : '∞'}</span>
+                    <span className="chapter-row__name">{c.title}</span>
+                    {c.story ? (
+                      <span className="mono faint">
+                        {passed}/{c.stepIds.length}
                       </span>
-                    ) : null}
+                    ) : (
+                      <span className="pill">沙盒</span>
+                    )}
                   </button>
+                  <ul className="chapter-row__acts">
+                    {c.stepIds.map((id) => {
+                      const l = LESSON_BY_ID[id];
+                      const record = ws.completions[id];
+                      return (
+                        <li key={id}>
+                          <button
+                            type="button"
+                            className="chapter-row__act"
+                            data-testid={`rail-lesson-${id}`}
+                            data-done={Boolean(record)}
+                            data-origin={record?.origin ?? 'none'}
+                            data-hover={hovered === c.id}
+                            data-locked={!isLessonUnlocked(l, ws.completions, ws.unlockMode)}
+                            aria-current={entry(c.id) === id && resume.id === c.id ? 'step' : undefined}
+                            title={l.subtitle}
+                            onMouseEnter={() => (setHovered(c.id), warmLesson(id))}
+                            onMouseLeave={() => setHovered(null)}
+                            onFocus={() => (setHovered(c.id), warmLesson(id))}
+                            onBlur={() => setHovered(null)}
+                            onClick={(e) => open(c.id, fromEvent(e), id)}
+                          >
+                            <span className="mono">{l.kind === 'sandbox' ? '进入' : id}</span> {l.kind === 'sandbox' ? l.subtitle : l.title}
+                            {record && record.origin !== 'user' ? <span className="faint">　{record.origin === 'auto' ? '看过演示' : '参考'}</span> : null}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </li>
               );
             })}
+            {apps.map((a) => (
+              <li key={a.id} className="chapter-row chapter-row--app">
+                <button type="button" className="chapter-row__head" data-testid={`app-link-${a.id}`} onClick={(e) => navigate({ name: 'app', appId: a.id }, fromEvent(e))}>
+                  <span className="chapter-row__n mono" aria-hidden>
+                    ▸
+                  </span>
+                  <span className="chapter-row__name">{a.title}</span>
+                  <span className="pill">应用</span>
+                </button>
+                <p>{a.pitch}</p>
+              </li>
+            ))}
           </ol>
         </div>
       </aside>

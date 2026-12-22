@@ -11,12 +11,15 @@ import { stageBridge } from '../three/stageBridge.ts';
 export type Probe = ReturnType<Awaited<ReturnType<typeof loadAdder>>['probe']>;
 export const hex = (n: number) => '0x' + n.toString(16).toUpperCase().padStart(3, '0');
 const height = (d: number) => -d * 2.45;
+/** Taken apart in the hall: the boards rise out of the case, the innermost lowest. */
+const LIFTED = 1.5;
 
+/** `depth` −1 is the hall: the boards below the case are inside it until it is taken apart. */
 function Layer({ index, depth, open, children }: { index: number; depth: number; open: boolean; children: ReactNode }) {
   const ref = useRef<T.Group>(null);
-  const off = depth > index;
-  const x = off ? 19 : 0;
-  const y = height(index) + (open ? 1.6 * (2 - index) : 0);
+  const hall = depth < 0;
+  const x = depth > index ? 19 : 0;
+  const y = hall ? (open ? (5 - index) * LIFTED : index ? -0.3 : 0) : height(index);
   const initial = useRef<V3>([x, y, 0]);
   useFrame((_, dt) => {
     const g = ref.current!;
@@ -24,7 +27,7 @@ function Layer({ index, depth, open, children }: { index: number; depth: number;
     g.position.y += (y - g.position.y) * rate;
     g.position.x += (x - g.position.x) * rate;
     g.rotation.z = -0.23 * Math.sin((g.position.x * Math.PI) / 19);
-    g.visible = g.position.x < 18.97 && (open || g.position.y >= height(depth) - 5.8);
+    g.visible = hall ? index === 0 || open || g.position.y > 0.12 : g.position.x < 18.97 && g.position.y >= height(depth) - 5.8;
   });
   return (
     <group ref={ref} position={initial.current}>
@@ -85,7 +88,7 @@ function RegisterBank({ write, phase, next }: { write: PixelWrite; phase: number
         color={COLORS.gold}
       />
       <Label position={[0, 0.66, 3.39]} tone="cyan">
-        {current.phase}　PC {hex(current.pc)}
+        {['取指', '译码', '执行'][phase]}　PC {hex(current.pc)}
       </Label>
     </group>
   );
@@ -187,7 +190,8 @@ function Gates({ probe, toggle }: { probe: Probe; toggle: () => void }) {
     </group>
   );
 }
-export function viewFor(depth: number, focus: number, open: boolean) {
+/** The working view of one layer. The hall has its own camera (exhibits/Rig.tsx). */
+export function viewFor(depth: number, focus: number) {
   const level = Math.max(0, depth);
   const [px, , pz] = pixelAt(focus, 0);
   const target: V3 = [
@@ -195,21 +199,18 @@ export function viewFor(depth: number, focus: number, open: boolean) {
     height(level) + (level < 2 ? 0.69 : 0.56),
     depth === 1 ? pz * 0.38 : depth === 2 ? pz * 0.17 : 0,
   ];
-  const offset: V3 = open
-    ? [-7, 11, 20]
-    : depth === -1
-      ? [4.8, 14.7, 11.1]
-      : depth === 0
-        ? [0.42, 16, 5.5]
-        : depth === 1
-          ? [0, 10.88, 1.1]
-          : depth === 2
-            ? [-1.55, 11.28, 5.72]
-            : depth === 3
-              ? [1.2, 13, 7.1]
-              : depth === 4
-                ? [-1.8, 11, 8.1]
-                : [0, 12, 10];
+  const offset: V3 =
+    depth === 0
+      ? [0.42, 16, 5.5]
+      : depth === 1
+        ? [0, 10.88, 1.1]
+        : depth === 2
+          ? [-1.55, 11.28, 5.72]
+          : depth === 3
+            ? [1.2, 13, 7.1]
+            : depth === 4
+              ? [-1.8, 11, 8.1]
+              : [0, 12, 10];
   const position: V3 = [target[0] + offset[0], target[1] + offset[1], target[2] + offset[2]];
   return { target, position };
 }
@@ -219,6 +220,8 @@ export interface InteriorProps {
   colors: readonly string[];
   depth: number;
   open: boolean;
+  /** Turned away from the visitor: nothing on it can be worked. */
+  away?: boolean;
   phase: number;
   probe?: Probe;
   search?: Snapshot;
@@ -232,7 +235,7 @@ export interface InteriorProps {
   toggle: () => void;
 }
 export function Interior(props: InteriorProps) {
-  const { depth, frame, focus, colors, search, probe, phase, open } = props;
+  const { depth, frame, focus, colors, search, probe, phase, open, away = false } = props;
   const write = frame.last[focus];
   const level = Math.max(depth, 0);
   const signal = useMemo(() => {
@@ -248,16 +251,14 @@ export function Interior(props: InteriorProps) {
   }, [level, focus]);
   return (
     <group onDoubleClick={(e) => e.stopPropagation()}>
-      <pointLight position={[-4, height(level) + 6, 1]} intensity={34} color="#97dcff" distance={15} />
-      <pointLight position={[6, height(level) + 4, -4]} intensity={56} color="#ffc886" distance={14} />
       {level >= 1 && level < 5 && write && <FlowPath points={signal} active speed={1.25} radius={0.024} color={COLORS.gold} />}
-      <Layer index={0} depth={level} open={open}>
-        <Housing active={level === 0} move={props.move} dir={props.dir} take={props.take} inspect={props.inspect} reset={props.back} />
+      <Layer index={0} depth={depth} open={open}>
+        <Housing active={level === 0 && !away} move={props.move} dir={props.dir} take={props.take} inspect={props.inspect} reset={props.back} />
         <group position={[0, 0.94, 0]}>
-          <Display frame={frame} colors={colors} focus={focus} memory={false} pick={level === 0 ? props.pick : undefined} search={search} />
+          <Display frame={frame} colors={colors} focus={focus} memory={false} pick={level === 0 && !away ? props.pick : undefined} search={search} />
         </group>
       </Layer>
-      <Layer index={1} depth={level} open={open}>
+      <Layer index={1} depth={depth} open={open}>
         <Motherboard />
         <Plate p={[0, 0.22, 0]} size={[7.18, 0.33, 7.18]} color={COLORS.oxide} />
         <group position={[0, 0.4, 0]}>
@@ -269,7 +270,7 @@ export function Interior(props: InteriorProps) {
           </Label>
         )}
       </Layer>
-      <Layer index={2} depth={level} open={open}>
+      <Layer index={2} depth={depth} open={open}>
         <Motherboard />
         <group position={[0, 0.19, 0]}>
           <Display frame={frame} colors={colors} focus={focus} memory pick={level === 2 ? props.pick : undefined} />
@@ -281,7 +282,7 @@ export function Interior(props: InteriorProps) {
         )}
       </Layer>
       {[3, 4, 5].map((i) => (
-        <Layer key={i} index={i} depth={level} open={open}>
+        <Layer key={i} index={i} depth={depth} open={open}>
           {(level >= i - 1 || open) && <Motherboard />}
           {write &&
             depth === i &&

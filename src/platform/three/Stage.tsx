@@ -11,6 +11,8 @@ import { Dust, Nebula } from './backdrop.tsx';
 import { StudioEnvironment } from './env.tsx';
 import { useFx, useFxFlags } from './fxStore.ts';
 import { stageBridge } from './stageBridge.ts';
+import { waferSet } from './sets/wafer.ts';
+import type { StageSet } from './sets/types.ts';
 import { Flight } from './Flight.tsx';
 import './stage.css';
 
@@ -56,8 +58,8 @@ function poseOf(c: CameraControls): Lens {
 }
 
 function CameraRig({
-  camera, intro, introActive, onIntroDone, navId,
-}: Pick<StageProps, 'camera' | 'intro' | 'introActive' | 'onIntroDone'> & { navId: number }) {
+  camera, intro, introActive, onIntroDone, navId, glide, from,
+}: Pick<StageProps, 'camera' | 'intro' | 'introActive' | 'onIntroDone' | 'glide' | 'from'> & { navId: number }) {
   const ref = useRef<CameraControls>(null);
   const done = useRef(onIntroDone);
   done.current = onIntroDone;
@@ -82,6 +84,8 @@ function CameraRig({
       moved.current = true;
     };
     c.addEventListener('control', take);
+    const rest = () => { c.smoothTime = .17; };
+    c.addEventListener('rest', rest);
     const unsubscribe = stageBridge.onLeave((kind, at) => {
       useStageCamera.setState({ introEpoch: useStageCamera.getState().introEpoch + 1 });
       const pose = departure.current ?? poseOf(c);
@@ -104,6 +108,7 @@ function CameraRig({
     });
     return () => {
       c.removeEventListener('control', take);
+      c.removeEventListener('rest', rest);
       unsubscribe();
       if (useStageCamera.getState().controls === c) useStageCamera.setState({ controls: null });
     };
@@ -129,6 +134,7 @@ function CameraRig({
     const snapshot = changed ? saved.current.get(active.current) : undefined;
     const end = snapshot ?? camera;
     let cancelled = false;
+    let hold = 0;
     if (introActive && !reduced && intro?.length) {
       const epoch = useStageCamera.getState().introEpoch;
       const play = async () => {
@@ -140,16 +146,28 @@ function CameraRig({
         if (!cancelled && useStageCamera.getState().introEpoch === epoch) done.current?.();
       };
       void play();
+    } else if (from && arrival && !snapshot && !reduced) {
+      // Open on what was carried in, then draw back to the working view.
+      void c.setLookAt(...from.position, ...from.target, false);
+      c.update(0);
+      hold = window.setTimeout(() => {
+        if (cancelled || moved.current) return;
+        c.smoothTime = 0.55;
+        void c.setLookAt(...camera.position, ...camera.target, true);
+      }, 950);
     } else {
       // The same damped orbit survives across worlds. A new destination only
       // changes the end state; velocity and current viewpoint are retained.
-      c.smoothTime = changed && arrival ? (arrival === 'pop' ? .067 : .086) : .17;
+      c.smoothTime = changed && arrival ? (arrival === 'pop' ? .067 : .086) : changed && glide ? glide : .17;
       void c.setLookAt(...end.position, ...end.target, !initial && !reduced);
       c.normalizeRotations();
       if (initial || reduced) c.update(0);
       if (introActive) done.current?.();
     }
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      window.clearTimeout(hold);
+    };
   }, [navId, introActive, intro, camera.position.join(','), camera.target.join(',')]);
 
   useFrame(() => {
@@ -188,14 +206,14 @@ function FirstFrame({ navId }: { navId: number }) {
   return null;
 }
 
-function Renderer({ high, liveShadows, id }: { high: boolean; liveShadows: boolean; id: number }) {
+function Renderer({ high, liveShadows, id, exposure }: { high: boolean; liveShadows: boolean; id: number; exposure: number }) {
   const { gl } = useThree();
   useEffect(() => {
     gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = 1.05;
+    gl.toneMappingExposure = exposure;
     gl.shadowMap.enabled = high;
     gl.shadowMap.type = THREE.PCFShadowMap;
-  }, [gl, high]);
+  }, [gl, high, exposure]);
   // frozen shadows: render the map a few more frames (scene settling), then stop updating it
   useEffect(() => {
     gl.shadowMap.autoUpdate = liveShadows;
@@ -235,6 +253,28 @@ function SceneWeight() {
 }
 
 /** Double-click an object to fly in on it; double-click empty space to return to the page view. */
+/** The contact shading pass, fetched the first time a room needs it and kept from then on. */
+let occlusion: typeof import('./Occlusion.tsx').Occlusion | null = null;
+function useOcclusion(wanted: boolean) {
+  const [, arrived] = useState(false);
+  useEffect(() => {
+    if (!wanted || occlusion) return;
+    let alive = true;
+    import('./Occlusion.tsx').then(
+      (m) => {
+        occlusion = m.Occlusion;
+        if (alive) arrived(true);
+      },
+      // The room is complete without it.
+      () => undefined
+    );
+    return () => {
+      alive = false;
+    };
+  }, [wanted]);
+  return occlusion;
+}
+
 function useDoubleClickFocus(camera: { position: Vec3; target: Vec3 }) {
   return {
     onDoubleClick: (e: ThreeEvent<MouseEvent>) => {
@@ -254,6 +294,8 @@ function pixelBudget() {
 export interface StageProps {
   readonly quality: ResolvedQuality;
   readonly camera: { readonly position: Vec3; readonly target: Vec3 };
+  /** Where the camera opens when this page is reached from another one, before it draws back to `camera`. */
+  readonly from?: { readonly position: Vec3; readonly target: Vec3 };
   readonly intro?: readonly IntroShot[];
   readonly introActive?: boolean;
   readonly onIntroDone?: () => void;
@@ -269,6 +311,74 @@ export interface StageProps {
   readonly fx?: 'full' | 'lite';
   /** Showcase pages (home, world map): shallow focus blur on the high tier. */
   readonly cinematic?: boolean;
+  /** The physical room: light, reflections, backdrop. Default: the wafer stage. */
+  readonly set?: StageSet;
+  /** Seconds of smoothing when the page moves between two views of one continuous scene. */
+  readonly glide?: number;
+}
+
+/**
+ * The key light and the lamp follow their room, and slide along when the same room is entered at
+ * another place; the shadow camera is refitted without touching any shader.
+ */
+function Sun({ id, set, casts }: { id: number; set: StageSet; casts: boolean }) {
+  const { sun, lamp } = set;
+  const light = useRef<THREE.DirectionalLight>(null);
+  const bulb = useRef<THREE.PointLight>(null);
+  const shown = useRef(-1);
+  const goal = useRef({ at: new THREE.Vector3(), look: new THREE.Vector3(), lamp: new THREE.Vector3(), moving: false });
+  useLayoutEffect(() => {
+    const l = light.current!;
+    const cam = l.shadow.camera;
+    cam.left = cam.bottom = -sun.span;
+    cam.right = cam.top = sun.span;
+    cam.updateProjectionMatrix();
+    const g = goal.current;
+    g.at.set(...sun.at);
+    g.look.set(...(sun.look ?? ([0, 0, 0] as const)));
+    g.lamp.set(...lamp.at);
+    g.moving = shown.current === id && !stageBridge.motionReduced();
+    shown.current = id;
+    if (!g.moving) {
+      l.position.copy(g.at);
+      l.target.position.copy(g.look);
+      l.target.updateMatrixWorld();
+      bulb.current!.position.copy(g.lamp);
+    }
+    l.shadow.needsUpdate = true;
+  }, [id, sun, lamp]);
+  useFrame((_, dt) => {
+    const g = goal.current;
+    if (!g.moving) return;
+    const l = light.current!;
+    const k = 1 - Math.exp(-3.2 * Math.min(dt, 0.1));
+    l.position.lerp(g.at, k);
+    l.target.position.lerp(g.look, k);
+    bulb.current!.position.lerp(g.lamp, k);
+    if (l.position.distanceTo(g.at) < 0.01) {
+      g.moving = false;
+      l.position.copy(g.at);
+      l.target.position.copy(g.look);
+      bulb.current!.position.copy(g.lamp);
+    }
+    l.target.updateMatrixWorld();
+  });
+  return (
+    <>
+    <directionalLight
+      ref={light}
+      intensity={sun.intensity}
+      color={sun.color}
+      castShadow={casts}
+      shadow-mapSize={[2048, 2048]}
+      shadow-bias={-0.0004}
+      shadow-normalBias={0.03}
+      shadow-camera-near={1}
+      shadow-camera-far={70}
+    />
+    <pointLight ref={bulb} intensity={lamp.intensity} distance={lamp.distance} color={lamp.color} />
+    </>
+  );
 }
 
 /**
@@ -285,8 +395,11 @@ export function Surface({
   onIntroDone,
   children,
   glow = 1,
-  stars = true,
-  fog = [28, 90],
+  set = waferSet,
+  stars = set.stars ?? false,
+  fog = set.fog,
+  glide,
+  from,
   className,
   testId,
   ariaLabel,
@@ -309,6 +422,7 @@ export function Surface({
   const dpr = high ? (flags.fullDpr ? maxDpr : Math.min(maxDpr, 1.25)) : Math.min(maxDpr, 1.25);
   const focus = useDoubleClickFocus(camera);
   const blur = high && flags.focusBlur && (cinematic || introActive);
+  const Occlusion = useOcclusion(high && Boolean(set.occlusion));
   const [hidden, setHidden] = useState(document.hidden);
   useEffect(() => {
     const sync = () => setHidden(document.hidden);
@@ -338,13 +452,13 @@ export function Surface({
         gl={{ antialias: !high, powerPreference: 'high-performance', preserveDrawingBuffer: !high }}
         camera={lens}
         onCreated={({ scene }) => {
-          scene.background = new THREE.Color('#070816');
-          scene.fog = new THREE.Fog('#070816', fog[0], fog[1]);
+          scene.background = new THREE.Color(set.background);
+          scene.fog = new THREE.Fog(set.background, fog[0], fog[1]);
         }}
         onPointerMissed={(e) => reset.current(e)}
       >
-        <Renderer id={id} high={high} liveShadows={flags.liveShadows} />
-        <StudioEnvironment intensity={high ? 0.6 : 0.45} />
+        <Renderer id={id} high={high} liveShadows={flags.liveShadows} exposure={set.exposure ?? 1.05} />
+        <StudioEnvironment env={set.env} scale={high ? 1 : 0.75} />
         {high ? (
           <PerformanceMonitor
             // 60 Hz screens never exceed 75 fps: their "headroom" bound sits just under the refresh rate
@@ -355,25 +469,11 @@ export function Surface({
           />
         ) : null}
 
-        <fog attach="fog" args={['#070816', fog[0], fog[1]]} />
-        <ambientLight intensity={0.16} />
-        <hemisphereLight args={['#c1d3ea', '#05060c', 0.35]} />
-        <directionalLight
-          position={[9, 16, 7]}
-          intensity={1.25}
-          color="#f3f7ff"
-          castShadow={flags.shadows}
-          shadow-mapSize={[2048, 2048]}
-          shadow-bias={-0.0004}
-          shadow-normalBias={0.03}
-          shadow-camera-left={-24}
-          shadow-camera-right={24}
-          shadow-camera-top={24}
-          shadow-camera-bottom={-24}
-          shadow-camera-near={1}
-          shadow-camera-far={70}
-        />
-        <pointLight position={[-10, 6, -8]} intensity={40} distance={60} color="#ffbd80" />
+        <color attach="background" args={[set.background]} />
+        <fog attach="fog" args={[set.background, fog[0], fog[1]]} />
+        <ambientLight intensity={set.ambient} />
+        <hemisphereLight args={[...set.sky]} />
+        <Sun id={id} set={set} casts={flags.shadows} />
         {stars ? (
           <>
             {/* low tier: kept within ~10/255 of the wafer colour so the e2e "lit pixels" check still means "the scene drew" */}
@@ -388,11 +488,12 @@ export function Surface({
             <FirstFrame navId={navId} />
           </Suspense>
         </group>
-        <CameraRig camera={camera} intro={intro} introActive={introActive} onIntroDone={onIntroDone} navId={navId} />
+        <CameraRig camera={camera} intro={intro} introActive={introActive} onIntroDone={onIntroDone} navId={navId} glide={glide} from={from} />
         <Flight navId={navId} />
         {high && glow > 0 ? (
           <EffectComposer multisampling={2}>
-            <Bloom mipmapBlur luminanceThreshold={0.54} luminanceSmoothing={0.25} intensity={0.55 * glow} radius={0.75} />
+            {Occlusion && set.occlusion && flags.occlusion ? <Occlusion radius={set.occlusion.radius} intensity={set.occlusion.intensity} /> : <></>}
+            <Bloom mipmapBlur luminanceThreshold={0.54} luminanceSmoothing={0.25} intensity={0.55 * glow * (set.bloom ?? 1)} radius={0.75} />
             {blur ? <TiltShift2 blur={0.045} taper={0.7} start={[0.5, 0.0]} end={[0.5, 1.0]} samples={8} /> : null}
             <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
             <Noise premultiply opacity={0.055} />

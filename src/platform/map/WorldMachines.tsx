@@ -9,26 +9,30 @@ import { Parts, Frame, GOLD, COPPER, STEEL, GRAPHITE, CERAMIC } from './Hardware
 export function positionFor(world: WorldId, i: number, n: number): V3 {
   const t = i / Math.max(n - 1, 1);
   const a = (i / n) * Math.PI * 2;
-  const row = Math.floor(i / (world === 'ai' ? 4 : 5)),
+  const perRow = world === 'ai' ? 4 : 5;
+  const row = Math.floor(i / perRow),
     column = i % 5;
+  // A chapter map has a handful of nodes: they take the middle row instead of the far edge.
+  const depth = row - (Math.ceil(n / perRow) - 1) / 2;
   switch (world) {
     case 'os':
       return [Math.sin(a) * 6.1, 0.35, -Math.cos(a) * 6.1];
     case 'cpu':
-      return [(column - 2) * 3, 0.16, (row - 1) * 4];
+      return [(column - 2) * 3, 0.16, depth * 4];
     case 'bits':
       return [(t - 0.5) * 15, 0.22, 2 + Math.cos(t * Math.PI * 2) * 1.1];
     case 'logic':
-      return [((row % 2 ? 4 - column : column) - 2) * 3.15, 0.26 * row, (row - 1) * 4];
+      return [((row % 2 ? 4 - column : column) - 2) * 3.15, 0.26 * (depth + 1), depth * 4];
     case 'compiler': {
       if (i === n - 1) return [0, 0.3, 5.6];
-      const depth = Math.floor(Math.log2(i + 1));
-      return [((i + 1) / 2 ** depth - 1) * 14 - 7 + 7 / 2 ** depth, 0.3, -5 + depth * 3.5];
+      const level = Math.floor(Math.log2(i + 1));
+      return [((i + 1) / 2 ** level - 1) * 14 - 7 + 7 / 2 ** level, 0.3, -5 + level * 3.5];
     }
     case 'algo':
+      if (n <= 6) return [(i - (n - 1) / 2) * 3.4, 0.25, 2.4];
       return [((i % 6) - 2.5) * 2.6, 0.25 + Number(i < 6) * 1.1, i < 6 ? -2.4 : 2.4];
     case 'ai':
-      return [((i % 4) - 1.5) * 3.6, 0.12 + (2 - row) * 0.86, (row - 1) * 4.3];
+      return [((i % 4) - 1.5) * 3.6, 0.12 + (1 - depth) * 0.86, depth * 4.3];
     case 'theory':
       return [(t - 0.5) * 14, 0.45, Math.sin(t * Math.PI) * 0.8];
   }
@@ -37,8 +41,8 @@ export function positionFor(world: WorldId, i: number, n: number): V3 {
 export function nodesFor(world: WorldId, n: number): [number, number][] {
   const links: [number, number][] = [];
   for (let i = 1; i < n; i++) {
-    if (world === 'ai' && i < 4) continue;
-    if (world === 'ai') {
+    if (world === 'ai' && n > 4 && i < 4) continue;
+    if (world === 'ai' && i >= 4) {
       for (let j = 0; j < 4; j++) links.push([Math.floor(i / 4) * 4 - 4 + j, i]);
     } else if (world === 'compiler' && i < n - 1) links.push([Math.floor((i - 1) / 2), i]);
     else if (world === 'cpu' && i % 5 === 0) links.push([i - 5, i]);

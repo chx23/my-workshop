@@ -321,8 +321,10 @@ export function Modal({
   onClose,
   actions,
   testId,
+  wide = false,
 }: {
   title: string;
+  wide?: boolean;
   children: ReactNode;
   onClose: () => void;
   actions: ReactNode;
@@ -337,7 +339,7 @@ export function Modal({
   }, [onClose]);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="modal" data-testid={testId}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={wide ? 'modal modal--wide' : 'modal'} data-testid={testId}>
         <ChipPanel title={title} strong large>
           <div className="muted" style={{ fontSize: 'var(--t-sm)' }}>
             {children}

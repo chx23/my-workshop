@@ -6,6 +6,14 @@ import { Surface, type StageProps } from './Stage.tsx';
 type Frame = StageProps & { navId: number; slot: HTMLElement; id: number };
 const Publish = createContext<(frame: Frame) => void>(() => {});
 let sequence = 0;
+const continued = new Map<string, number>();
+/** Stages that name the same continuity key count as one: the live scene survives the page behind it. */
+function continuedId(key: string): number {
+  const known = continued.get(key);
+  if (known !== undefined) return known;
+  continued.set(key, ++sequence);
+  return sequence;
+}
 
 /** One React portal target for the lifetime of the app. Moving the target (not
  * the React portal) preserves the renderer, GL context and studio environment. */
@@ -39,13 +47,14 @@ export function StageHost({ children }: { children: ReactNode }) {
   );
 }
 
-export function Stage(props: StageProps) {
+export function Stage({ continuity, ...props }: StageProps & { continuity?: string }) {
   const publish = useContext(Publish);
   const slot = useRef<HTMLDivElement>(null);
-  const [id] = useState(() => ++sequence);
+  const [own] = useState(() => ++sequence);
+  const id = continuity === undefined ? own : continuedId(continuity);
   const [navId] = useState(() => stageBridge.currentNavId());
   useLayoutEffect(() => {
     publish({ ...props, id, navId, slot: slot.current! });
-  }, [props, id, navId, publish]);
+  });
   return <div ref={slot} className="stage-slot" />;
 }

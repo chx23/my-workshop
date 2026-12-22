@@ -2,19 +2,22 @@ import { depths } from './console/session.ts';
 import { useSyncExternalStore } from 'react';
 import { hasLesson, isWorldId, LESSON_BY_ID } from './catalog.ts';
 import type { WorldId } from './contracts.ts';
+import { isAppId } from './apps.ts';
 
 export type MapView = 'atlas' | `play/${typeof depths[number]}`;
 export type Route =
   | { readonly name: 'map'; readonly view?: MapView }
   | { readonly name: 'world'; readonly world: WorldId }
+  | { readonly name: 'app'; readonly appId: string; readonly act?: string }
   | { readonly name: 'level'; readonly world: WorldId; readonly lessonId: string };
 
-/** `#/` map · `#/w/cpu` world · `#/w/cpu/R04` level. Unknown paths fall back to the map. */
+/** `#/` map · `#/w/cpu` world · `#/w/cpu/R04` level · `#/app/arm` application · `#/app/arm/build` one act. Unknown paths fall back to the map. */
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts.length === 1 && parts[0] === 'atlas') return { name: 'map', view: 'atlas' };
   const depth = depths.find(d => d === parts[1]);
   if (parts.length === 2 && parts[0] === 'play' && depth) return { name: 'map', view: `play/${depth}` };
+  if (parts[0] === 'app' && parts[1] && isAppId(parts[1])) return { name: 'app', appId: parts[1], ...(parts[2] ? { act: parts[2] } : {}) };
   if (parts[0] === 'w' && parts[1] && isWorldId(parts[1])) {
     const world = parts[1];
     if (parts[2] && hasLesson(parts[2]) && LESSON_BY_ID[parts[2]].world === world) {
@@ -26,6 +29,7 @@ export function parseHash(hash: string): Route {
 }
 
 export function routeToHash(route: Route): string {
+  if (route.name === 'app') return `#/app/${route.appId}${route.act ? `/${route.act}` : ''}`;
   if (route.name === 'world') return `#/w/${route.world}`;
   if (route.name === 'level') return `#/w/${route.world}/${route.lessonId}`;
   return route.view ? '#/' + route.view : '#/';

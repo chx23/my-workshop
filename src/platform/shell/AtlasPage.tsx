@@ -1,294 +1,283 @@
-import { useDepthWheel } from '../transition/useDepthWheel.ts';
-import { useHomeClock } from '../map/useHomeClock.ts';
-import { challengeProgress } from '../challenges.ts';
-import './home.css';
-import { WorldIcon } from './WorldIcon.tsx';
-import { MathUtils, Vector3 } from 'three';
-import { stageBridge } from '../three/stageBridge.ts';
-import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { APP_BY_ID } from '../apps.ts';
 import { sfx } from '../audio/sfx.ts';
-import { ALL_LESSONS, warmLesson, WORLDS, WORLD_BY_ID, getResumeLesson, getWorldLessons, isWorldUnlocked } from '../catalog.ts';
-import { computeTrackProgress, type ResolvedQuality, type WorldId } from '../contracts.ts';
-import { ACT_NAMES, type Moment } from '../map/acts.ts';
-import { Swarm } from '../map/Swarm.tsx';
-import { WaferMap, worldBox, worldCenter } from '../map/WaferMap.tsx';
-import { fromEvent, lessonRoute, navigate, type NavigateOptions } from '../router.ts';
+import { ALL_LESSONS, getMissingPrerequisites, isWorldUnlocked, LESSON_BY_ID, warmLesson, WORLD_BY_ID, WORLDS } from '../catalog.ts';
+import { chapterByStep, chapterProgress, continueAt } from '../chapters.ts';
+import { computeTrackProgress, isLessonUnlocked, type ResolvedQuality, type WorldId } from '../contracts.ts';
+import { hallSet } from '../exhibits/hallSet.ts';
+import { useJourney } from '../journey.ts';
+import { appDone, appProgress, LEGS } from '../journeys.ts';
+import { AtlasRig } from '../map/AtlasRig.tsx';
+import { lampOf, nextStation, reached, shelve } from '../map/progress.ts';
+import { STATION_BY_ID, TERMINI } from '../map/route.ts';
+import { Shelf } from '../map/Shelf.tsx';
+import { Table } from '../map/Table.tsx';
+import { Track, type Current, type Mark } from '../map/Track.tsx';
+import { atlasView, type Look } from '../map/view.ts';
+import { fromEvent, navigate, type NavigateOptions } from '../router.ts';
 import { useWorkspace } from '../store.ts';
-import { useStageCamera } from '../three/Stage.tsx';
+import type { StageSet } from '../three/sets/types.ts';
+import { Dust } from '../three/backdrop.tsx';
+import { material } from '../three/kit/materials.ts';
 import { Stage } from '../three/Surface.tsx';
-import { COLORS } from '../three/primitives.tsx';
-import { motionReduced, useTransitionState } from '../transition/runtime.ts';
+import { motionReduced } from '../transition/runtime.ts';
+import { enterByWheel, useDepthWheel } from '../transition/useDepthWheel.ts';
 import { Button, toast } from '../ui/kit.tsx';
+import './home.css';
+import '../map/atlas.css';
+import { WorldIcon } from './WorldIcon.tsx';
 
-/** One line per world, shown while its emblem hangs over the chip. */
-const TAGLINES: Record<WorldId, string> = {
-  bits: '一切从一个开关开始：开是 1，关是 0',
-  logic: '只用与非门，就能搭出整台计算机',
-  cpu: '取指、译码、执行，一拍一拍往前走',
-  compiler: '把一行算式翻译成一串机器指令',
-  os: '让许多程序轮流用同一颗 CPU',
-  algo: '同一个问题，快一万倍的做法',
-  ai: '从梯度下降一路走到一个小型 GPT',
-  theory: '一条纸带加一个读写头，能算的都能算',
+/** The same museum, the lamp now over the map table. */
+const mapSet: StageSet = {
+  ...hallSet,
+  fog: [44, 92],
+  sun: { at: [-17, 25, 12], look: [0, 0, -2.5], color: '#ffeed6', intensity: 3.5, span: 20 },
+  lamp: { at: [9, 9, 7], color: '#ffb469', intensity: 120, distance: 30 },
 };
-
-const CAMERA = { position: [12, 34, 44] as const, target: [-10.5, -4, 4.8] as const };
-
-function HomeCamera({
-  active,
-  act,
-  featured,
-  takeOver,
-}: {
-  active: boolean;
-  act: Moment['act'];
-  featured: WorldId | null;
-  takeOver: () => void;
-}) {
-  const controls = useStageCamera((s) => s.controls);
-  const [pose] = useState(() => ({
-    eye: new Vector3(),
-    target: new Vector3(),
-    next: new Vector3(),
-    // The contact shot belongs to a fresh visit. Back already has a pull-out.
-    elapsed: stageBridge.currentNavId() === 0 ? 0 : 4,
-  }));
-  useEffect(() => {
-    if (!controls) return;
-    const pause = () => {
-      pose.elapsed = Math.max(4, pose.elapsed);
-      takeOver();
-    };
-    // The wheel sends only "control". Keep listening during a hover as well.
-    controls.addEventListener('control', pause);
-    return () => controls.removeEventListener('control', pause);
-  }, [pose, controls, takeOver]);
-  useFrame(({ pointer }, dt) => {
-    if (!active || !controls) {
-      if (controls) pose.elapsed = Math.max(4, pose.elapsed);
-      return;
-    }
-    const t = (pose.elapsed += Math.min(dt, 0.05));
-    const { eye, target, next } = pose;
-    controls.getPosition(eye, false);
-    controls.getTarget(target, false);
-    const [x, , z] = featured ? worldCenter(WORLD_BY_ID[featured].meta) : [0, 0, 0];
-    const close = act === 'micro';
-    const orbit = 0.52 + Math.sin(t * 0.143) * 0.21 + pointer.x * 0.064;
-    const pitch = (act === 'layers' ? 0.41 : act === 'night' ? 0.84 : 0.65) + Math.sin(t * 0.19) * 0.095 + pointer.y * 0.025;
-    const distance = close ? 23 : act === 'flood' ? 46 : act === 'layers' ? 61 : 57;
-    const tx = close ? x * 0.85 - 5 : -10.5;
-    const tz = close ? z * 0.8 + 2 : 4.8;
-    const ty = close ? 0 : -5.4;
-    // Follow the front edge bond wire to its landing pad, then pull out to the die.
-    const intro = MathUtils.smootherstep(t, 0.42, 2.9);
-    const k = t < 3 ? 1 : 1 - Math.exp(-Math.min(dt, 0.06) * 1.85);
-    next.set(
-      tx + distance * Math.cos(pitch) * Math.sin(orbit),
-      ty + distance * Math.sin(pitch),
-      tz + distance * Math.cos(pitch) * Math.cos(orbit)
-    );
-    if (intro < 1) next.lerp(new Vector3(2, 4.8, 18), 1 - intro);
-    eye.lerp(next, k);
-    next.set(tx, ty, tz);
-    if (intro < 1) next.lerp(new Vector3(-1.85, 0.32, 12 - Math.min(1, t) * 3), 1 - intro);
-    target.lerp(next, k);
-    // Damping lives here. A smooth command every frame queues unresolved rest promises.
-    void controls.setLookAt(eye.x, eye.y, eye.z, target.x, target.y, target.z, false);
-  });
-  return null;
-}
+const LAMP_WORDS = { own: '自己完成', seen: '看过演示', dark: '还没走完' } as const;
 
 export function AtlasPage({ quality }: { quality: ResolvedQuality }) {
   const ws = useWorkspace((s) => s.ws);
-  const [hovered, setHovered] = useState<WorldId | null>(null);
-  const [paused, setPaused] = useState(false);
-  const [manual, setManual] = useState<'layers' | 'seal' | null>(null);
-  const takeOver = useCallback(() => setPaused(true), []);
-  const [pour, setPour] = useState<WorldId | null>(null);
-  const transitionIdle = useTransitionState((s) => s.phase === 'idle');
+  const journey = useJourney((s) => s.journey);
+  const [mark, setMark] = useState<Mark>(null);
+  const [leg, setLeg] = useState<number | null>(null);
+  const [shelf, setShelf] = useState(false);
+  const [niche, setNiche] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [held, setHeld] = useState(false);
+  const [turn, setTurn] = useState(0);
+  const current = useRef<Current>({ front: 0, t: 0 });
   const still = motionReduced();
-  const moment = useHomeClock(still, paused || !!hovered);
-  const act = manual ?? moment.act;
-  const expanded = act === 'layers' || act === 'micro';
-  const reset = () => {
-    setManual('seal');
-    setPaused(true);
-    useStageCamera.getState().focus(CAMERA.position, CAMERA.target);
-  };
-  const high = quality === 'high';
+  const items = useMemo(() => shelve(journey.relics), [journey.relics]);
+  const kept = items.filter((i) => i.data).length;
+
   const progress = computeTrackProgress(ALL_LESSONS, ws.completions);
-  const earned = challengeProgress(ws);
+  const earned = chapterProgress(ws);
+  const apps = appProgress(journey);
+  const next = nextStation(ws.completions);
+  const nextAct = continueAt(next, ws);
+  const look: Look = shelf ? (picked && items.some((i) => i.chapterId === picked && i.data) ? 'piece' : 'shelf') : 'table';
+  const camera = useMemo(() => atlasView('table', innerWidth / innerHeight), []);
 
-  // continue where the player left off: most recent completion's world, else bits
-  const lastWorld = Object.values(ws.completions).sort((a, b) => b.completedAt.localeCompare(a.completedAt))[0];
-  const resumeWorld: WorldId = lastWorld ? (ALL_LESSONS.find((l) => l.id === lastWorld.lessonId)?.world ?? 'bits') : 'bits';
-  const resume = getResumeLesson(resumeWorld, ws.completions, ws.unlockMode);
-
-  const open = (id: WorldId, opts?: NavigateOptions) => {
-    if (!isWorldUnlocked(id, ws.completions, ws.unlockMode)) {
-      const first = getWorldLessons(id)[0];
-      toast(`先完成前置关卡 ${first.prerequisiteIds.join('、')}，或在右上角切换为「全部解锁」`, 'info');
+  /** Into the act that comes next in a chapter. Locked ones say what is missing. */
+  const board = (id: string, opts?: NavigateOptions, wheel = false) => {
+    const act = continueAt(chapterByStep[id], ws);
+    const lesson = LESSON_BY_ID[act];
+    if (!isLessonUnlocked(lesson, ws.completions, ws.unlockMode)) {
+      const missing = getMissingPrerequisites(lesson, ws.completions).map((l) => `${l.id} ${l.title}`);
+      toast(`这一关需要先完成：${missing.join('、')}`, 'info', { label: '全部解锁', run: () => useWorkspace.getState().setUnlockMode('demo') });
+      return;
     }
-    sfx('power');
-    setPour(id);
-    navigate({ name: 'world', world: id }, { ...opts, at: worldCenter(WORLD_BY_ID[id].meta, 0.6) });
+    if (wheel) enterByWheel(act);
+    const { x, y, z } = STATION_BY_ID[id].at;
+    navigate({ name: 'level', world: lesson.world, lessonId: act }, { ...opts, at: shelf ? undefined : [x, y + 0.6, z] });
+  };
+  const alight = (id: string, opts?: NavigateOptions) => {
+    const [x, y, z] = TERMINI.find((t) => t.id === id)!.at;
+    const at: [number, number, number] = [x, y + 0.8, z];
+    if (id === 'console') navigate({ name: 'map', view: 'play/maze' }, opts);
+    else navigate({ name: 'app', appId: id }, { ...opts, at: shelf ? undefined : at });
+  };
+  const point = (m: Mark) => {
+    setMark(m);
+    if (m?.kind === 'stop') warmLesson(continueAt(chapterByStep[m.id], ws));
+    if (m?.kind === 'app') void APP_BY_ID[m.id].load().catch(() => undefined);
+  };
+  const walk = (to: boolean) => {
+    if (to !== shelf) sfx('whoosh');
+    setShelf(to);
+    setHeld(false);
+    setPicked(null);
+    setNiche(null);
+    setMark(null);
+  };
+  const pick = (id: string | null) => {
+    if (!shelf) return walk(true);
+    setHeld(false);
+    setPicked(id);
+    if (id) sfx(items.some((i) => i.chapterId === id && i.data) ? 'arrive' : 'toggle');
   };
   useDepthWheel((deeper) => {
-    if (deeper && hovered) open(hovered);
-    else if (!deeper) navigate({ name: 'map' });
-  }, !!hovered);
-  const openFrom3D = (id: WorldId, e: ThreeEvent<MouseEvent>) => open(id, { origin: { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY } });
-
-  // what the swarm draws: the pointed-at world wins over the clock
-  const shapeWorld = pour ?? hovered;
-  const swarmShape = shapeWorld ?? moment.shape;
-  const swarmColor = shapeWorld ? COLORS.world[shapeWorld] : moment.featured ? COLORS.world[moment.featured] : '#8f7dff';
-  const featured = hovered ?? moment.featured;
+    if (!deeper) shelf ? (picked ? pick(null) : walk(false)) : navigate({ name: 'map' });
+    else if (mark?.kind === 'stop') board(mark.id, undefined, true);
+    else if (mark) alight(mark.id);
+  });
   useEffect(() => {
-    if (moment.shapeIndex > 0 && !hovered) sfx('swell', { gain: 0.6 });
-  }, [moment.shapeIndex, hovered]);
+    if (!shelf) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('[role=dialog]')) return;
+      if (picked) setPicked(null);
+      else setShelf(false);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [shelf, picked]);
+  /** A finger has no hover: the first tap shows the card, the second goes in. */
+  const tapped = useRef<string | null>(null);
+  const press = (go: () => void, id: string, e: { nativeEvent: MouseEvent }) => {
+    const touch = (e.nativeEvent as PointerEvent).pointerType === 'touch';
+    if (touch && tapped.current !== id) {
+      tapped.current = id;
+      return;
+    }
+    go();
+  };
+
+  const world = (id: WorldId, opts?: NavigateOptions) => {
+    if (!isWorldUnlocked(id, ws.completions, ws.unlockMode)) toast('这个世界的关卡还没解锁，可以先看看，或在右上角切换为「全部解锁」', 'info');
+    sfx('power');
+    navigate({ name: 'world', world: id }, opts);
+  };
 
   return (
-    <main className="page page--map" data-testid="atlas-page" data-act={act} data-paused={paused || still} data-shape={swarmShape}>
-      <Stage
-        quality={quality}
-        camera={CAMERA}
-        fog={[46, 116]}
-        ariaLabel="芯片宇宙地图：八个世界排布在一枚芯片上，点击区块进入"
-        testId="map-stage"
-        cinematic
-      >
-        <WaferMap
-          worlds={WORLDS}
-          completions={ws.completions}
-          unlockMode={ws.unlockMode}
-          high={high}
-          hovered={hovered}
-          featured={featured}
-          act={act}
-          still={still || paused}
-          onHover={setHovered}
-          onOpen={openFrom3D}
+    <main className="page page--map atlas" data-testid="atlas-page" data-look={look} data-mark={mark?.id} data-still={still}>
+      <Stage quality={quality} camera={camera} set={mapSet} fog={mapSet.fog} ariaLabel="旅程图：一张大桌上的铁路，二十五个大关是站点，每段终点是一件应用，后面是成果架" testId="map-stage" glow={0.7}>
+        <AtlasRig look={look} turn={turn} held={held} onHold={() => setHeld(true)} />
+        <Table />
+        <Track
+          ws={ws}
+          journey={journey}
+          mark={shelf ? null : mark}
+          lift={leg}
+          current={current}
+          onMark={(m) => !shelf && point(m)}
+          onStop={(id, e) => !shelf && press(() => board(id, { origin: { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY } }), id, e)}
+          onEnd={(id, e) => !shelf && press(() => alight(id, { origin: { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY } }), id, e)}
         />
-        <Swarm
-          shape={swarmShape}
-          color={swarmColor}
-          count={high ? 36_000 : 12_000}
-          act={act}
-          fast={Boolean(shapeWorld)}
-          still={still || paused}
-          pour={pour ? worldBox(WORLD_BY_ID[pour].meta) : null}
-          position={[1.5, 7.8, -4]}
-          rotation={[-0.43, 0.03, 0]}
-          scale={0.42}
-        />
-        <HomeCamera active={!still && !paused && !pour && !hovered && transitionIdle} act={act} featured={featured} takeOver={takeOver} />
+        <Shelf items={items} hovered={niche} picked={picked} reach={shelf} onHover={setNiche} onPick={pick} />
+        <mesh position={[0, -7, 0]} rotation={[-Math.PI / 2, 0, 0]} material={material('plastic', '#0b0d13')} receiveShadow raycast={() => undefined}>
+          <circleGeometry args={[70, 64]} />
+        </mesh>
+        <Dust count={quality === 'high' ? 90 : 24} spread={26} height={16} />
       </Stage>
 
-      <section className="map-hero" aria-labelledby="map-title">
-        <button type="button" className="instrument-button map-hero__back" onClick={(e) => navigate({ name: 'map' }, fromEvent(e))}>
-          返回游戏机
+      <section className="map-hero atlas-head" aria-labelledby="map-title">
+        <button type="button" className="instrument-button map-hero__back" onClick={(e) => (shelf ? walk(false) : navigate({ name: 'map' }, fromEvent(e)))}>
+          {shelf ? '回到地图' : '返回陈列台'}
         </button>
         <h1 id="map-title" className="map-hero__title">
-          把计算机
-          <br />
-          拆开来看
+          {shelf ? '成果架' : '旅程图'}
         </h1>
         <p className="map-hero__pitch">
-          拨动一个比特，搭出一台计算机。
-          <br />
-          走进八个世界，亲手运行你的程序。
+          {shelf ? (
+            <>
+              每走完一个大关，留下一件东西。
+              <br />
+              已经摆上 {kept} 件，还空着 {items.length - kept} 个位置。
+            </>
+          ) : (
+            <>
+              从一个比特出发，坐到计算的边界。
+              <br />
+              亮起来的铁轨，是你走过的路。
+            </>
+          )}
         </p>
-        <div className="row">
-          <Button
-            variant="primary"
-            size="lg"
-            data-testid="course-resume"
-            onPointerEnter={() => warmLesson(resume.id)}
-            onFocus={() => warmLesson(resume.id)}
-            onClick={(e) => navigate(lessonRoute(resume.id), fromEvent(e))}
-          >
-            {progress.completed > 0 ? `继续：${resume.id} ${resume.title}` : '从第一个比特开始'}
-          </Button>
-        </div>
-        <p className="map-hero__progress faint" data-testid="home-overall-progress">
-          独立挑战 <span className="mono">{earned.completed} / {earned.total}</span>　检查点 <span className="mono">{progress.completed} / {progress.total}</span>
-          {progress.autoCompleted > 0 ? `（其中 ${progress.autoCompleted} 项看过演示）` : ''}
-        </p>
+        <Button variant="primary" size="lg" data-testid="course-resume" onPointerEnter={() => warmLesson(nextAct)} onFocus={() => warmLesson(nextAct)} onClick={(e) => board(next.id, fromEvent(e))}>
+          {progress.completed ? '继续' : '出发'}：{next.title}
+        </Button>
+        <dl className="atlas-sum" data-testid="home-overall-progress">
+          <div><dt>大关</dt><dd className="mono">{earned.completed} / {earned.total}</dd></div>
+          <div><dt>检查点</dt><dd className="mono">{progress.completed} / {progress.total}</dd></div>
+          <div><dt>应用</dt><dd className="mono">{apps.completed} / {apps.total}</dd></div>
+        </dl>
+        {progress.autoCompleted > 0 ? <p className="map-hero__progress faint">其中 {progress.autoCompleted} 个检查点是看演示走完的，亮紫色</p> : null}
       </section>
 
-      <div className="map-controls" role="group" aria-label="芯片视角">
-        <button
-          type="button"
-          disabled={still}
-          onClick={() => {
-            setPaused(!paused);
-            setManual(null);
-          }}
-        >
-          {still ? '动效已减弱' : paused ? '▶ 继续巡视' : 'Ⅱ 暂停巡视'}
+      <Card mark={shelf ? null : mark} piece={shelf ? (picked ?? niche) : null} opened={Boolean(picked)} items={items} ws={ws} journey={journey} onGo={board} onClose={() => setPicked(null)} />
+
+      <div className="map-controls" role="group" aria-label="旅程图视角">
+        <button type="button" aria-pressed={shelf} data-testid="atlas-shelf" onClick={() => walk(!shelf)}>
+          {shelf ? '看地图' : '看成果架'}
         </button>
         <button
           type="button"
-          aria-pressed={expanded}
           onClick={() => {
-            sfx('relay');
-            if (expanded) reset();
-            else {
-              setManual('layers');
-              setPaused(true);
-              useStageCamera.getState().focus([14, 24, 53], CAMERA.target);
-            }
+            setHeld(false);
+            setTurn((n) => n + 1);
           }}
         >
-          {expanded ? '重新组装' : '拆解芯片'}
-        </button>
-        <button type="button" onClick={reset}>
           视角复位
         </button>
       </div>
-      <div className="map-caption">
-        <span className="mono">{ACT_NAMES[act]}</span>
-        {manual === 'layers' && !hovered ? (
-          <span>金属封装、硅片、互连层和陶瓷基板</span>
-        ) : featured ? (
-          <span data-testid="home-feature" data-world={featured}>
-            <strong style={{ color: 'var(' + WORLD_BY_ID[featured].meta.accentVar + ')' }}>{WORLD_BY_ID[featured].meta.title}</strong>
-            {TAGLINES[featured]}
-          </span>
-        ) : (
-          <span>{act === 'night' ? '已完成的关卡在静息时依然点亮' : '电流正沿键合线进入硅片'}</span>
-        )}
-      </div>
+
+      <nav className="metro" aria-label={shelf ? '成果' : '站点'}>
+        <ol>
+          {LEGS.map((l, li) => (
+            <li key={l.id} style={{ flexGrow: l.chapters.length + l.apps.length + (l.console ? 1 : 0) }} onPointerEnter={() => setLeg(li)} onPointerLeave={() => setLeg(null)}>
+              <span className="metro__leg">{l.title}</span>
+              <ol>
+                {l.chapters.map((id) => {
+                  const c = chapterByStep[id];
+                  const lamp = lampOf(c, ws.completions);
+                  const item = items.find((i) => i.chapterId === id)!;
+                  const name = shelf ? `${item.name}${item.data ? '' : '，还空着'}` : `${c.title}，${LAMP_WORDS[lamp]}`;
+                  return (
+                    <li key={id} data-lit={lamp} style={{ ['--k' as string]: reached(c, ws.completions) } as CSSProperties}>
+                      <button
+                        type="button"
+                        className="metro__stop"
+                        data-testid={shelf ? `relic-${id}` : `stop-${id}`}
+                        data-lamp={shelf ? (item.data ? 'own' : 'dark') : lamp}
+                        data-active={shelf ? (picked ?? niche) === id : mark?.id === id}
+                        style={{ ['--accent' as string]: `var(--w-${c.world})` }}
+                        aria-label={name}
+                        aria-pressed={shelf ? picked === id : undefined}
+                        onPointerEnter={() => (shelf ? setNiche(id) : point({ kind: 'stop', id }))}
+                        onPointerLeave={() => (shelf ? setNiche(null) : setMark(null))}
+                        onFocus={() => (shelf ? setNiche(id) : point({ kind: 'stop', id }))}
+                        onBlur={() => (shelf ? setNiche(null) : setMark(null))}
+                        onClick={(e) => (shelf ? pick(picked === id ? null : id) : board(id, fromEvent(e)))}
+                      />
+                    </li>
+                  );
+                })}
+                {[...(l.console ? ['console'] : []), ...l.apps].map((id) => {
+                  const app = APP_BY_ID[id];
+                  const m: Mark = { kind: app ? 'app' : 'console', id };
+                  return (
+                    <li key={id} data-end>
+                      <button
+                        type="button"
+                        className="metro__end"
+                        data-testid={app ? `app-link-${id}` : 'console-link'}
+                        data-done={app ? appDone(journey, id) : undefined}
+                        data-active={mark?.id === id}
+                        aria-label={app ? `应用：${app.title}` : '发光迷宫游戏机'}
+                        onPointerEnter={() => !shelf && point(m)}
+                        onPointerLeave={() => setMark(null)}
+                        onFocus={() => !shelf && point(m)}
+                        onBlur={() => setMark(null)}
+                        onClick={(e) => alight(id, fromEvent(e))}
+                      />
+                    </li>
+                  );
+                })}
+              </ol>
+            </li>
+          ))}
+        </ol>
+      </nav>
       <nav className="map-index" aria-label="世界列表">
         <ol>
           {WORLDS.map((w) => {
-            const p = challengeProgress(ws,w.id);
-            const open_ = isWorldUnlocked(w.id, ws.completions, ws.unlockMode);
+            const p = chapterProgress(ws, w.id);
             return (
               <li key={w.id}>
                 <button
                   type="button"
                   className="map-index__item"
                   data-testid={`world-link-${w.id}`}
-                  data-locked={!open_}
-                  data-active={w.id === featured}
+                  data-locked={!isWorldUnlocked(w.id, ws.completions, ws.unlockMode)}
+                  data-active={mark?.kind === 'stop' && chapterByStep[mark.id].world === w.id}
                   style={{ ['--accent' as string]: `var(${w.accentVar})` }}
-                  onMouseEnter={() => setHovered(w.id)}
-                  onMouseLeave={() => setHovered(null)}
-                  onFocus={() => setHovered(w.id)}
-                  onBlur={() => setHovered(null)}
-                  onClick={(e) => open(w.id, fromEvent(e))}
+                  onClick={(e) => world(w.id, fromEvent(e))}
                 >
                   <span className="map-index__dot" aria-hidden>
                     <WorldIcon id={w.id} />
                   </span>
                   <span className="map-index__name">{w.title}</span>
-                  <span className="map-index__count mono">
-                    {p.completed}/{p.total}
-                  </span>
+                  <span className="map-index__count mono">{p.completed}/{p.total}</span>
                 </button>
               </li>
             );
@@ -296,5 +285,63 @@ export function AtlasPage({ quality }: { quality: ResolvedQuality }) {
         </ol>
       </nav>
     </main>
+  );
+}
+
+/** Appears on the right only while something is pointed at, focused or opened. */
+function Card({ mark, piece, opened, items, ws, journey, onGo, onClose }: {
+  mark: Mark;
+  piece: string | null;
+  opened: boolean;
+  items: ReturnType<typeof shelve>;
+  ws: ReturnType<typeof useWorkspace.getState>['ws'];
+  journey: ReturnType<typeof useJourney.getState>['journey'];
+  onGo: (id: string, opts?: NavigateOptions) => void;
+  onClose: () => void;
+}) {
+  if (piece) {
+    const item = items.find((i) => i.chapterId === piece)!;
+    const c = chapterByStep[piece];
+    return (
+      <aside className="atlas-card" data-testid="atlas-card" data-live={opened} style={{ ['--accent' as string]: `var(--w-${c.world})` }} key={piece}>
+        <h2>{item.name}</h2>
+        <p>{item.data ? item.caption : `走完「${c.title}」，它就会摆在这里。`}</p>
+        <p className="faint">{c.title}</p>
+        {opened ? (
+          <div className="row">
+            <Button data-testid="relic-go" onClick={(e) => onGo(piece, fromEvent(e))}>去这一关</Button>
+            <Button variant="quiet" onClick={onClose}>放回去</Button>
+          </div>
+        ) : null}
+      </aside>
+    );
+  }
+  if (!mark) return null;
+  if (mark.kind !== 'stop') {
+    const app = APP_BY_ID[mark.id];
+    return (
+      <aside className="atlas-card" data-testid="atlas-card" key={mark.id}>
+        <h2>{app ? app.title : '发光迷宫游戏机'}</h2>
+        <p>{app ? app.pitch : '你造的这些零件，现在一起跑一个游戏。'}</p>
+        <p className="faint">{app ? (appDone(journey, app.id) ? '已经玩通' : '点一下走进去') : '点一下坐到游戏机前'}</p>
+      </aside>
+    );
+  }
+  const c = chapterByStep[mark.id];
+  const n = c.stepIds.filter((id) => ws.completions[id]).length;
+  return (
+    <aside className="atlas-card" data-testid="atlas-card" style={{ ['--accent' as string]: `var(--w-${c.world})` }} key={mark.id}>
+      <h2>{c.title}</h2>
+      <p>{c.story!.thread}</p>
+      <dl>
+        <dt>留下的问题</dt>
+        <dd>{c.story!.leaves}</dd>
+      </dl>
+      <p className="atlas-card__foot">
+        <span className="atlas-card__world">{WORLD_BY_ID[c.world].meta.title}</span>
+        <span className="mono">{n} / {c.stepIds.length} 幕</span>
+        <span>{LAMP_WORDS[lampOf(c, ws.completions)]}</span>
+      </p>
+    </aside>
   );
 }

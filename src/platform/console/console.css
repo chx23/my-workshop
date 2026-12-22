@@ -30,10 +30,10 @@
   font-size: var(--t-sm);
   bottom: calc(var(--rail) + 21px);
 }
-.console .map-caption span:first-child {
+.console .map-caption > span:first-child {
   white-space: nowrap;
 }
-.console .map-caption span:last-child {
+.console .map-caption > span:last-child {
   text-overflow: ellipsis;
   white-space: nowrap;
   overflow: hidden;
@@ -349,9 +349,6 @@
   }
   .opening .btn {
     padding-inline: 12px;
-  }
-  .console .map-caption span:last-child {
-    display: none;
   }
   .console {
     --margin: 30px;

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as T from 'three';
 import type { Direction, MazeFrame } from '../../worlds/registry.ts';
 import { useBenchDrag } from '../three/useBenchDrag.ts';
@@ -64,6 +65,13 @@ function Ring({ p, r, w, color, lit = false }: { p: V3; r: number; w: number; co
     </mesh>
   );
 }
+
+// Cut marks on the two keys, a lens and a way back: words this small could not be read from the hall.
+const KEY_INK = new T.MeshBasicMaterial({ color: '#0a101b' });
+const KEY_MARKS = [
+  mergeGeometries([new T.RingGeometry(0.13, 0.19, 32).translate(-0.05, 0.05, 0), new T.PlaneGeometry(0.24, 0.07).rotateZ(-Math.PI / 4).translate(0.16, -0.16, 0)]),
+  mergeGeometries([new T.RingGeometry(0.16, 0.225, 32, 1, -Math.PI * 0.75, Math.PI * 1.5), new T.CircleGeometry(0.13, 3).rotateZ(-0.25).translate(-0.15, 0.18, 0)]),
+];
 
 // The serial plate is a local texture, retained for all visits to the machine.
 const decals = new Map<string, T.CanvasTexture>();
@@ -300,8 +308,8 @@ export function Housing({
       {screws.map(([x, z], i) => (
         <Knob key={i} p={[x, 0.61, z]} h={0.075} r={0.132} color={silver} />
       ))}
-      <Ink text="CS  /  16" w={2.75} p={[-5.38, 0.627, -2.39]} color={COLORS.ink} />
-      <Ink text="PX—06" w={2.92} p={[5.34, 0.627, -2.39]} />
+      <Ink text="CS / 16" w={4.1} p={[-5.38, 0.627, -2.41]} color={COLORS.ink} />
+      <Ink text="PX—06" w={4.1} p={[5.34, 0.627, -2.41]} />
       <Ink text="MATRIX   16 × 16" w={3.01} p={[0, 0.624, 4.112]} />
       <Stick active={active} move={move} dir={dir} take={take} />
       {(
@@ -350,7 +358,7 @@ export function Housing({
           <Ring p={[0, 0.066, 0]} r={0.655} w={0.046} color={STEEL} />
           <Knob p={[0, 0.157, 0]} r={0.555} h={0.204} color={color} lit />
           <Ring p={[0, 0.247, 0]} r={0.481} w={0.033} color={color} lit />
-          <Ink text={i ? 'BACK' : 'SCAN'} w={1.44} p={[0, 0.276, 0]} color={black} />
+          <mesh position={[0, 0.262, 0]} rotation={[-Math.PI / 2, 0, 0]} geometry={KEY_MARKS[i]} material={KEY_INK} raycast={() => undefined} />
         </group>
       ))}
       <Knob p={[-5.33, 0.63, -1.99]} r={0.066} h={0.04} color={COLORS.green} lit />

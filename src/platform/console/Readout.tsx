@@ -5,7 +5,7 @@ import { Button } from '../ui/kit.tsx';
 import { arrows, coordinate, methods, distance, type Strategy, type Machine, type Snapshot } from './search.ts';
 import { hex, type Probe } from './Interior.tsx';
 import { routes, titles, type Replay, type Session } from './session.ts';
-import { challengeByStep } from '../challenges.ts';
+import { chapterByStep } from '../chapters.ts';
 import { warmLesson } from '../catalog.ts';
 import { lessonRoute, navigate } from '../router.ts';
 
@@ -14,7 +14,7 @@ const topics = [
   '第 8 次作业　迷宫搜索',
   '第 1 章　像素与颜色',
   '第 2 章　内存映射 I/O',
-  '第 2 章　指令周期',
+  '第 2 章　机器周期',
   '第 5 章　编译与语法树',
   '第 1 章　门电路与进位',
 ];
@@ -237,7 +237,7 @@ export function Readout(props: Props) {
           <p data-testid="phase-state">
             <strong>{['取指', '译码', '执行'][phase]}</strong>　PC {hex(current.pc)}
             <br />
-            {current.summary}
+            {current.summary.replace(/^(FETCH|DECODE|EXECUTE): /, '')}
           </p>
           <p>
             该地址的颜色编号　<strong>{phase === 2 ? write.after : write.before}</strong>
@@ -263,7 +263,7 @@ export function Readout(props: Props) {
               ))}
           </pre>
           <p>
-            编译器计算地址，再生成 <code>{write.asm}</code>。
+            编译器把这一行翻译成几条指令：前面几条用 x、y 算地址，最后一条 <code>{write.asm}</code> 写进显存。运行时由 CPU 一条条执行。
           </p>
         </>
       )}
@@ -322,7 +322,7 @@ export function Readout(props: Props) {
             navigate(lessonRoute(id));
           }}
         >
-          挑战 {id}　{challengeByStep[id].title}
+          {id}　{chapterByStep[id].title}
         </button>
       </div>
     </section>

@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { ALL_LESSONS, LESSON_BY_ID, WORLD_BY_ID } from '../catalog.ts';
 import { computeTrackProgress } from '../contracts.ts';
-import { challengeProgress } from '../challenges.ts';
+import { APP_BY_ID } from '../apps.ts';
+import { chapterProgress } from '../chapters.ts';
+import { emptyJourney, parseJourney, useJourney, type Journey } from '../journey.ts';
+import { saveNow } from '../pending.ts';
+import { appProgress } from '../journeys.ts';
 import { fromEvent, navigate, type Route } from '../router.ts';
 import { exportWorkspaceJson, importWorkspaceJson } from '../storage.ts';
-import { useWorkspace } from '../store.ts';
+import { useWorkspace, saveWorkspaceNow } from '../store.ts';
 import { usePrefs } from '../audio/prefs.ts';
 import { Button, Modal, Segmented, toast } from '../ui/kit.tsx';
 
@@ -117,15 +121,27 @@ export function TopBar({ route }: { route: Route }) {
     };
   }, [menuOpen]);
   const fileRef = useRef<HTMLInputElement>(null);
-  const earned = challengeProgress(ws);
+  const earned = chapterProgress(ws);
+  const journey = useJourney((s) => s.journey);
+  const apps = appProgress(journey);
   const progress = computeTrackProgress(ALL_LESSONS, ws.completions);
 
-  const world = route.name !== 'map' ? WORLD_BY_ID[route.world].meta : null;
+  const world = route.name === 'world' || route.name === 'level' ? WORLD_BY_ID[route.world].meta : null;
   const lesson = route.name === 'level' ? LESSON_BY_ID[route.lessonId] : null;
+
+  /** The course is on the disk before the new journey tells the other tabs to start again from there. */
+  const startOver = (course: () => void, next: Journey) => {
+    course();
+    saveWorkspaceNow();
+    useJourney.getState().replace(next);
+  };
 
   const doExport = () => {
     setMenuOpen(false);
-    const blob = new Blob([exportWorkspaceJson(ws)], { type: 'application/json' });
+    // work of the last half second is still on its way to the save
+    saveNow();
+    const file = { ...JSON.parse(exportWorkspaceJson(useWorkspace.getState().ws)), journey: useJourney.getState().journey };
+    const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -136,13 +152,20 @@ export function TopBar({ route }: { route: Route }) {
   };
 
   const doImport = async (file: File) => {
-    const result = importWorkspaceJson(await file.text());
-    if (result.ok) {
-      replace(result.value);
-      toast('存档已导入', 'success');
-    } else {
-      toast(`导入失败：${result.error}`, 'error');
+    const text = await file.text();
+    const result = importWorkspaceJson(text);
+    // Files saved before v7 have no journey; what the player carries now is kept.
+    const carried = result.ok ? (JSON.parse(text) as { journey?: unknown }).journey : undefined;
+    const journeyRead = carried === undefined ? null : parseJourney(carried);
+    // both halves are read before either is replaced
+    const error = !result.ok ? result.error : journeyRead && !journeyRead.ok ? journeyRead.error : null;
+    if (error !== null || !result.ok) {
+      toast(`导入失败，现在的进度没有动：${error}`, 'error');
+      return;
     }
+    saveNow();
+    startOver(() => replace(result.value), journeyRead?.ok ? journeyRead.value : useJourney.getState().journey);
+    toast('存档已导入', 'success');
   };
 
   return (
@@ -172,6 +195,14 @@ export function TopBar({ route }: { route: Route }) {
             </button>
           </>
         ) : null}
+        {route.name === 'app' ? (
+          <>
+            <span className="topbar__sep" aria-hidden>
+              /
+            </span>
+            <span className="topbar__crumb topbar__crumb--here">{APP_BY_ID[route.appId].title}</span>
+          </>
+        ) : null}
         {lesson ? (
           <>
             <span className="topbar__sep" aria-hidden>
@@ -185,13 +216,16 @@ export function TopBar({ route }: { route: Route }) {
       </nav>
       <div className="topbar__right">
         {world && <button type="button" className="topbar__crumb" onClick={e=>navigate({name:'map',view:'play/maze'},fromEvent(e))}>返回游戏机</button>}
-        <div className="topbar__progress" data-testid="topbar-progress-badge" title="独立挑战与已验证检查点（含演示）">
+        <div className="topbar__progress" data-testid="topbar-progress-badge" title="大关与应用只算自己通过的；检查点包含看演示走完的">
           <ProgressRing percent={earned.percent} />
           <span>
-            独立挑战 <span className="mono">{earned.completed}/{earned.total}</span>
+            大关 <span className="mono">{earned.completed}/{earned.total}</span>
           </span>
           <span className="topbar__count" key={progress.completed}>
             检查点 <span className="mono">{progress.completed}/{progress.total}</span>
+          </span>
+          <span>
+            应用 <span className="mono">{apps.completed}/{apps.total}</span>
           </span>
         </div>
         <Segmented
@@ -316,7 +350,7 @@ export function TopBar({ route }: { route: Route }) {
                 variant="primary"
                 data-testid="confirm-reset-btn"
                 onClick={() => {
-                  resetProgress();
+                  startOver(resetProgress, emptyJourney);
                   setConfirmReset(false);
                   setMenuOpen(false);
                   toast('进度已清空');

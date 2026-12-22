@@ -7,6 +7,8 @@ export type { SoundName, VoiceOptions };
 // device in the first pointerdown otherwise blocks that paint on cold start.
 type OutputContext = AudioContext & { setSinkId: (id: string) => Promise<void> };
 const MIX_GAIN = 1.9;
+/** What is left of the score while something else asks to be heard. */
+const HUSHED = 0.12;
 const QUIET_GAP: Partial<Record<SoundName, number>> = {
   hover: 0.13, pluck: 0.065, tick: 0.044, whoosh: 0.16, arrive: 0.16, swell: 1.7, wall: 0.10,
 };
@@ -23,6 +25,7 @@ export class SoundEngine {
   private hidden = false;
   private place = 'map';
   private depth = 0;
+  private hushed = false;
   private sleepTimer?: number;
 
   constructor(private prefs: Prefs) {}
@@ -56,6 +59,7 @@ export class SoundEngine {
     this.music = ctx.createGain();
     this.effects = ctx.createGain();
     this.duck = ctx.createGain();
+    this.duck.gain.value = this.hushed ? HUSHED : 1;
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -12;
     limiter.ratio.value = 8;
@@ -103,6 +107,15 @@ export class SoundEngine {
     }
   }
 
+  /** The score steps back for as long as something on the page has to be listened to. */
+  hush(on: boolean) {
+    this.hushed = on;
+    if (!this.ctx) return;
+    const g = this.duck.gain, t = this.ctx.currentTime;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(on ? HUSHED : 1, t, on ? 0.04 : 0.4);
+  }
+
   setPlace(place: string) {
     this.place = place;
     this.orchestra?.mix(place, this.depth);
@@ -119,7 +132,7 @@ export class SoundEngine {
     const t = ctx.currentTime;
     if (t - (this.last.get(name) ?? -1e3) < (QUIET_GAP[name] ?? 0.028)) return;
     this.last.set(name, t);
-    if (name === 'success' || name === 'error' || name === 'whoosh') {
+    if (!this.hushed && (name === 'success' || name === 'error' || name === 'whoosh')) {
       const g = this.duck.gain;
       g.cancelScheduledValues(t);
       g.setTargetAtTime(0.42, t, 0.028);

@@ -8,7 +8,7 @@ import { create } from 'zustand';
  *   4  everything: polished reflective floor, focus blur on cinematic shots, live shadows, full DPR
  *   3  no focus blur
  *   2  no floor reflections
- *   1  shadows frozen (the shadow map stops re-rendering every frame)
+ *   1  shadows frozen (the shadow map stops re-rendering every frame), no contact shading
  *   0  pixel ratio held at 1.25
  *
  * Shadows themselves never switch on or off while a Stage is mounted: three.js keys every lit
@@ -49,14 +49,17 @@ export interface FxFlags {
   /** Re-render the shadow map every frame (off: frozen after the first frames). */
   readonly liveShadows: boolean;
   readonly focusBlur: boolean;
+  /** Contact shading in rooms that ask for it. */
+  readonly occlusion: boolean;
   readonly fullDpr: boolean;
 }
 
 export function fxFlags(level: number, high: boolean, lite: boolean, heavy: boolean): FxFlags {
-  if (!high) return { reflections: false, shadows: false, liveShadows: false, focusBlur: false, fullDpr: false };
+  if (!high) return { reflections: false, shadows: false, liveShadows: false, focusBlur: false, occlusion: false, fullDpr: false };
   return {
     focusBlur: level >= 4,
     reflections: level >= 3 && !lite && !heavy,
+    occlusion: level >= 2 && !lite,
     shadows: true,
     liveShadows: level >= 2 && !heavy,
     fullDpr: level >= 1,

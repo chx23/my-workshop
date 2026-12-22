@@ -1,31 +1,53 @@
-import { useWheelReturn } from '../transition/useDepthWheel.ts';
-import { LevelTools } from './LevelTools.tsx';
-import { motionReduced } from '../transition/runtime.ts';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useAutoSolveRunner, type AutoSolveSpeed } from '../autoSolve.ts';
-import { LESSON_BY_ID, WORLD_BY_ID, getLevelLoader, getMissingPrerequisites, getNextLesson, warmLesson } from '../catalog.ts';
-import type { GradeResult, LessonMeta, LevelModule, LevelPhase, ResolvedQuality } from '../contracts.ts';
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useAutoSolveRunner } from '../autoSolve.ts';
+import { usePrefs } from '../audio/prefs.ts';
+import { sfx } from '../audio/sfx.ts';
+import { LESSON_BY_ID, WORLD_BY_ID, getLevelLoader, getMissingPrerequisites, warmLesson } from '../catalog.ts';
+import { chapterByStep, type ChapterMeta } from '../chapters.ts';
+import type { ActView, ChapterView, KeepsakeSpot, GradeResult, LessonMeta, LevelModule, LevelPhase, ResolvedQuality } from '../contracts.ts';
+import { useJourney, type Relic } from '../journey.ts';
+import { stopAfter } from '../journeys.ts';
 import { toAutoSolveSteps } from '../level/runLevel.ts';
-import {challengeByStep} from '../challenges.ts';
 import { linksFor } from '../links.ts';
+import { onSaveNow } from '../pending.ts';
+import { carriedInto, fits, type Carried, type RelicKind } from '../relics.ts';
 import { fromEvent, lessonRoute, navigate } from '../router.ts';
 import { autoDraftKey, useWorkspace } from '../store.ts';
+import { COLORS, ChipBlock, DieFloor, Label, PulseRing } from '../three/primitives.tsx';
+import { useStageCamera } from '../three/Stage.tsx';
 import { Stage } from '../three/Surface.tsx';
-import { sfx } from '../audio/sfx.ts';
-import { Burst, COLORS, ChipBlock, DieFloor, Label, PulseRing } from '../three/primitives.tsx';
-import { splitProse } from '../ui/prose.ts';
-import { Button, ChipPanel, Segmented, Tabs, toast } from '../ui/kit.tsx';
+import { motionReduced } from '../transition/runtime.ts';
+import { useWheelReturn } from '../transition/useDepthWheel.ts';
+import { Button, Tabs, toast } from '../ui/kit.tsx';
+import { ActLine } from './ActLine.tsx';
+import { LevelTools } from './LevelTools.tsx';
+import { AutoBar, Celebration, GradeCard, Prose, useIntroCaption } from './LevelParts.tsx';
 
 const DRAFT_PREFIX = 'v3:';
 const DEFAULT_CAMERA = { position: [8, 8, 12] as const, target: [0, 0.5, 0] as const };
 
+const Keepsake = lazy(() => import('../three/kit/Keepsake.tsx').then((m) => ({ default: m.Keepsake })));
+
+/** Close in front of a keepsake, a little above it. */
+function lookingAt({ position: [x, y, z], rotation, scale = 1 }: KeepsakeSpot) {
+  const turn = rotation?.[1] ?? 0;
+  return {
+    position: [x + Math.sin(turn) * 5.4 * scale, y + 2.2 * scale, z + Math.cos(turn) * 5.4 * scale] as const,
+    target: [x, y + 1.15 * scale, z] as const,
+  };
+}
+
 /* ------------------------------------------------------------------ */
+
+/** Loaded acts. A chapter moves from one to the next without a loading screen in between. */
+const loaded = new Map<string, LevelModule>();
 
 export function LevelPage({ lessonId, quality }: { lessonId: string; quality: ResolvedQuality }) {
   const lesson = LESSON_BY_ID[lessonId];
+  const chapter = chapterByStep[lessonId];
   const loader = getLevelLoader(lessonId);
   useWheelReturn(lessonId, () => navigate({name:'world',world:lesson.world}));
-  const [mod, setMod] = useState<{ id: string; module: LevelModule } | null>(null);
+  const [ready, arrived] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const epoch = useWorkspace((s) => s.epoch);
   const setActive = useWorkspace((s) => s.setActive);
@@ -37,18 +59,25 @@ export function LevelPage({ lessonId, quality }: { lessonId: string; quality: Re
     setActive(lesson.world, lesson.id);
   }, [lesson, setActive]);
 
+  // The act on stage first, then its neighbours, so the hand-over never waits.
   useEffect(() => {
     let alive = true;
     setError(null);
-    if (!loader) return;
-    loader()
-      .then((m) => alive && setMod({ id: lessonId, module: m }))
+    const fetchAct = async (id: string) => {
+      const load = getLevelLoader(id);
+      if (!load || loaded.has(id)) return;
+      loaded.set(id, await load());
+      if (alive) arrived((n) => n + 1);
+    };
+    fetchAct(lessonId)
+      .then(() => Promise.all(chapter.stepIds.map((id) => fetchAct(id).catch(() => undefined))))
       .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)));
     return () => {
       alive = false;
     };
-  }, [lessonId, loader]);
+  }, [lessonId, chapter]);
 
+  const module = loaded.get(lessonId);
   if (missing.length > 0) return <LockedLesson lesson={lesson} quality={quality} missing={missing} />;
   if (!loader) return <UnderConstruction lesson={lesson} quality={quality} />;
   if (error) {
@@ -61,7 +90,7 @@ export function LevelPage({ lessonId, quality }: { lessonId: string; quality: Re
       </main>
     );
   }
-  if (!mod || mod.id !== lessonId) {
+  if (!module) {
     return (
       <main className="page page--level">
         <div className="level-loading" aria-live="polite">
@@ -70,12 +99,13 @@ export function LevelPage({ lessonId, quality }: { lessonId: string; quality: Re
       </main>
     );
   }
-  return <LevelRuntime key={`${lessonId}:${epoch}`} module={mod.module} lesson={lesson} quality={quality} />;
+  return <LevelRuntime key={`${lessonId}:${epoch}`} module={module} lesson={lesson} chapter={chapter} quality={quality} ready={ready} />;
 }
 
 /* ------------------------------------------------------------------ */
 
-function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson: LessonMeta; quality: ResolvedQuality }) {
+/** `ready` counts the acts of the chapter that have loaded: neighbours arrive after the act on stage. */
+function LevelRuntime({ module, lesson, chapter, quality, ready }: { module: LevelModule; lesson: LessonMeta; chapter: ChapterMeta; quality: ResolvedQuality; ready: number }) {
   const ws = useWorkspace((s) => s.ws);
   const saveDraft = useWorkspace((s) => s.saveDraft);
   const complete = useWorkspace((s) => s.complete);
@@ -83,14 +113,26 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   const world = WORLD_BY_ID[lesson.world].meta;
   const draftKey = DRAFT_PREFIX + lesson.id;
 
-  const challenge = challengeByStep[lesson.id];
-  const step = challenge.stepIds.indexOf(lesson.id);
-  const previous = challenge.stepIds[step-1];
+  const step = chapter.stepIds.indexOf(lesson.id);
+  const previous = chapter.stepIds[step-1];
+  const nextAct = chapter.stepIds[step+1];
   const previousKey = DRAFT_PREFIX + previous;
   const ownedDraft = (key:string) => ws.drafts[autoDraftKey(key)]===true ? ws.drafts['manual:'+key] : ws.drafts[key];
   const withParts = (draft:unknown) => module.inheritDraft && previous && ws.completions[previous]?.origin==='user'
     ? module.inheritDraft(ownedDraft(previousKey),draft) : draft;
   const [state, setState] = useState(() => module.createInitialState(ws.drafts[autoDraftKey(draftKey)]===true ? ws.drafts[draftKey] : withParts(ws.drafts[draftKey])));
+  // the draft is written again shortly after the level opens: what the level can no longer read is set aside first
+  useLayoutEffect(() => {
+    const { drafts } = useWorkspace.getState().ws;
+    // the player's own work may stand behind a demonstration
+    const notes = [draftKey, 'manual:' + draftKey].map((key) => {
+      const note = module.outgrown?.(drafts[key]);
+      if (note && !('kept:' + key in drafts)) saveDraft('kept:' + key, drafts[key], false);
+      return note;
+    });
+    const note = notes.find(Boolean);
+    if (note) toast(note);
+  }, [module, draftKey, saveDraft]);
   const attempt = useRef(0);
   const personal = useRef(ownedDraft(draftKey));
   const stateRef = useRef(state);
@@ -100,6 +142,9 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   const [hintsShown, setHintsShown] = useState(0);
   const [panelTab, setPanelTab] = useState<'task' | 'hints' | 'course'>('task');
   const [collapsed, setCollapsed] = useState(false);
+  const editorOpen = usePrefs((s) => s.editor);
+  const setEditor = usePrefs((s) => s.setEditor);
+  const folded = Boolean(module.editor) && !editorOpen;
   const [payoff, setPayoff] = useState(false);
   const [replay, setReplay] = useState(0);
   const [fails, setFails] = useState(0);
@@ -108,6 +153,8 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
   /* every lesson has a demo; a sandbox shows the button only if its module scripts one */
   const hasDemo = useMemo(() => lesson.kind === 'lesson' || module.autoSolve(module.createInitialState()).length > 0, [lesson.kind, module]);
   const autoPlaying = auto.status === 'running';
+  /** A demonstration is on or has just ended: the card keeps to its goal, what there is to see is behind it. */
+  const showing = auto.status !== 'idle' && auto.status !== 'cancelled';
 
   // Inspecting or modifying a worked example never changes its origin.
   const apply = useCallback(
@@ -140,7 +187,9 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
     const epoch = useWorkspace.getState().epoch;
     window.addEventListener('beforeunload', flushDraft, true);
     window.addEventListener('pagehide', flushDraft, true);
+    const forget = onSaveNow(flushDraft);
     return () => {
+      forget();
       attempt.current++;
       window.removeEventListener('beforeunload', flushDraft, true);
       window.removeEventListener('pagehide', flushDraft, true);
@@ -189,11 +238,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           ...(result.stars !== undefined ? { stars: result.stars } : {}),
           summary: result.summary,
         });
-        if (step===0 && challenge.stepIds.length>1 && origin==='user') {
-          flushDraft();
-          toast('第一步完成，继续「'+challenge.title+'」', 'success');
-          navigate(lessonRoute(challenge.stepIds[1]));
-        } else setPayoff(true);
+        setPayoff(true);
         sfx('success');
       } else if (!result.passed) {
         sfx('error');
@@ -226,9 +271,57 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
     markIntroSeen(lesson.id);
   }, [lesson.id, markIntroSeen]);
 
-  const next = getNextLesson(lesson.id, ws.completions);
   const done = ws.completions[lesson.id];
-  const viewProps = { state, dispatch, phase, quality, autoPlaying, grade, lesson };
+  const { drafts, completions } = ws;
+  // The other acts of the chapter, as the player left them. A shared scene shows them in the same room.
+  const others = useMemo<readonly ActView[]>(
+    () =>
+      chapter.stepIds.map((id) => {
+        const key = DRAFT_PREFIX + id;
+        const draft = drafts[autoDraftKey(key)] === true ? drafts['manual:' + key] : drafts[key];
+        const m = id === lesson.id ? undefined : loaded.get(id);
+        return { id, title: LESSON_BY_ID[id].title, state: m?.stageKey ? m.createInitialState(draft) : undefined, record: completions[id] };
+      }),
+    // `loaded` fills in while the first act is played, which `ready` reports
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chapter, lesson.id, drafts, completions, ready]
+  );
+  const journey = useJourney((s) => s.journey);
+  const carried = useMemo(() => carriedInto(chapter.id, journey), [chapter.id, journey]);
+  const chapterView = useMemo<ChapterView>(
+    () => ({
+      carried,
+      acts: others.map((a) => (a.id === lesson.id ? { ...a, state } : a)),
+      index: step,
+      handingOver: payoff && nextAct !== undefined,
+      closing: payoff && nextAct === undefined,
+      replay,
+    }),
+    [carried, others, lesson.id, state, step, payoff, nextAct, replay]
+  );
+  // The keepsake follows the closing scene: the player may still change it before leaving.
+  const keep = useJourney((s) => s.keep);
+  const relic = useMemo<Relic | null>(
+    () => (chapterView.closing && module.relic ? module.relic(chapterView.acts.map((a) => a.state)) : null),
+    [chapterView, module]
+  );
+  // only what changed here is written: news from another tab must not send this one's version back again
+  const kept = useRef('');
+  useEffect(() => {
+    if (!relic || autoOrigin.current) return;
+    const text = JSON.stringify(relic);
+    if (text === kept.current) return;
+    kept.current = text;
+    keep(chapter.id, relic);
+  }, [relic, keep, chapter.id]);
+
+  const { arrive, leave } = module.keepsakes ?? {};
+  const opening = useMemo(() => (step === 0 && carried && arrive ? lookingAt(arrive) : undefined), [step, carried, arrive]);
+  useEffect(() => {
+    if (chapterView.closing && module.closing) useStageCamera.getState().focus(module.closing.position, module.closing.target);
+  }, [chapterView.closing, module]);
+
+  const viewProps = { state, dispatch, phase, quality, autoPlaying, grade, lesson, chapter: chapterView };
   const Scene = module.Scene;
   const Panel = module.Panel;
   const camera = module.camera ?? DEFAULT_CAMERA;
@@ -267,7 +360,10 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
       data-phase={phase}
       data-auto={autoPlaying}
       data-collapsed={collapsed}
+      data-folded={module.layout === 'workspace' && (folded || chapterView.closing)}
       data-passed={payoff}
+      data-closing={chapterView.closing}
+      data-room={module.set?.id}
       style={{ ['--accent' as string]: `var(${world.accentVar})` }}
     >
       <div className="level-stage" data-guide="level-stage" data-flash={fails > 0 ? `fail-${fails % 2}` : undefined}>
@@ -279,11 +375,22 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           onIntroDone={finishIntro}
           ariaLabel={`${lesson.title}：三维演示`}
           testId="level-stage"
-          fx={module.layout === 'workspace' ? 'lite' : 'full'}
+          fx={module.layout === 'workspace' && !module.editor ? 'lite' : 'full'}
+          set={module.set}
+          glide={0.42}
+          from={opening}
+          continuity={module.stageKey ? `${module.stageKey}:${useWorkspace.getState().epoch}` : undefined}
         >
-          <Scene key={replay} {...viewProps} />
-          {payoff && !motionReduced() ? <Celebration trigger={done?.completedAt} color={COLORS.world[lesson.world]} /> : null}
-          {fails > 0 ? <PulseRing key={fails} position={[0, 0.06, 0]} color={COLORS.coral} radius={4.5} trigger={fails} /> : null}
+          <Scene key={module.stageKey ?? replay} {...viewProps} />
+          <Suspense fallback={null}>
+            {carried && arrive ? <Keepsake key="arrive" {...arrive} kind={carried.kind} data={carried.data} name={carried.name} own={carried.own} /> : null}
+            {relic && leave && fits(chapter.id, relic.kind, relic.data) ? <Keepsake key="leave" {...leave} rise kind={relic.kind as RelicKind} data={relic.data} name={chapter.story!.relic} /> : null}
+          </Suspense>
+          {/* a chapter's room is wider than one act: the show happens where the camera is looking */}
+          <group position={module.set ? [camera.target[0], 0, 0] : [0, 0, 0]}>
+            {payoff && !motionReduced() ? <Celebration trigger={done?.completedAt} color={COLORS.world[lesson.world]} /> : null}
+            {fails > 0 ? <PulseRing key={fails} position={[0, 0.06, 0]} color={COLORS.coral} radius={4.5} trigger={fails} /> : null}
+          </group>
         </Stage>
       </div>
 
@@ -292,7 +399,8 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
           {lesson.kind === 'sandbox' ? '沙盒' : lesson.id}
         </span>
         <div className="level-hud__text">
-          <h1 className="level-hud__title">{challenge.title}{challenge.stepIds.length>1 && <small>　{step+1}/2</small>}</h1>
+          <h1 className="level-hud__title">{chapter.title}</h1>
+          <ActLine chapter={chapter} current={lesson.id} />
           <p className="level-hud__sub">
             {lesson.subtitle}
             <span className="level-hud__ref faint">{lesson.courseRef}</span>
@@ -318,14 +426,13 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
       ) : null}
 
       {phase !== 'intro' && !payoff && (
-        <LevelTools camera={camera} collapsed={collapsed} onToggle={() => setCollapsed((v) => !v)} workspace={module.layout === 'workspace'} />
+        <LevelTools camera={camera} collapsed={collapsed} onToggle={() => setCollapsed((v) => !v)} workspace={module.layout === 'workspace'} editor={module.editor ? { name: module.editor, open: editorOpen, toggle: () => setEditor(!editorOpen) } : undefined} />
       )}
       <aside id="task-panel" inert={collapsed || payoff || phase === 'intro'} className="level-side chip chip--strong" aria-label="任务与提示">
         <div className="chip__body">
           {actions}
-          {autoOrigin.current && <small className="faint">演示副本 · 此处编辑和验证不计入独立挑战</small>}
-          {challenge.stepIds.length>1 && <div className="checkpoint-tabs">{challenge.stepIds.map((id,i)=><Button key={id} size="sm" disabled={id===lesson.id || (ws.unlockMode==='guided' && !!getMissingPrerequisites(LESSON_BY_ID[id],ws.completions).length)} onClick={()=>navigate(lessonRoute(id))}>{i+1}　{LESSON_BY_ID[id].title}</Button>)}</div>}
-          {auto.status !== 'idle' && auto.status !== 'cancelled' ? (
+          {autoOrigin.current && <small className="faint">这是演示副本，在这里编辑和提交不算自己完成</small>}
+          {showing ? (
             <AutoBar
               sandbox={lesson.kind === 'sandbox'}
               status={auto.status}
@@ -347,22 +454,23 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
             tabs={[
               { value: 'task', label: '任务' },
               { value: 'hints', label: `提示 ${hintsShown}/3`, testId: 'hints-tab' },
-              ...(module.brief.contrast ? [{ value: 'course' as const, label: '对照课本' }] : []),
+              ...(module.brief.contrast ? [{ value: 'course' as const, label: '对照课件' }] : []),
             ]}
           />
           <div className="level-side__body">
             {panelTab === 'task' ? (
               <div className="stack">
+                {step === 0 && chapter.story && !showing ? <Opening question={chapter.story.opens} carried={carried} /> : null}
                 <p className="level-goal"><Prose text={module.brief.goal} /></p>
-                {module.brief.steps ? (
+                {module.brief.steps && !showing ? (
                   <ol className="level-steps">
                     {module.brief.steps.map((s) => (
                       <li key={s}><Prose text={s} /></li>
                     ))}
                   </ol>
                 ) : null}
-                {module.intro?.length && !autoPlaying ? <Button size="sm" onClick={()=>setPhase('intro')} data-testid="play-intro">观看开场讲解</Button>:null}
-                <CrossLinks lessonId={lesson.id} />
+                {module.intro?.length && !showing ? <Button size="sm" onClick={()=>setPhase('intro')} data-testid="play-intro">观看开场讲解</Button>:null}
+                {showing ? null : <CrossLinks lessonId={lesson.id} />}
               </div>
             ) : null}
             {panelTab === 'hints' ? (
@@ -387,7 +495,7 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
             {panelTab === 'course' && module.brief.contrast ? (
               <div className="stack level-contrast">
                 <div>
-                  <h3>课本上</h3>
+                  <h3>课件和教材里</h3>
                   <p><Prose text={module.brief.contrast.course} /></p>
                 </div>
                 <div>
@@ -400,17 +508,23 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
         </div>
       </aside>
 
-      <section className="level-dock" data-guide="level-dock" inert={phase === 'intro' || payoff} aria-label="操作区">
+      <section id="workspace" className="level-dock" data-guide="level-dock" inert={folded || phase === 'intro' || payoff} aria-label="操作区">
         <Panel key={autoOrigin.current ? 'demo' : 'personal'} {...viewProps} />
       </section>
 
       {payoff ? (
         <Payoff
           lesson={lesson}
+          chapter={chapter}
           takeaway={module.brief.takeaway}
           grade={grade}
           origin={autoOrigin.current ? 'auto' : done?.origin}
-          next={next}
+          relic={relic}
+          leave={leave}
+          onNextAct={nextAct ? () => {
+            flushDraft();
+            navigate(lessonRoute(nextAct));
+          } : null}
           onClose={() => setPayoff(false)}
           onReplay={() => {
             setPayoff(false);
@@ -424,83 +538,6 @@ function LevelRuntime({ module, lesson, quality }: { module: LevelModule; lesson
 }
 
 /* ------------------------------------------------------------------ */
-
-function useIntroCaption(shots: LevelModule['intro']): string | null {
-  const [idx, setIdx] = useState(0);
-  useEffect(() => {
-    if (!shots?.length) return;
-    setIdx(0);
-    let i = 0;
-    let t: number;
-    const tick = () => {
-      i += 1;
-      if (i < shots.length) {
-        setIdx(i);
-        t = window.setTimeout(tick, shots[i].durationMs * 1.35);
-      }
-    };
-    t = window.setTimeout(tick, shots[0].durationMs * 1.35);
-    return () => window.clearTimeout(t);
-  }, [shots]);
-  return shots?.[idx]?.caption ?? null;
-}
-
-function AutoBar({
-  status,
-  sandbox,
-  label,
-  percent,
-  speed,
-  paused,
-  onSpeed,
-  onPause,
-  onStop,
-}: {
-  sandbox: boolean;
-  status: string;
-  label: string;
-  percent: number;
-  speed: AutoSolveSpeed;
-  paused: boolean;
-  onSpeed: (s: AutoSolveSpeed) => void;
-  onPause: () => void;
-  onStop: () => void;
-}) {
-  const ready = status === 'ready_to_submit';
-  return (
-    <div className="autobar" data-testid="auto-solve-bar" data-status={status}>
-      <div className="autobar__row">
-        <span className="autobar__label">
-          {ready ? (sandbox ? '演示完成，接着自己改改看' : '演示完成，点「提交判题」让引擎验证') : paused ? `已暂停：${label}` : label}
-        </span>
-      </div>
-      <div className="autobar__track" aria-hidden>
-        <span style={{ width: `${ready ? 100 : percent}%` }} />
-      </div>
-      {!ready ? (
-        <div className="autobar__row">
-          <Segmented
-            aria-label="演示速度"
-            value={speed}
-            onChange={onSpeed}
-            options={[
-              { value: 0.5, label: '0.5×', testId: 'auto-solve-speed-0.5' },
-              { value: 1, label: '1×', testId: 'auto-solve-speed-1' },
-              { value: 2, label: '2×', testId: 'auto-solve-speed-2' },
-              { value: 4, label: '4×', testId: 'auto-solve-speed-4' },
-            ]}
-          />
-          <Button size="sm" onClick={onPause} data-testid="auto-solve-pause-btn">
-            {paused ? '继续' : '暂停'}
-          </Button>
-          <Button size="sm" variant="quiet" onClick={onStop} data-testid="auto-solve-stop-btn">
-            停止
-          </Button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 /** Lessons in other worlds that show the same idea from another angle. */
 function CrossLinks({ lessonId }: { lessonId: string }) {
@@ -532,68 +569,49 @@ function CrossLinks({ lessonId }: { lessonId: string }) {
   );
 }
 
-function GradeCard({ grade }: { grade: GradeResult }) {
+/** Seconds before a passed act flows into the next one by itself. */
+const HANDOVER_S = 4;
+
+/** How a chapter begins: the question left open by the one before, and what came along from it. */
+function Opening({ question, carried }: { question: string; carried: Carried | null }) {
   return (
-    <div className={`grade grade--${grade.passed ? 'pass' : 'fail'}`} data-testid="submission-banner" role="status">
-      <p className="grade__summary">{grade.summary}</p>
-      {grade.metrics?.length ? (
-        <div className="row">
-          {grade.metrics.map((m) => (
-            <span key={m.label} className="pill">
-              {m.label} <span className="mono">{m.value}</span>
-            </span>
-          ))}
-        </div>
+    <div className="level-opening" data-testid="chapter-opening">
+      <p>{question}</p>
+      {carried ? (
+        <p className="level-opening__relic" data-testid="carried-relic" data-own={carried.own}>
+          <span>{carried.own ? '你带来了' : '示例'}</span>
+          <strong>{carried.name}</strong>
+          <span>{carried.caption}</span>
+        </p>
       ) : null}
-      <ul className="grade__checks">
-        {grade.checks.map((c, i) => (
-          <li key={`${i}-${c.label}`} data-passed={c.passed} style={{ ['--i' as string]: Math.min(i, 12) }}>
-            <span aria-hidden>{c.passed ? '✓' : '✕'}</span>
-            <span>
-              {c.label}
-              {c.detail ? <span className="faint"> — {c.detail}</span> : null}
-            </span>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }
 
-/** Stay near the floor so the result remains visible from every lesson camera. */
-function Celebration({ trigger, color }: { trigger: unknown; color: string }) {
-  return (
-    <group>
-      <PulseRing position={[0, 0.05, 0]} color={COLORS.gold} radius={4} trigger={trigger} />
-      <DelayedRing delay={0.16} radius={6} color={color} trigger={trigger} />
-      <Burst position={[0, 0.18, 0]} color={COLORS.gold} trigger={trigger} count={32} speed={4.5} size={0.052} life={0.85} gravity={7} />
-    </group>
-  );
-}
-
-function DelayedRing({ delay, ...ring }: { delay: number; radius: number; color: string; trigger: unknown }) {
-  const [fire, setFire] = useState<unknown>(undefined);
-  useEffect(() => {
-    const id = window.setTimeout(() => setFire(ring.trigger), delay * 1000);
-    return () => window.clearTimeout(id);
-  }, [ring.trigger, delay]);
-  return fire === undefined ? null : <PulseRing position={[0, 0.05, 0]} color={ring.color} radius={ring.radius} trigger={fire} />;
-}
-
+/**
+ * One card, two moments. Between acts it is a short breath: what was learned, then on to the next
+ * act (by itself, unless the player stops it). After the last act it is the finale of the chapter.
+ */
 function Payoff({
   lesson,
+  chapter,
   takeaway,
   grade,
   origin,
-  next,
+  relic,
+  leave,
+  onNextAct,
   onClose,
   onReplay,
 }: {
   lesson: LessonMeta;
+  chapter: ChapterMeta;
   takeaway: string;
   grade: GradeResult | null;
   origin?: string;
-  next: LessonMeta | null;
+  relic: Relic | null;
+  leave?: KeepsakeSpot;
+  onNextAct: (() => void) | null;
   onClose: () => void;
   onReplay: () => void;
 }) {
@@ -603,16 +621,31 @@ function Payoff({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   const stars = grade?.stars ?? 0;
-  const steps = challengeByStep[lesson.id].stepIds;
-  const outstanding = useWorkspace(s => steps.find(id => id!==lesson.id && s.ws.completions[id]?.origin !== 'user'));
+  const outstanding = useWorkspace((s) => chapter.stepIds.find((id) => id !== lesson.id && s.ws.completions[id]?.origin !== 'user'));
+  const between = onNextAct !== null;
+  // Only the player's own pass moves on by itself; a watched demonstration waits to be read.
+  const [flowing, setFlowing] = useState(between && origin === 'user' && !motionReduced());
+  const go = useRef(onNextAct);
+  go.current = onNextAct;
+  useEffect(() => {
+    if (!flowing) return;
+    const stay = () => setFlowing(false);
+    const id = window.setTimeout(() => go.current?.(), HANDOVER_S * 1000);
+    // Touching the scene means the player is still looking at it.
+    document.querySelector('.level-stage')?.addEventListener('pointerdown', stay, { once: true });
+    return () => window.clearTimeout(id);
+  }, [flowing]);
+  const nextLesson = between ? LESSON_BY_ID[chapter.stepIds[chapter.stepIds.indexOf(lesson.id) + 1]] : null;
+  const stop = between ? null : stopAfter(chapter.id);
+  const heading = origin === 'auto' ? '演示验证通过' : between ? '这一幕通过' : outstanding ? '本步通过' : '通关';
   return (
-    <div className="payoff" role="dialog" aria-label="通关" data-testid="payoff">
+    <div className="payoff" role="dialog" aria-label={between ? '这一幕通过' : '通关'} data-testid="payoff" data-between={between}>
       <div className="payoff__card chip chip--lg chip--strong">
-        <button autoFocus className="payoff__close instrument-button" type="button" onClick={onClose} aria-label="关闭通关结果">
+        <button autoFocus={!between} className="payoff__close instrument-button" type="button" onClick={onClose} aria-label="关闭通关结果">
           ×
         </button>
         <p className="payoff__code mono">{lesson.id}</p>
-        <h2 className="payoff__title">{origin === 'auto' ? '演示验证通过' : outstanding ? '本步通过' : '通关'}</h2>
+        <h2 className="payoff__title">{heading}</h2>
         {stars > 0 ? (
           <p className="payoff__stars" aria-label={`${stars} 星`}>
             {[1, 2, 3].map((i) => (
@@ -622,27 +655,52 @@ function Payoff({
             ))}
           </p>
         ) : null}
-        {outstanding && <Button onClick={()=>navigate(lessonRoute(outstanding))}>还需独立完成 {outstanding}</Button>}
         <p className="payoff__takeaway">{takeaway}</p>
+        {!between && outstanding ? <Button onClick={() => navigate(lessonRoute(outstanding))}>还需独立完成 {outstanding}</Button> : null}
+        {relic ? (
+          <p className="payoff__relic" data-testid="payoff-relic">
+            <span>你带走了</span>
+            <strong>{chapter.story?.relic}</strong>
+            {relic.caption}
+          </p>
+        ) : null}
+        {!between && chapter.story ? <p className="payoff__leaves">{chapter.story.leaves}</p> : null}
         <div className="row" style={{ justifyContent: 'center' }}>
-          <Button onClick={onReplay}>重新观察</Button>
-          {next ? (
+          {flowing ? (
+            <Button onClick={() => setFlowing(false)} data-testid="stay-btn">
+              先留在这里
+            </Button>
+          ) : (
+            <Button onClick={onReplay}>重新观察</Button>
+          )}
+          {nextLesson ? (
+            <Button
+              variant="primary"
+              autoFocus
+              data-testid="next-lesson-btn"
+              className={flowing ? 'payoff__flow' : undefined}
+              style={{ ['--flow' as string]: `${HANDOVER_S}s` }}
+              onClick={onNextAct ?? undefined}
+            >
+              下一幕：{nextLesson.title}
+            </Button>
+          ) : stop ? (
             <Button
               variant="primary"
               data-testid="next-lesson-btn"
-              onPointerEnter={() => warmLesson(next.id)}
-              onFocus={() => warmLesson(next.id)}
-              onClick={(e) => navigate(lessonRoute(next.id), fromEvent(e))}
+              onPointerEnter={() => stop.route.name === 'level' && warmLesson(stop.route.lessonId)}
+              onFocus={() => stop.route.name === 'level' && warmLesson(stop.route.lessonId)}
+              onClick={(e) => navigate(stop.route, { ...fromEvent(e), ...(relic && leave ? { at: lookingAt(leave).target } : {}) })}
             >
-              下一关：{next.id} {next.title}
+              {stop.route.name === 'level' ? '下一关' : '去玩'}：{stop.label}
             </Button>
           ) : (
             <Button
               variant="primary"
               data-testid="next-lesson-btn"
-              onClick={(e) => navigate({ name: 'world', world: lesson.world }, fromEvent(e))}
+              onClick={(e) => navigate({ name: 'map', view: 'atlas' }, fromEvent(e))}
             >
-              回到世界地图
+              回到旅程图
             </Button>
           )}
         </div>
@@ -737,7 +795,7 @@ function LockedLesson({ lesson, quality, missing }: { lesson: LessonMeta; qualit
       <div className="level-about">
         <h3>这一关学什么</h3>
         <p>{lesson.subtitle}</p>
-        <p className="faint">课本对照：{lesson.courseRef}</p>
+        <p className="faint">课件页码：{lesson.courseRef}</p>
       </div>
       <p className="level-goal">先完成前面的关卡，这一关才会打开。</p>
       <ul className="level-steps" data-testid="missing-prerequisites">
@@ -756,14 +814,3 @@ function LockedLesson({ lesson, quality, missing }: { lesson: LessonMeta; qualit
     </PlaceholderLevel>
   );
 }
-
-/** Task prose with expressions set in the code face and kept on one line (see ui/prose.ts). */
-function Prose({ text }: { text: string }) {
-  return (
-    <>
-      {splitProse(text).map((seg, i) => (seg.code ? <code key={i} className="prose-code">{seg.text}</code> : seg.text))}
-    </>
-  );
-}
-
-export type { ReactNode };

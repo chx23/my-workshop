@@ -1,6 +1,8 @@
-import { Suspense, lazy, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { installSound, setSoundPlace, sfx } from './platform/audio/sfx.ts';
 import { GUIDE_KEYS, usePrefs } from './platform/audio/prefs.ts';
+import { chapterByStep } from './platform/chapters.ts';
+import { startJourneySync, useJourney } from './platform/journey.ts';
 import { useRoute } from './platform/router.ts';
 import { LevelPage } from './platform/shell/LevelPage.tsx';
 import { MapPage } from './platform/shell/MapPage.tsx';
@@ -11,9 +13,10 @@ import { hasWebGL, resolveQuality, prefersReducedMotion } from './platform/three
 import { StageHost } from './platform/three/Surface.tsx';
 import { TravelStatus } from './platform/transition/TravelStatus.tsx';
 import { onTransitionBeat, setMotionOff, useTransitionState } from './platform/transition/runtime.ts';
-import { ToastHost, installGlassLight } from './platform/ui/kit.tsx';
+import { ToastHost, installGlassLight, toast } from './platform/ui/kit.tsx';
 import './platform/shell/shell.css';
 
+const AppPage = lazy(() => import('./platform/shell/AppPage.tsx').then((m) => ({ default: m.AppPage })));
 // Only players who have not finished the first-run guide download it.
 const GuideHost = lazy(() => import('./platform/guide/Guide.tsx').then((m) => ({ default: m.GuideHost })));
 
@@ -31,7 +34,14 @@ export function App() {
   const webgl = useMemo(() => hasWebGL(), []);
   const transition = useTransitionState((s) => s.phase);
 
-  useEffect(() => startWorkspacePersistence(), []);
+  const trouble = useJourney((s) => s.trouble);
+  const [unsaved, setUnsaved] = useState(false);
+  useEffect(() => startWorkspacePersistence(() => setUnsaved(true)), []);
+  useEffect(() => startJourneySync(), []);
+  useEffect(() => {
+    if (trouble === 'newer') toast('这个浏览器里的旅程来自更新的版本，没有动它。这次玩的应用和接力物不会保存。', 'error');
+    else if (trouble || unsaved) toast('进度没能全部存进浏览器，关掉页面可能会丢。请到设置里导出存档。', 'error');
+  }, [trouble, unsaved]);
   useEffect(() => installGlassLight(), []);
   useEffect(() => {
     installSound();
@@ -40,7 +50,7 @@ export function App() {
       else if (phase === 'in' && kind !== 'pop') sfx('arrive');
     });
   }, []);
-  const place = route.name === 'map' ? 'map' : route.world;
+  const place = route.name === 'map' ? 'map' : route.name === 'app' ? 'ai' : route.world;
   useEffect(() => setSoundPlace(place), [place]);
   const motion = usePrefs((s) => s.motion);
   const guidePending = usePrefs((s) => GUIDE_KEYS.some((k) => !s.guide[k]));
@@ -61,8 +71,12 @@ export function App() {
           <MapPage view={route.view} quality={quality} />
         ) : route.name === 'world' ? (
           <WorldPage key={route.world} world={route.world} quality={quality} />
+        ) : route.name === 'app' ? (
+          <Suspense fallback={null}>
+            <AppPage key={route.appId} appId={route.appId} act={route.act} quality={quality} />
+          </Suspense>
         ) : (
-          <LevelPage key={route.lessonId} lessonId={route.lessonId} quality={quality} />
+          <LevelPage key={chapterByStep[route.lessonId].id} lessonId={route.lessonId} quality={quality} />
         )}
       </StageHost>
       <TravelStatus />

@@ -51,6 +51,7 @@ export function getMissingPrerequisites(
   lesson: LessonMeta,
   completions: Readonly<Record<string, CompletionRecord>>
 ): readonly LessonMeta[] {
+  if (isLessonUnlocked(lesson, completions, 'guided')) return [];
   return lesson.prerequisiteIds
     .filter((id) => !completions[id])
     .map((id) => LESSON_BY_ID[id])

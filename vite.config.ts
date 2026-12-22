@@ -56,10 +56,13 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   resolve: {
-    alias: {
-      digitaljs: resolveModuleEntry('digitaljs', 'src/circuit.mjs'),
-      '@joint/core': resolveModuleEntry('@joint/core', 'joint.mjs'),
-    },
+    alias: [
+      { find: 'digitaljs', replacement: resolveModuleEntry('digitaljs', 'src/circuit.mjs') },
+      { find: '@joint/core', replacement: resolveModuleEntry('@joint/core', 'joint.mjs') },
+      // @react-three/postprocessing imports the contact shading library on every page, though only
+      // rooms use it. Its own import gets an empty stand-in; Occlusion.tsx loads the real one lazily.
+      { find: /^n8ao$/, replacement: fileURLToPath(new URL('./src/platform/three/n8aoUnused.ts', import.meta.url)) },
+    ],
   },
   server: {
     fs: {

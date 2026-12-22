@@ -11,6 +11,8 @@ export function sfx(name: SoundName, opts?: VoiceOptions): void {
 
 export function setSoundPlace(place: string) { engine.setPlace(place); }
 export function setSoundDepth(depth: number) { engine.setDepth(depth); }
+/** Holds the score back while the page plays something of its own. Whoever asks must also let go. */
+export function hushScore(on: boolean) { engine.hush(on); }
 
 let installed = false;
 export function installSound(): void {

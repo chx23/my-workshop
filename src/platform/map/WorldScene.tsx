@@ -80,16 +80,11 @@ function LessonNode({
         )}
         <Label
           position={[0, size[1] + (world === 'bits' ? 1.45 : 0.55), 0]}
-          tone={demo ? 'violet' : done ? 'gold' : unlocked ? 'default' : 'dim'}
+          tone={hovered ? 'accent' : demo ? 'violet' : done ? 'gold' : unlocked ? 'default' : 'dim'}
           size="sm"
         >
-          <span className="mono">{lesson.kind === 'sandbox' ? '沙盒' : lesson.id}</span>
+          {lesson.kind === 'sandbox' ? '沙盒' : lesson.title}
         </Label>
-        {hovered ? (
-          <Label position={[0, size[1] + (world === 'bits' ? 2.25 : 1.32), 0]} tone="accent">
-            {lesson.title}
-          </Label>
-        ) : null}
       </group>
       {current ? <PulseRing position={[0, 0.02, 0]} color={color} radius={big ? 1.4 : 1.05} loop={1.6} /> : null}
     </group>

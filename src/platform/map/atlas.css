@@ -1,0 +1,262 @@
+/* The journey map: the table fills the screen, words on the dark side, two thin strips at the foot. */
+.atlas {
+  --rail: clamp(74px, 9vh, 92px);
+  --metro: 64px;
+}
+.page--map.atlas .stage-slot {
+  left: 0;
+  bottom: 0;
+}
+.atlas.page--map::after {
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--wafer) 78%, black) 0%, color-mix(in srgb, color-mix(in srgb, var(--wafer) 78%, black) 84%, transparent) 21%, transparent 40%),
+    linear-gradient(0deg, color-mix(in srgb, var(--wafer) 78%, black) calc(var(--rail) * 0.6), color-mix(in srgb, color-mix(in srgb, var(--wafer) 78%, black) 78%, transparent) calc(var(--rail) + var(--metro) * 0.7), transparent calc(var(--rail) + var(--metro) + 70px)),
+    linear-gradient(180deg, var(--wafer), transparent 10%);
+}
+/* Close to the shelf its printed names run behind the words and the strips: a denser veil keeps them apart. */
+.atlas[data-look='shelf'].page--map::after,
+.atlas[data-look='piece'].page--map::after {
+  --veil: color-mix(in srgb, var(--wafer) 78%, black);
+  background:
+    linear-gradient(90deg, var(--veil) 0%, color-mix(in srgb, var(--veil) 97%, transparent) 21%, transparent 33%),
+    linear-gradient(0deg, var(--veil) calc(var(--rail) + var(--metro) * 0.8), color-mix(in srgb, var(--veil) 80%, transparent) calc(var(--rail) + var(--metro) + 30px), transparent calc(var(--rail) + var(--metro) + 130px)),
+    linear-gradient(180deg, var(--wafer), transparent 10%);
+}
+.atlas .atlas-head {
+  top: calc(47% - (var(--rail) + var(--metro)) / 2);
+  width: min(29%, 420px);
+}
+.atlas .map-hero__title {
+  font-size: clamp(40px, 5vw, 88px);
+  letter-spacing: 0.01em;
+}
+.atlas .map-hero__pitch {
+  font-size: var(--t-md);
+  margin: clamp(12px, 2vh, 22px) 0 clamp(18px, 3vh, 32px);
+}
+.atlas .atlas-head .btn {
+  height: auto;
+  min-height: clamp(46px, 5.6vh, 60px);
+  padding: 8px 22px;
+  text-align: left;
+  white-space: normal;
+}
+.atlas-sum {
+  display: flex;
+  gap: clamp(18px, 2vw, 34px);
+  margin: clamp(20px, 3.6vh, 38px) 0 0;
+}
+.atlas-sum dt {
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+.atlas-sum dd {
+  margin: 3px 0 0;
+  font-size: var(--t-lg);
+  color: var(--ink);
+}
+.atlas .map-controls {
+  bottom: calc(var(--rail) + var(--metro) + 16px);
+}
+
+.atlas-card {
+  position: absolute;
+  z-index: 7;
+  right: var(--margin);
+  top: 86px;
+  width: min(25vw, 320px);
+  padding: 18px 20px 16px;
+  border: 1px solid var(--line-strong);
+  border-top: 2px solid var(--accent, var(--gold));
+  border-radius: var(--r-sm);
+  background: var(--film-strong);
+  color: var(--ink-2);
+  font-size: var(--t-md);
+  line-height: 1.7;
+  pointer-events: none;
+  animation: placard-in var(--dur-2) var(--ease-out);
+}
+.atlas-card[data-live='true'] {
+  pointer-events: auto;
+}
+.app[data-motion='reduced'] .atlas-card {
+  animation: none;
+}
+.atlas-card h2 {
+  margin: 0 0 8px;
+  font-size: var(--t-lg);
+  color: var(--ink);
+}
+.atlas-card p {
+  margin: 0 0 10px;
+}
+.atlas-card dl {
+  margin: 0 0 12px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line);
+}
+.atlas-card dt {
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+.atlas-card dd {
+  margin: 0;
+  color: var(--ink);
+}
+.atlas-card .atlas-card__foot {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+.atlas-card__world {
+  color: var(--accent);
+}
+
+.metro {
+  position: absolute;
+  z-index: 5;
+  left: var(--margin);
+  right: var(--margin);
+  bottom: var(--rail);
+  height: var(--metro);
+}
+.metro ol {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.metro > ol > li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.metro__leg {
+  display: block;
+  padding-bottom: 5px;
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.metro > ol > li:is(:hover, :focus-within) .metro__leg {
+  color: var(--ink);
+}
+.metro li li {
+  position: relative;
+  flex: 1 1 0;
+  height: 28px;
+}
+/* the track towards each stop, lit as far as its acts are done */
+.metro li li::before,
+.metro li li::after {
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: -50%;
+  width: 100%;
+  height: 2px;
+  background: var(--line-strong);
+}
+.metro li li::after {
+  background: var(--gold);
+  width: calc(100% * var(--k, 0));
+}
+.metro li li[data-lit='seen']::after {
+  background: var(--violet);
+}
+.metro > ol > li:first-child > ol > li:first-child::before,
+.metro > ol > li:first-child > ol > li:first-child::after {
+  display: none;
+}
+.metro__stop,
+.metro__end {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  width: 100%;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.metro__stop::before,
+.metro__end::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--accent, var(--gold));
+  border-radius: 50%;
+  background: var(--wafer);
+  transition: transform var(--dur-1) var(--ease-out);
+}
+.metro__stop[data-lamp='own']::before {
+  background: var(--gold);
+}
+.metro__stop[data-lamp='seen']::before {
+  background: var(--violet);
+}
+.metro__end::before {
+  width: 13px;
+  height: 13px;
+  border-color: var(--ink-2);
+  border-radius: 3px;
+}
+.metro__end[data-done='true']::before {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.metro__end:disabled {
+  cursor: default;
+}
+.metro__end:disabled::before {
+  border-color: var(--line-strong);
+}
+.metro :is(.metro__stop, .metro__end):is(:hover, :focus-visible, [data-active='true'])::before {
+  transform: scale(1.45);
+}
+.atlas .map-index__item {
+  padding-bottom: 6px;
+}
+@media (max-width: 1000px) {
+  .atlas {
+    --rail: 132px;
+  }
+  .atlas .atlas-head {
+    top: 26px;
+    transform: none;
+    width: 46%;
+  }
+  .atlas .atlas-head .map-hero__title {
+    margin-bottom: 14px;
+  }
+  .atlas .map-hero__pitch,
+  .atlas-sum {
+    display: none;
+  }
+  .metro__leg {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .atlas-card {
+    width: 300px;
+  }
+}
+@media (max-width: 760px) {
+  .atlas.page--map::after,
+  .atlas[data-look].page--map::after {
+    background: linear-gradient(180deg, var(--wafer) 16%, transparent 38%), linear-gradient(0deg, var(--wafer) 24%, transparent 38%);
+  }
+  .atlas .atlas-head {
+    width: auto;
+    right: var(--margin);
+  }
+  .atlas-card {
+    top: auto;
+    left: var(--margin);
+    width: auto;
+    bottom: calc(var(--rail) + var(--metro) + 62px);
+  }
+}

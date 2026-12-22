@@ -231,6 +231,20 @@ function validateActiveLessons(input: unknown, legacy: boolean): ValidationResul
   return { ok: true, value: out };
 }
 
+/**
+ * v1 said inside a draft whether a demonstration wrote it; since v2 a key beside it says so. Version 6
+ * copied such drafts without the key, so saves of v2 are looked through as well.
+ */
+function markDemos(drafts: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...drafts };
+  for (const [key, value] of Object.entries(drafts)) {
+    if (!key.startsWith('v3:') || !isPlainObject(value)) continue;
+    const { solvedBy, loadedFromDemo } = value;
+    if (solvedBy === 'demo' || solvedBy === 'auto' || (solvedBy !== 'user' && loadedFromDemo === true)) out[`auto:${key}`] = true;
+  }
+  return out;
+}
+
 /** Upgrades a v1 (four-workbench) save to v2. Completions and drafts carry over unchanged. */
 export function migrateV1Workspace(input: Record<string, unknown>): ValidationResult<UnifiedWorkspace> {
   if (!isValidIsoTimestamp(input.updatedAt)) {
@@ -251,7 +265,8 @@ export function migrateV1Workspace(input: Record<string, unknown>): ValidationRe
   const migratedDrafts: Record<string, unknown> = { ...drafts.value };
   for (const [key, value] of Object.entries(drafts.value)) {
     const m = /^(?:logic|risc|compiler|neural):([A-Za-z0-9-]+)$/.exec(key);
-    if (m && Object.prototype.hasOwnProperty.call(LESSON_BY_ID, m[1]) && !(`v3:${m[1]}` in migratedDrafts)) migratedDrafts[`v3:${m[1]}`] = value;
+    if (!m || !hasOwn(LESSON_BY_ID, m[1]) || `v3:${m[1]}` in migratedDrafts) continue;
+    migratedDrafts[`v3:${m[1]}`] = value;
   }
   return {
     ok: true,
@@ -263,7 +278,7 @@ export function migrateV1Workspace(input: Record<string, unknown>): ValidationRe
       introsSeen: {},
       activeLessons: active.value,
       completions: completions.value,
-      drafts: migratedDrafts,
+      drafts: markDemos(migratedDrafts),
     },
   };
 }
@@ -313,7 +328,7 @@ export function validateWorkspace(input: unknown): ValidationResult<UnifiedWorks
       introsSeen,
       activeLessons: active.value,
       completions: completions.value,
-      drafts: drafts.value,
+      drafts: markDemos(drafts.value),
     },
   };
 }

@@ -7,11 +7,14 @@ export function LevelTools({
   collapsed,
   onToggle,
   workspace,
+  editor,
 }: {
   camera: StageProps['camera'];
   collapsed: boolean;
   onToggle: () => void;
   workspace: boolean;
+  /** The button that opens and folds the workspace, in lessons that can do without it. */
+  editor?: { readonly name: string; readonly open: boolean; readonly toggle: () => void };
 }) {
   const slider = useRef<HTMLDivElement>(null);
   const resize = (left: number) => {
@@ -35,11 +38,16 @@ export function LevelTools({
             <circle cx="10" cy="10" r="3" />
           </svg>
         </button>
+        {editor ? (
+          <button type="button" className="instrument-button" data-guide="level-editor" data-testid="editor-toggle" aria-expanded={editor.open} aria-controls="workspace" title={`${editor.name}：和三维里是同一份，也可以全用键盘操作`} onClick={editor.toggle}>
+            {editor.open ? `收起${editor.name}` : editor.name}
+          </button>
+        ) : null}
         <button type="button" className="instrument-button" aria-expanded={!collapsed} aria-controls="task-panel" onClick={onToggle}>
           {collapsed ? '展开任务' : '收起任务'}
         </button>
       </div>
-      {workspace && (
+      {workspace && editor?.open !== false && (
         <div
           tabIndex={0}
           ref={slider}

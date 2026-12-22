@@ -62,9 +62,9 @@ const minicParser: StreamParser<{ inBlock: boolean }> = {
       return 'comment';
     }
     if (stream.match(MINIC_KW)) return 'keyword';
-    if (stream.match(MINIC_BUILTIN)) return 'function(variableName)';
+    if (stream.match(MINIC_BUILTIN)) return 'variableName.function';
     if (stream.match(/^(0x[0-9a-f]+|\d+)/i)) return 'number';
-    if (stream.match(/^[A-Za-z_]\w*(?=\s*\()/)) return 'function(definition)';
+    if (stream.match(/^[A-Za-z_]\w*(?=\s*\()/)) return 'variableName.definition.function';
     if (stream.match(/^[A-Za-z_]\w*/)) return 'variableName';
     if (stream.match(/^(==|!=|<=|>=|&&|\|\||[-+*/%<>=!&])/)) return 'operator';
     stream.next();

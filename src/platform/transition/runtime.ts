@@ -1,5 +1,7 @@
 import { useStore } from 'zustand';
 import { LESSON_BY_ID, WORLD_BY_ID, getLevelLoader } from '../catalog.ts';
+import { APP_BY_ID } from '../apps.ts';
+import { chapterByStep } from '../chapters.ts';
 import { installNavigator, parseHash, writeRoute, type Route } from '../router.ts';
 import { prefersReducedMotion } from '../three/quality.ts';
 import { installStageBridge } from '../three/stageBridge.ts';
@@ -23,16 +25,22 @@ export const director = createDirector({
   clearTimeout: (h) => window.clearTimeout(h as number),
   writeRoute,
   reducedMotion: motionReduced,
-  accentFor: (route: Route) => (route.name === 'map' ? 'var(--gold)' : `var(--w-${route.world})`),
+  accentFor: (route: Route) => (route.name === 'map' ? 'var(--gold)' : route.name === 'app' ? 'var(--app)' : `var(--w-${route.world})`),
   titleFor: (route: Route) => {
-    if (route.name === 'map') return '像素之下';
+    if (route.name === 'map') return route.view === 'atlas' ? '旅程图' : '像素之下';
+    if (route.name === 'app') return APP_BY_ID[route.appId].title;
     if (route.name === 'world') return WORLD_BY_ID[route.world].meta.title;
     const l = LESSON_BY_ID[route.lessonId];
     return l ? `${l.kind === 'sandbox' ? '沙盒' : l.id}  ${l.title}` : '';
   },
   preload: (route) => {
+    if (route.name === 'map' && route.view === 'atlas') return import('../shell/AtlasPage.tsx');
     if (route.name === 'level') return getLevelLoader(route.lessonId)?.();
+    if (route.name === 'app') return APP_BY_ID[route.appId].load();
   },
+  continuous: (from, to) =>
+    (from.name === 'level' && to.name === 'level' && chapterByStep[from.lessonId] === chapterByStep[to.lessonId]) ||
+    (from.name === 'app' && to.name === 'app' && from.appId === to.appId),
   onBeat: (phase, kind) => beatListeners.forEach((fn) => fn(phase, kind)),
 });
 

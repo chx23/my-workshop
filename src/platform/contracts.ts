@@ -1,4 +1,6 @@
+import type { Carried } from './relics.ts';
 import type { ComponentType } from 'react';
+import type { StageSet } from './three/sets/types.ts';
 
 /* ------------------------------------------------------------------ */
 /* Worlds & lessons                                                     */
@@ -23,8 +25,6 @@ export interface WorldMeta {
   /** CSS custom property name of the world accent, e.g. `--w-cpu`. */
   readonly accentVar: string;
   readonly prerequisiteWorlds: readonly WorldId[];
-  /** Grid slot of the world block on the wafer map: [col, row, width, depth] in die units. */
-  readonly mapSlot: readonly [number, number, number, number];
 }
 
 export interface LessonMeta {
@@ -36,6 +36,8 @@ export interface LessonMeta {
   readonly subtitle: string;
   readonly courseRef: string;
   readonly prerequisiteIds: readonly string[];
+  /** The order used before acts were regrouped into chapters. Meeting either list opens the lesson. */
+  readonly earlierPrerequisiteIds?: readonly string[];
   /** Flagship 3D set-piece levels get a larger node on the world constellation. */
   readonly flagship?: boolean;
   /** Marks content beyond the course syllabus. */
@@ -120,6 +122,36 @@ export interface TimedAction<A> {
   readonly caption?: string;
 }
 
+/** One act of the chapter being played, as the others see it. */
+export interface ActView {
+  readonly id: string;
+  readonly title: string;
+  /** Live for the act on stage, restored from the draft for the others, undefined until its module has loaded. */
+  readonly state: unknown;
+  readonly record?: CompletionRecord;
+}
+
+/** Everything a scene shared by several acts needs to stay one continuous place. */
+export interface ChapterView {
+  /** What the previous chapter handed over (or a sample of it). Null for the very first chapter and for sandboxes. */
+  readonly carried: Carried | null;
+  readonly acts: readonly ActView[];
+  readonly index: number;
+  /** The act has just been passed and the next one is about to begin. */
+  readonly handingOver: boolean;
+  /** The whole chapter is finished and its closing scene is running. */
+  readonly closing: boolean;
+  /** Bumps when the player asks to watch the result again. */
+  readonly replay: number;
+}
+
+/** A place for a keepsake in a chapter's room. It faces +z before `rotation`; at scale 1 it is about 2.7 wide and 2.2 high. */
+export interface KeepsakeSpot {
+  readonly position: readonly [number, number, number];
+  readonly rotation?: readonly [number, number, number];
+  readonly scale?: number;
+}
+
 export type LevelPhase = 'intro' | 'play' | 'grading' | 'result';
 
 export interface LevelViewProps<S, A> {
@@ -130,6 +162,14 @@ export interface LevelViewProps<S, A> {
   readonly autoPlaying: boolean;
   readonly grade: GradeResult | null;
   readonly lesson: LessonMeta;
+  readonly chapter: ChapterView;
+}
+
+/** What a finished chapter hands to the next one. Its shape is fixed per chapter in `relics.ts`. */
+export interface ChapterRelic {
+  readonly kind: string;
+  readonly data: unknown;
+  readonly caption: string;
 }
 
 export interface LevelModule<S = any, A = any> {
@@ -140,6 +180,12 @@ export interface LevelModule<S = any, A = any> {
    * `workspace`: a large 2D workspace (code / circuit) with the 3D stage beside it.
    */
   readonly layout: 'stage' | 'workspace';
+  /**
+   * What to call the workspace on its button ('源程序', '电路图'). Naming it says that everything the
+   * task asks for can also be done in the scene, so the page gives the scene the whole width and
+   * opens the workspace only on request. The choice is remembered.
+   */
+  readonly editor?: string;
   /** Optional handoff from the previous independently solved checkpoint. */
   inheritDraft?(previousDraft: unknown, currentDraft: unknown): unknown;
   createInitialState(draft?: unknown): S;
@@ -148,10 +194,29 @@ export interface LevelModule<S = any, A = any> {
   /** Scripted demo built from the same actions a player dispatches. Empty for sandboxes. */
   autoSolve(state: S): readonly TimedAction<A>[];
   serializeDraft?(state: S): unknown;
+  /**
+   * Says, in one sentence for the player, what of an older draft no longer fits because the task
+   * itself has changed. The page then keeps an untouched copy of that draft in the save.
+   */
+  outgrown?(draft: unknown): string | null;
   /** R3F scene content rendered inside the platform <Stage>. */
   readonly Scene: ComponentType<LevelViewProps<S, A>>;
   /** 2D controls rendered in the dock / workspace. */
   readonly Panel: ComponentType<LevelViewProps<S, A>>;
+  /** Acts naming the same key share one live scene: moving between them never remounts it. */
+  readonly stageKey?: string;
+  /** The physical room around the scene. Omitted: the standard wafer stage. */
+  readonly set?: StageSet;
+  /** On the last act: the keepsake built from every act's state. */
+  relic?(acts: readonly unknown[]): ChapterRelic | null;
+  /**
+   * Where the page sets down the thing carried in (`arrive`) and the one carried away (`leave`). It
+   * draws both, and the camera opens on the first and leaves through the second. Every act of a
+   * chapter names the same object, so nothing moves when the act changes.
+   */
+  readonly keepsakes?: { readonly arrive?: KeepsakeSpot; readonly leave?: KeepsakeSpot };
+  /** On the last act: the view of the whole room once the chapter is finished. */
+  readonly closing?: { readonly position: readonly [number, number, number]; readonly target: readonly [number, number, number] };
   readonly intro?: readonly IntroShot[];
   /** Default orbit camera when playing. */
   readonly camera?: { readonly position: readonly [number, number, number]; readonly target: readonly [number, number, number] };
@@ -183,10 +248,12 @@ export function isLessonUnlocked(
   completions: Readonly<Record<string, CompletionRecord>>,
   unlockMode: UnlockMode
 ): boolean {
-  if (unlockMode === 'demo' || lesson.kind === 'sandbox' || lesson.prerequisiteIds.length === 0) {
+  // Something already finished can always be opened again, even when an older save skipped its prerequisites.
+  if (unlockMode === 'demo' || lesson.kind === 'sandbox' || lesson.prerequisiteIds.length === 0 || completions[lesson.id]) {
     return true;
   }
-  return lesson.prerequisiteIds.every((reqId) => Boolean(completions[reqId]));
+  const met = (ids: readonly string[]) => ids.every((id) => Boolean(completions[id]));
+  return met(lesson.prerequisiteIds) || (lesson.earlierPrerequisiteIds !== undefined && met(lesson.earlierPrerequisiteIds));
 }
 
 /**

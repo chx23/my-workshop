@@ -32,13 +32,16 @@ export interface DirectorEnv {
   readonly writeRoute: (route: Route) => void;
   readonly reducedMotion: () => boolean;
   readonly accentFor: (route: Route) => string;
+  /** Two routes inside one continuous scene: the camera glides, nothing fades. */
+  readonly continuous?: (from: Route, to: Route) => boolean;
   readonly titleFor?: (route: Route) => string;
   readonly preload?: (route: Route) => void | Promise<unknown>;
   readonly onBeat?: (phase: TransitionPhase, kind: TransitionKind) => void;
 }
 
-const DEPTH: Record<Route['name'], number> = { map: 0, world: 1, level: 2 };
+const DEPTH: Record<Route['name'], number> = { map: 0, world: 1, level: 2, app: 2 };
 export function kindFor(from: Route, to: Route): TransitionKind {
+  if (from.name === 'map' && to.name === 'map') return to.view === 'atlas' ? 'dive' : 'back';
   const d = DEPTH[to.name] - DEPTH[from.name];
   if (d > 0) return 'dive';
   if (d < 0) return 'back';
@@ -47,6 +50,8 @@ export function kindFor(from: Route, to: Route): TransitionKind {
 }
 
 const INITIAL: DirectorState = { phase: 'idle', kind: 'dive', navId: 0, accent: 'var(--gold)', title: '', origin: null, at: null, arrivalFor: null };
+/** The hall and the depths below its console are one scene. The journey map is a room of its own. */
+const sameScene = (a: Route, b: Route) => a.name === 'map' && b.name === 'map' && (a.view === 'atlas') === (b.view === 'atlas');
 const same = (a: Route | null, b: Route) => a !== null && JSON.stringify(a) === JSON.stringify(b);
 
 /** One intent owns a preload and one eventual hash change. Ready and settled are
@@ -92,9 +97,14 @@ export function createDirector(env: DirectorEnv) {
         current = route;
         return;
       }
-      if (same(current, route) || (current.name === 'map' && route.name === 'map')) {
+      if (same(current, route) || sameScene(current, route)) {
         current = route;
         if (pending && !same(pending, route)) finish();
+        return;
+      }
+      if (env.continuous?.(current, route)) {
+        current = route;
+        if (store.getState().phase !== 'idle' || pending) finish();
         return;
       }
       const requested = same(pending, route);
@@ -117,10 +127,21 @@ export function createDirector(env: DirectorEnv) {
         if (s.phase === 'out') finish();
         return;
       }
-      if (env.reducedMotion() || current === null || (current.name === 'map' && to.name === 'map')) {
+      if (env.reducedMotion() || current === null || sameScene(current, to)) {
         cancel();
         if (s.phase !== 'idle') set({ phase: 'idle', arrivalFor: null });
         env.writeRoute(to);
+        return;
+      }
+      if (env.continuous?.(current, to)) {
+        cancel();
+        const intent = sequence;
+        const commit = () => {
+          if (sequence === intent) env.writeRoute(to);
+        };
+        const loading = env.preload?.(to);
+        if (loading) void loading.then(commit, commit);
+        else commit();
         return;
       }
       if (same(pending, to)) return;

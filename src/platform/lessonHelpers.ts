@@ -1,7 +1,7 @@
 import type { LessonMeta, WorldId } from './contracts.ts';
 
 /** [id, title, subtitle, courseRef, flags?] */
-export type LessonRow = readonly [string, string, string, string, { flagship?: boolean; extension?: boolean; requires?: readonly string[] }?];
+export type LessonRow = readonly [string, string, string, string, { flagship?: boolean; extension?: boolean; requires?: readonly string[]; /** Chapter order: open after these instead of the previous row (which still counts). */ after?: readonly string[] }?];
 
 /**
  * Builds a world's lesson list. Lessons form a linear chain inside the world; the first
@@ -22,7 +22,8 @@ export function buildLessons(
     title,
     subtitle,
     courseRef,
-    prerequisiteIds: flags?.requires ?? (index === 0 ? entry : [rows[index - 1][0]]),
+    prerequisiteIds: flags?.after ?? flags?.requires ?? (index === 0 ? entry : [rows[index - 1][0]]),
+    ...(flags?.after ? { earlierPrerequisiteIds: [rows[index - 1][0]] } : {}),
     ...(flags?.flagship ? { flagship: true } : {}),
     ...(flags?.extension ? { extension: true } : {}),
   }));

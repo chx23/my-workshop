@@ -50,7 +50,7 @@ export function persist({ frame: _, ...log }: Session) {
 
 export const depths = ['maze', 'pixel', 'memory', 'cpu', 'source', 'gates'] as const;
 export const titles = ['游戏机', '像素', '显存', '处理器', '源码', '电路'];
-export const routes = ['I01', 'D04', 'R06', 'R04', 'C06', 'L04'];
+export const routes = ['I01', 'D04', 'R06', 'V02', 'C06', 'L04'];
 export function depthOf(hash: string) {
   return depths.findIndex((name) => hash === '#/play/' + name);
 }

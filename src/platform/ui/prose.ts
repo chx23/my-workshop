@@ -3,7 +3,7 @@
  * `(a + b) * c - a % 3` or `[FP + 2]` render in the code face and never break across lines.
  *
  * A run is code when, after trimming dangling operators and punctuation from both ends, it
- * - is ASCII (plus ² ³), at most MAX_CODE characters,
+ * - is ASCII (plus ² ³ −), at most MAX_CODE characters,
  * - has balanced brackets and starts/ends with an operand,
  * - holds a bracket or a spaced operator (so `UTF-8`, `Top-K`, `94.7%` stay plain).
  * Long instruction lists are first split at ` / ` and `; `, so every piece can wrap between pieces.
@@ -14,13 +14,13 @@ export type ProseSegment = { readonly code: boolean; readonly text: string };
 /** Longer than this, a nowrap run would overflow the 312–340 px task panel. */
 export const MAX_CODE = 28;
 
-const RUN = /[A-Za-z0-9_()[\]{}+\-*/%=<>!&|^~.,:;²³ ]+/g;
+const RUN = /[A-Za-z0-9_()[\]{}+\-−*/%=<>!&|^~.,:;²³ ]+/g;
 const SEPARATOR = /( \/ |; )/;
-const SPACED_OP = /[()[\]{}]|(^|\s)[+\-*/%=<>&|^~!]+(\s|$)/;
+const SPACED_OP = /[()[\]{}]|(^|\s)[+\-−*/%=<>&|^~!]+(\s|$)/;
 const WORD = /[A-Za-z0-9]/;
-const LEAD = /^[\s.,:;+\-*/%=<>!&|^~]+/;
-const TRAIL = /[\s.,:;+\-*/%=<>!&|^~]+$/;
-const DANGLING = /[+\-*/%=<>!&|^~]/;
+const LEAD = /^[\s.,:;+\-−*/%=<>!&|^~]+/;
+const TRAIL = /[\s.,:;+\-−*/%=<>!&|^~]+$/;
+const DANGLING = /[+\-−*/%=<>!&|^~]/;
 
 export function splitProse(text: string): ProseSegment[] {
   const out: ProseSegment[] = [];

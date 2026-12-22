@@ -175,7 +175,13 @@
     padding: 6px 10px;
   }
   .map-caption {
-    max-width: 48%;
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .map-caption .mono:last-child {
+    border: 0;
   }
 }
 @media (max-width: 760px) {
@@ -185,7 +191,7 @@
   .page--map .stage-slot {
     top: 90px;
     bottom: 150px;
-    left: -37%;
+    left: 0;
   }
   .map-hero {
     top: 22px;
@@ -260,4 +266,238 @@
   padding: 7px 13px;
   font-size: var(--t-sm);
   margin-bottom: clamp(18px, 3vh, 32px);
+}
+
+/* ---------------- the hall: one stage behind everything, words on its dark side ---------------- */
+.console[data-depth='-1'] {
+  --rail: clamp(84px, 10.6vh, 112px);
+}
+.console[data-depth='-1'] .stage-slot {
+  left: 0;
+  bottom: 0;
+}
+.console[data-depth='-1']::after {
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--wafer) 78%, black) 0%, color-mix(in srgb, color-mix(in srgb, var(--wafer) 78%, black) 80%, transparent) 26%, transparent 46%),
+    linear-gradient(0deg, color-mix(in srgb, var(--wafer) 78%, black) 0%, color-mix(in srgb, color-mix(in srgb, var(--wafer) 78%, black) 82%, transparent) calc(var(--rail) * 0.8), transparent calc(var(--rail) + 90px)),
+    linear-gradient(180deg, var(--wafer), transparent 13%);
+}
+.placard {
+  position: absolute;
+  z-index: 4;
+  left: var(--margin);
+  width: min(33%, 480px);
+  top: calc(48% - var(--rail) / 2);
+  transform: translateY(-50%);
+  animation: placard-in var(--dur-3) var(--ease-out);
+}
+@keyframes placard-in {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+.app[data-motion='reduced'] .placard {
+  animation: none;
+}
+.placard__title {
+  margin: 0;
+  font-size: clamp(34px, 3.7vw, 60px);
+  font-weight: 680;
+  line-height: 1.22;
+  letter-spacing: 0.01em;
+  text-wrap: balance;
+}
+.placard__pitch {
+  margin: clamp(16px, 2.6vh, 28px) 0 clamp(22px, 3.6vh, 40px);
+  font-size: var(--t-lg);
+  line-height: 1.85;
+  color: var(--ink-2);
+}
+.placard .btn {
+  height: clamp(48px, 6vh, 64px);
+  padding-inline: 34px;
+  font-size: var(--t-lg);
+  letter-spacing: 0.08em;
+}
+.placard__uses {
+  margin-top: clamp(24px, 4.2vh, 46px);
+}
+.placard__uses h2 {
+  margin: 0 0 6px;
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.placard__uses ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.placard__uses button {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 5px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-size: var(--t-md);
+  cursor: pointer;
+}
+.placard__uses button::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+}
+.placard__uses button[data-done='true']::before {
+  background: var(--accent);
+}
+.placard__uses button:is(:hover, :focus-visible) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.placard__ref {
+  margin: 12px 0 0;
+  font-size: var(--t-xs);
+}
+.turn {
+  position: absolute;
+  z-index: 6;
+  top: calc(50% - var(--rail) / 2);
+  width: 44px;
+  height: 64px;
+  display: grid;
+  place-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: color var(--dur-1), background var(--dur-1), border-color var(--dur-1);
+}
+.turn:is(:hover, :focus-visible) {
+  color: var(--ink);
+  border-color: var(--line);
+  background: var(--film);
+}
+.turn:active {
+  transform: scale(0.94);
+}
+.turn--back {
+  left: 40.5%;
+}
+.turn--on {
+  right: 14px;
+}
+.strip {
+  position: absolute;
+  z-index: 5;
+  left: var(--margin);
+  right: var(--margin);
+  bottom: 0;
+  height: var(--rail);
+}
+.strip ol {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.strip__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 0 clamp(4px, 0.9vw, 18px) 8px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--ink-3);
+  font-size: var(--t-md);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-1), background var(--dur-2);
+}
+/* a graduation of the table's brass scale, long under the exhibit in front */
+.strip__item::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--gold);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.strip__item:is(:hover, :focus-visible) {
+  color: var(--ink);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 7%, transparent), transparent 70%);
+}
+.strip__item[aria-current='true'] {
+  color: var(--ink);
+}
+.strip__item[aria-current='true'] svg {
+  color: var(--gold);
+}
+.strip__item[aria-current='true']::before {
+  transform: none;
+}
+.strip__item svg {
+  flex: none;
+}
+@media (max-width: 760px) {
+  .page--map::after {
+    background: linear-gradient(180deg, var(--wafer) 12%, transparent 42%), linear-gradient(0deg, var(--wafer) 20%, transparent 34%);
+  }
+  .strip ol {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .strip__item {
+    padding: 0 4px;
+    gap: 6px;
+    font-size: var(--t-sm);
+  }
+  .placard {
+    top: 22px;
+    width: auto;
+    right: var(--margin);
+    transform: none;
+  }
+  .placard__title {
+    font-size: var(--t-2xl);
+  }
+  .placard__pitch {
+    margin: 6px 0 10px;
+    font-size: var(--t-md);
+  }
+  .placard__uses {
+    display: none;
+  }
+  .placard .btn {
+    height: 40px;
+    font-size: var(--t-md);
+  }
+  .console[data-depth='-1'] .opening {
+    top: 22px;
+    max-height: none;
+  }
+  .turn {
+    top: 58%;
+  }
+  .turn--back {
+    left: 4px;
+  }
+  .turn--on {
+    right: 4px;
+  }
 }

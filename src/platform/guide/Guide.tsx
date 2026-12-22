@@ -14,7 +14,7 @@ import './guide.css';
 
 function pageOf(route: Route): GuidePage | null {
   if (route.name === 'map') return route.view ? null : 'home';
-  return route.name;
+  return route.name === 'app' ? null : route.name;
 }
 
 const anchorEl = (name: string) => document.querySelector<HTMLElement>(`[data-guide="${name}"]`);
@@ -57,7 +57,7 @@ export function GuideHost({ route }: { route: Route }) {
     if (!wantSpots || !page) return;
     let settledAt = 0;
     const id = window.setInterval(() => {
-      const present = SPOTS[page].filter((s) => visible(anchorEl(s.anchor)));
+      const present = SPOTS[page].filter((s) => visible(anchorEl(s.anchor)) && !(s.unless && visible(anchorEl(s.unless))));
       if (!pageReady(page) || present.length === 0) {
         settledAt = 0;
         return;

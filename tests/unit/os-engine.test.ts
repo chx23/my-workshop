@@ -67,6 +67,15 @@ describe('scheduler: policies and waiting times', () => {
     expect(bestPolicies({ fcfs: 2, rr: 3, sjf: 2 })).toEqual(['fcfs', 'sjf']);
   });
 
+  it('SRTF: a shorter job that arrives while the CPU is being switched goes first', () => {
+    const r = simulate([{ id: 'A', arrival: 0, bursts: [5] }, { id: 'B', arrival: 1, bursts: [1] }], { kind: 'srtf' }, { switchCost: 2 });
+    expect(r.segments.filter((s) => s.kind === 'run').map((s) => [s.pid, s.start, s.end])).toEqual([['B', 4, 5], ['A', 7, 12]]);
+    expect(r.procs.map((p) => p.response)).toEqual([7, 3]);
+    // equal remaining time does not take the CPU away
+    const tie = simulate([{ id: 'A', arrival: 0, bursts: [3] }, { id: 'B', arrival: 1, bursts: [3] }], { kind: 'srtf' }, { switchCost: 2 });
+    expect(tie.segments.filter((s) => s.kind === 'run').map((s) => s.pid)).toEqual(['A', 'B']);
+  });
+
   it('idle gaps and I/O make the CPU wait', () => {
     const r = simulate([{ id: 'A', arrival: 2, bursts: [3, 5, 2] }], { kind: 'fcfs' });
     expect(r.segments.map((s) => [s.kind, s.start, s.end])).toEqual([['idle', 0, 2], ['run', 2, 5], ['idle', 5, 10], ['run', 10, 12]]);

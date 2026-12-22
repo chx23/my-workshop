@@ -1,52 +1,47 @@
 import { describe, expect, it } from 'vitest';
 import { getCompilerLevel } from '../../src/worlds/compiler/levels/compilerLevels.ts';
-import { createCompilerState } from '../../src/worlds/compiler/levels/compilerRuntime.ts';
-import { CPU_POS, buildPipelineLayout, focusRootFor } from '../../src/worlds/compiler/scenes/pipelineLayout.ts';
-import { growthPulses, nodeAppearAt, passPulses } from '../../src/worlds/compiler/scenes/pipelinePulses.ts';
+import { createCompilerState, inputsFor } from '../../src/worlds/compiler/levels/compilerRuntime.ts';
+import { nodeValues, replay } from '../../src/worlds/compiler/levels/execution.ts';
+import { buildPipelineLayout, focusRootFor, nodeAppearAt } from '../../src/worlds/compiler/scenes/pipelineLayout.ts';
 
-function c01Layout() {
-  const s = createCompilerState('C01', { source: getCompilerLevel('C01').referenceSource });
-  const line = s.source.split('\n').findIndex((l) => l.includes('int r2')) + 1;
-  return buildPipelineLayout(s.compiled, focusRootFor(s.compiled, s.source, null, line));
+function c01() {
+  const state = createCompilerState('C01', { source: getCompilerLevel('C01').referenceSource });
+  const line = state.source.split('\n').findIndex((l) => l.includes('int r2')) + 1;
+  return { state, layout: buildPipelineLayout(state.compiled, focusRootFor(state.compiled, state.source, null, line)) };
 }
 
-describe('compiler stage light pulses', () => {
-  it('grows the tree leaves first, with one pulse down every edge as its parent appears', () => {
-    const layout = c01Layout();
+describe('compiler production line timing', () => {
+  it('grows the tree leaves first, and every block hangs below its parent, every leaf over its own word', () => {
+    const { layout } = c01();
     expect(nodeAppearAt(layout.maxDepth, layout.maxDepth)).toBeLessThan(nodeAppearAt(layout.maxDepth, 0));
-    const pulses = growthPulses(layout);
-    const edges = pulses.filter((p) => p.kind === 'edge');
-    expect(edges).toHaveLength(layout.nodes.length - 1);
     for (const n of layout.nodes.slice(1)) {
       const parent = layout.nodes.find((p) => p.node.nodeId === n.parentId)!;
-      const e = edges.find((p) => p.to === n.position)!;
-      // runs downward from the parent, starting once the parent has appeared
-      expect(e.from).toBe(parent.position);
-      expect(e.start).toBeGreaterThanOrEqual(nodeAppearAt(layout.maxDepth, parent.depth));
+      expect(parent.position[1]).toBeGreaterThan(n.position[1]);
+      expect(nodeAppearAt(layout.maxDepth, n.depth)).toBeLessThan(nodeAppearAt(layout.maxDepth, parent.depth));
     }
-    // every leaf is fed from a wafer on the belt below it
+    // every leaf is fed from a word on the desk below it, and no two leaves share one
     const leaves = layout.nodes.filter((n) => n.node.kind === 'IdentExpr' || n.node.kind === 'IntLiteral');
-    const leafPulses = pulses.filter((p) => p.kind === 'leaf');
-    expect(leafPulses).toHaveLength(leaves.length);
-    for (const p of leafPulses) expect(p.from[1]).toBeLessThan(p.to[1]);
+    const words = leaves.map((n) => layout.tokens.find((t) => t.token.span.start === n.node.span.start)!);
+    expect(words.every(Boolean)).toBe(true);
+    expect(new Set(words).size).toBe(leaves.length);
+    words.forEach((w, i) => expect(w.position[1]).toBeLessThan(leaves[i].position[1]));
+    for (let i = 1; i < leaves.length; i += 1) expect(leaves[i].position[0]).toBeGreaterThan(leaves[i - 1].position[0]);
   });
 
-  it('pass show climbs the tree in evaluation order, then pours the value into the CPU', () => {
-    const layout = c01Layout();
-    const plan = passPulses(layout);
-    const root = layout.nodes[0];
-    const deepest = layout.nodes.find((n) => n.depth === layout.maxDepth)!;
-    expect(plan.litAt.get(deepest.node.nodeId)).toBe(0);
+  it('values climb the tree in the order the CPU produced them, and the root holds what is printed', () => {
+    const { state, layout } = c01();
+    const inputs = inputsFor(getCompilerLevel('C01'), 0);
+    const values = nodeValues(state.compiled, inputs);
     for (const n of layout.nodes) {
+      const mine = values.get(n.node.nodeId)!;
+      expect(mine).toBeDefined();
       if (!n.parentId) continue;
       // a parent only holds its value after every child has
-      expect(plan.litAt.get(n.parentId)!).toBeGreaterThan(plan.litAt.get(n.node.nodeId)!);
+      expect(values.get(n.parentId)!.at).toBeGreaterThan(mine.at);
     }
-    const code = plan.pulses.filter((p) => p.kind === 'code');
-    expect(code[0].from).toBe(root.position);
-    expect(code[0].start).toBeGreaterThanOrEqual(plan.litAt.get(root.node.nodeId)!);
-    const last = code[code.length - 1];
-    expect(last.to[0]).toBeCloseTo(CPU_POS[0]);
-    expect(plan.arrive).toBeCloseTo(last.start + last.duration);
+    const root = layout.nodes[0].node;
+    const init = layout.nodes.find((n) => n.parentId === root.nodeId)!;
+    const printed = replay(state.compiled, inputs, () => undefined)!.outNum;
+    expect(values.get(init.node.nodeId)!.value).toBe(printed[1]);
   });
 });

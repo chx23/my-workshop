@@ -10,6 +10,8 @@ describe('task prose inline code', () => {
     expect(code('改写第二个表达式，让程序依次输出 a + b * c 和 (a + b) * c - a % 3。')).toEqual(['a + b * c', '(a + b) * c - a % 3']);
     expect(code('在 square 里从 [FP + 2] 读出参数，把 x × x 放进 R0')).toEqual(['[FP + 2]']);
     expect(code('输出 a² + b² + c²，停机时栈要回到原位')).toEqual(['a² + b² + c²']);
+    // the typographic minus belongs to the expression, it does not cut it in two
+    expect(code('搭一个 4 位减法器：Diff = A − B，同时给出进位')).toEqual(['Diff = A − B']);
   });
 
   it('leaves plain words, numbers, lists and hyphenated names alone', () => {

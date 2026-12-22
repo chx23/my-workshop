@@ -1,10 +1,13 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { V2_KEY, demoWorkspace, openApp, useLocalChrome, expectCanvasPainted, attachErrorGuards, expectNoErrors } from './helpers.ts';
+import { V2_KEY, demoWorkspace, openApp, originOf, useLocalChrome, expectCanvasPainted, attachErrorGuards, expectNoErrors } from './helpers.ts';
 useLocalChrome();
 
 async function project(page: Page, point: [number, number, number]) {
-  const box = (await page.locator('.stage canvas').boundingBox())!;
+  // the picture narrows when the words of the hall give way to those of the console: measure it at rest
+  const canvas = page.locator('.stage canvas');
+  await expect.poll(() => canvas.evaluate((c) => Math.abs(c.clientWidth - c.closest('.stage')!.clientWidth) + Math.abs(c.clientHeight - c.closest('.stage')!.clientHeight))).toBeLessThan(2);
+  const box = (await canvas.boundingBox())!;
   const lens = new PerspectiveCamera(42, box.width / box.height, 0.1, 400);
   lens.position.set(0.42, 16.69, 5.5);
   lens.lookAt(0, 0.69, 0);
@@ -55,7 +58,8 @@ test('physical stick, actual pixel, register phases, Mini-C source, L04 carry, b
   await page.getByText('返回这局游戏').click();
   await page.reload();
   await expect(page.getByTestId('maze-position')).toContainText('(2, 1)');
-  await expect(page.getByTestId('topbar-progress-badge')).toContainText('0/70');
+  await expect(page.getByTestId('topbar-progress-badge')).toContainText('大关 0/25');
+  await expect(page.getByTestId('topbar-progress-badge')).toContainText('检查点 0/');
   await expectNoErrors(guards);
 });
 
@@ -89,7 +93,8 @@ test('step and auto search follow actual directions without personal credit', as
   await page.getByText('自动寻路').click();
   await expect(page.getByTestId('maze-position')).toContainText('抵达出口', { timeout: 20000 });
   await expect(page.getByTestId('maze-position')).toContainText('8 步');
-  await expect(page.getByTestId('topbar-progress-badge')).toContainText('0/70');
+  await expect(page.getByTestId('topbar-progress-badge')).toContainText('大关 0/25');
+  await expect(page.getByTestId('topbar-progress-badge')).toContainText('检查点 0/');
 });
 
 test('learning from a demo cannot turn it into a pass and the personal draft returns', async ({ page }) => {
@@ -103,12 +108,13 @@ test('learning from a demo cannot turn it into a pass and the personal draft ret
   await page.reload();
   await page.getByTestId('submit-grade-btn').click();
   await expect(page.getByTestId('payoff')).toContainText('演示验证通过');
-  await expect(page.getByTestId('topbar-progress-badge')).toContainText('0/70');
+  await expect(page.getByTestId('topbar-progress-badge')).toContainText('大关 0/25');
+  await expect.poll(() => originOf(page, 'D01')).toBe('auto');
   await page.getByRole('button', { name: '关闭通关结果' }).click();
   await page.getByTestId('reset-level-btn').click();
   await expect(page.getByTestId('d01-value')).toHaveText('2');
 });
-test('mixed legacy pairs retain access and map to one challenge per pair', async ({ page }) => {
+test('a mixed older save keeps its access and maps to chapters', async ({ page }) => {
   const completions = Object.fromEntries(
     ['I01', 'O03', 'O04', 'L01', 'L02'].map((lessonId) => [
       lessonId,
@@ -116,12 +122,15 @@ test('mixed legacy pairs retain access and map to one challenge per pair', async
     ])
   );
   await openApp(page, '#/w/ai', { key: V2_KEY, value: demoWorkspace({ completions }) });
-  await expect(page.getByTestId('topbar-progress-badge')).toContainText('1/70');
+  await expect(page.getByTestId('topbar-progress-badge')).toContainText('大关 1/25');
   await expect(page.getByTestId('topbar-progress-badge')).toContainText('5/73');
-  await expect(page.getByTestId('rail-lesson-I02')).toHaveCount(0);
-  await page.getByTestId('rail-lesson-I01').click();
+  await expect(page.getByTestId('rail-lesson-I01')).toHaveAttribute('data-origin', 'user');
+  await expect(page.getByTestId('rail-lesson-I02')).toHaveAttribute('data-origin', 'none');
+  // the chapter opens at its first act that is still missing
+  await page.getByTestId('chapter-I01').click();
   await expect(page.getByTestId('level-page')).toHaveAttribute('data-lesson', 'I02');
-  await expect(page.locator('.level-hud__title')).toContainText('2/2');
+  await expect(page.getByTestId('act-I02')).toHaveAttribute('aria-current', 'step');
+  await expect(page.getByTestId('act-line').getByRole('button')).toHaveCount(3);
 });
 
 test('wheel over a real map node drills into the lesson and reverses back', async ({ page }) => {
@@ -165,10 +174,12 @@ test('sparse legacy progress opens the unlocked second step in guided mode', asy
   const completions = { L01: { lessonId: 'L01', origin: 'user', completedAt: '2026-12-01T00:00:00.000Z', hintsUsed: 0 } };
   await openApp(page, '#/w/logic', { key: V2_KEY, value: demoWorkspace({ completions, unlockMode: 'guided' }) });
   const item = page.getByTestId('rail-lesson-L01');
+  // finished acts stay open for another look; the chapter itself goes on with the next one
   await expect(item).toHaveAttribute('data-locked', 'false');
-  await item.click();
+  await expect(page.getByTestId('rail-lesson-L03')).toHaveAttribute('data-locked', 'true');
+  await page.getByTestId('chapter-L01').click();
   await expect(page.getByTestId('level-page')).toHaveAttribute('data-lesson', 'L02');
-  await expect(page.getByTestId('topbar-progress-badge')).toContainText('0/70');
+  await expect(page.getByTestId('topbar-progress-badge')).toContainText('大关 0/25');
 });
 
 test('automatic movement invalidates an earlier colour undo even after browser Back', async ({ page }) => {

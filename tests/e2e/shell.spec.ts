@@ -14,10 +14,18 @@ import { useLocalChrome } from './helpers.ts';
 useLocalChrome();
 
 test.describe('v3 shell', () => {
-  test('map renders the 3D console and lists all eight worlds', async ({ page }) => {
+  test('the hall renders the console and eight exhibits, the journey map lists all eight worlds', async ({ page }) => {
     const guards = attachErrorGuards(page);
     await openApp(page);
     await expect(page.getByTestId('map-page')).toBeVisible();
+    await expectCanvasPainted(page);
+    for (const id of ['console', 'sound', 'video', 'boot', 'disk', 'arm', 'tree', 'lock']) {
+      await expect(page.getByTestId(`exhibit-${id}`)).toBeVisible();
+    }
+    await expect(page.getByTestId('home-overall-progress')).toContainText('0 / 73');
+    await expectZeroOuterScroll(page);
+    await page.getByTestId('open-atlas').click();
+    await expect(page).toHaveURL(/#\/atlas$/);
     await expectCanvasPainted(page);
     for (const id of ['bits', 'logic', 'cpu', 'compiler', 'os', 'algo', 'ai', 'theory']) {
       await expect(page.getByTestId(`world-link-${id}`)).toBeVisible();
@@ -37,6 +45,7 @@ test.describe('v3 shell', () => {
   test('world page lists lessons, deep links work and Back returns', async ({ page }) => {
     const guards = attachErrorGuards(page);
     await openApp(page, '#/', { key: V2_KEY, value: demoWorkspace() });
+    await page.getByTestId('open-atlas').click();
     await page.getByTestId('world-link-cpu').click();
     await expect(page).toHaveURL(/#\/w\/cpu$/);
     await expect(page.getByTestId('world-page')).toBeVisible();

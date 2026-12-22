@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, skipIntro, useLocalChrome } from './helpers.ts';
+import { DIAL_AT, GO_AT, LANE_W, LANE_X, LANES, PLATE_X, QUANTUM_ARC, R_QUANTUM } from '../../src/worlds/os/scenes/clock/layout.ts';
+import { RACK_HOMES } from '../../src/worlds/os/scenes/flat/layout.ts';
+import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, originOf, skipIntro, useLocalChrome } from './helpers.ts';
 
 useLocalChrome();
 
@@ -20,6 +22,19 @@ async function center(page: Page, text: RegExp): Promise<Point> {
   await expect(label).toBeVisible();
   const { x, y, width, height } = (await label.boundingBox())!;
   return [x + width / 2, y + height / 2];
+}
+
+// Things without a label of their own are found through the camera that draws them.
+async function onStage(page: Page, x: number, y: number, z: number): Promise<Point> {
+  return page.evaluate(
+    (p) => {
+      const { camera, canvas, Vector3 } = (window as unknown as { __stage: { camera: unknown; canvas: HTMLCanvasElement; Vector3: new (...a: number[]) => { project(c: unknown): { x: number; y: number } } } }).__stage;
+      const v = new Vector3(...p).project(camera);
+      const r = canvas.getBoundingClientRect();
+      return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height] as [number, number];
+    },
+    [x, y, z]
+  );
 }
 
 async function drag(page: Page, from: Point, to: Point, during?: () => Promise<void>) {
@@ -45,6 +60,10 @@ test('D04 physical and keyboard sliders change the same palette entry', async ({
 
 test('DS02 pointer preview, cancellation, destructive order and undo share the actual memory table', async ({ page }) => {
   const guards = await lab(page, 'algo', 'DS02');
+  // the wires are free once the first route has been guessed
+  await page.getByTestId('quiz-path-input').fill('0x44 0x32 0x4A 0x3C');
+  await page.getByTestId('quiz-path-commit').click();
+  await expect(page.getByTestId('quiz-path')).toContainText('对了');
   const [sx, sy] = await center(page, /^0x4A$/);
   const [tx, ty] = await center(page, /^Carol 0x38$/);
   const bill = page.getByTestId('list-ptr-0x33');
@@ -71,7 +90,8 @@ test('L01 drags a 3D lead, unplugs it, then wires a NAND using the accessible co
   const [x, y] = await center(page, /^A = 0$/);
   const [, outY] = await center(page, /^Y 还没接线$/);
   const span = outY - y;
-  await drag(page, [x + 0.016 * span, y + 0.155 * span], [x + 0.02 * span, y + 0.932 * span]);
+  // the pins lie between the switch and the lamp, a third of the way in and just short of it
+  await drag(page, [x, y + 0.32 * span], [x, y + 0.92 * span]);
   const edges = page.locator('.react-flow__edge');
   await expect(edges).toHaveCount(1);
   const src = page.getByLabel('输出焊盘');
@@ -94,8 +114,13 @@ test('L01 drags a 3D lead, unplugs it, then wires a NAND using the accessible co
   await expect(page.locator('.stage .s-label').filter({ hasText: 'Y = 1' })).toBeVisible();
   const canvas = await page.locator('.stage canvas').elementHandle();
   await page.getByTestId('submit-grade-btn').click();
+  await expect(page.getByTestId('payoff')).toContainText('这一幕通过');
+  // with reduced motion nothing moves on by itself; the player says when
+  await expect(page.getByTestId('stay-btn')).toHaveCount(0);
+  await page.getByTestId('next-lesson-btn').click();
   await expect(page.getByTestId('level-page')).toHaveAttribute('data-lesson', 'L02');
-  await expect(page.getByTestId('topbar-progress-badge')).toContainText('0/70');
+  await expect(page.getByTestId('topbar-progress-badge')).toContainText('大关 0/25');
+  await expect.poll(() => originOf(page, 'L01')).toBe('user');
   expect(await canvas!.evaluate(el=>el===document.querySelector('.stage canvas'))).toBe(true);
   await expectNoErrors(guards);
 });
@@ -111,10 +136,11 @@ test('L04 compares reference carry lamps against an as yet unconnected circuit',
 test('O03 dial and panel follow the same quantum and CPU utilisation', async ({ page }) => {
   const guards = await lab(page, 'os', 'O03');
   await page.getByTestId('o03-rounds-3').click();
-  const [x, y] = await center(page, /拖动外环 · 20 ms/);
-  const [, mid] = await center(page, /^一圈 .*ms$/);
-  const h = mid - y;
-  await drag(page, [x - h * 0.66, y + h * 0.92], [x, y + h * 0.12]);
+  const weight = (ms: number) => {
+    const a = (((ms - 5) / 95) * 2 - 1) * QUANTUM_ARC;
+    return onStage(page, DIAL_AT[0] + Math.sin(a) * R_QUANTUM, DIAL_AT[1] + Math.cos(a) * R_QUANTUM, DIAL_AT[2] + 0.2);
+  };
+  await drag(page, await weight(20), await weight(50));
   await expect(page.getByTestId('o03-quantum')).toHaveValue('50');
   await expect(page.locator('.stage .s-label').filter({ hasText: '90.9%' })).toBeVisible();
   await expectNoErrors(guards);
@@ -122,16 +148,12 @@ test('O03 dial and panel follow the same quantum and CPU utilisation', async ({ 
 
 test('O04 selects a scheduler on the race track then scrubs a different lane', async ({ page }) => {
   const guards = await lab(page, 'os', 'O04');
-  const [x, y] = await center(page, /^短作业优先$/);
-  const [start, endY] = await center(page, /^0$/);
-  const [end] = await center(page, /^30$/);
-  const scale = end - start;
-  await page.mouse.click(x + scale * 0.28, y);
-  const [goX, goY] = await center(page, /^开跑$/);
-  await page.mouse.click(goX, goY + (endY - y) * 0.35);
+  const [fcfs, , sjf] = LANES;
+  await page.mouse.click(...(await onStage(page, PLATE_X, sjf.y + 0.1, sjf.z + 0.5)));
+  await page.mouse.click(...(await onStage(page, GO_AT[0], GO_AT[1] + 0.3, GO_AT[2])));
   await expect(page.getByTestId('o04-time')).toBeVisible();
-  const [laneX, laneY] = await center(page, /^先来先服务$/);
-  await drag(page, [laneX + scale * 0.22, laneY], [laneX + scale * 0.45, laneY]);
+  const shaft = (part: number) => onStage(page, LANE_X + LANE_W * part, fcfs.y + 0.2, fcfs.z + 0.5);
+  await drag(page, await shaft(0.05), await shaft(0.4));
   await expect(page.getByLabel('检查调度策略')).toHaveValue('fcfs');
   await expect(page.getByTestId('o04-queue')).toHaveText('CPU P1，等待 P2 → P3');
   await expectNoErrors(guards);
@@ -139,10 +161,8 @@ test('O04 selects a scheduler on the race track then scrubs a different lane', a
 
 test('O06 dragging the producer advances just one instruction before the item becomes visible', async ({ page }) => {
   const guards = await lab(page, 'os', 'O06');
-  const [x, y] = await center(page, /^生产者$/);
-  const [cx] = await center(page, /^消费者$/);
-  const width = cx - x;
-  await drag(page, [x, y + width * 0.075], [x + width * 0.645, y]);
+  const [x, z] = RACK_HOMES[0];
+  await drag(page, await onStage(page, x, 1.1, z), await onStage(page, x + 2, 1.1, z));
   await expect(page.locator('.stage .s-label').filter({ hasText: 'empty = 2' })).toBeVisible();
   await expect(page.getByTestId('o06-count')).toHaveText('0/3');
   for (let i = 0; i < 3; i++) await page.getByTestId('o06-step-0').click();
@@ -152,16 +172,16 @@ test('O06 dragging the producer advances just one instruction before the item be
 
 test('I01 can expand a candidate directly from the physical queue', async ({ page }) => {
   const guards = await lab(page, 'ai', 'I01');
-  const [x, y] = await center(page, /^#0$/);
-  await page.mouse.click(x, y + 21);
+  // the first position hangs at the foot of the fan; its number is engraved now, not a page label
+  await page.mouse.click(474, 477);
   await expect(page.getByTestId('i01-count-bfs')).toHaveText('1 / 7');
   await expectNoErrors(guards);
 });
 
 test('I02 exposes a single tile distance without selecting a predicted answer', async ({ page }) => {
   const guards = await lab(page, 'ai', 'I02');
-  const [x, y] = await center(page, /^5$/);
-  await page.mouse.click(x, y + 9);
+  // tile 5 in the top row of the first tray
+  await page.mouse.click(226, 614);
   await expect(page.getByTestId('i02-score-0')).toHaveText('?');
   await expect(page.getByTestId('i02-distance')).toHaveText('棋盘 1 的 5 号棋子离目标 1 格');
   await expectNoErrors(guards);

@@ -5,7 +5,9 @@ import { fxFlags } from '../../src/platform/three/fxStore.ts';
 
 describe('device preferences', () => {
   it('defaults to sound on and system motion', () => {
-    expect(DEFAULT_PREFS).toEqual({ sound: true, motion: 'system', music: 54, effects: 72, guide: { welcome: false, home: false, world: false, level: false } });
+    expect(DEFAULT_PREFS).toEqual({ sound: true, motion: 'system', music: 54, effects: 72, guide: { welcome: false, home: false, world: false, level: false }, editor: false });
+    expect(parsePrefs('{"editor":true}').editor).toBe(true);
+    expect(parsePrefs('{"editor":"yes"}').editor).toBe(false);
     expect(parsePrefs(null)).toEqual(DEFAULT_PREFS);
   });
 
@@ -41,11 +43,11 @@ describe('sound facade without a browser', () => {
 describe('effect ladder', () => {
   it('drops focus blur first, then reflections, then shadows, then full resolution', () => {
     const on = (level: number) => fxFlags(level, true, false, false);
-    expect(on(4)).toEqual({ focusBlur: true, reflections: true, shadows: true, liveShadows: true, fullDpr: true });
-    expect(on(3)).toEqual({ focusBlur: false, reflections: true, shadows: true, liveShadows: true, fullDpr: true });
-    expect(on(2)).toEqual({ focusBlur: false, reflections: false, shadows: true, liveShadows: true, fullDpr: true });
-    expect(on(1)).toEqual({ focusBlur: false, reflections: false, shadows: true, liveShadows: false, fullDpr: true });
-    expect(on(0)).toEqual({ focusBlur: false, reflections: false, shadows: true, liveShadows: false, fullDpr: false });
+    expect(on(4)).toEqual({ focusBlur: true, reflections: true, occlusion: true, shadows: true, liveShadows: true, fullDpr: true });
+    expect(on(3)).toEqual({ focusBlur: false, reflections: true, occlusion: true, shadows: true, liveShadows: true, fullDpr: true });
+    expect(on(2)).toEqual({ focusBlur: false, reflections: false, occlusion: true, shadows: true, liveShadows: true, fullDpr: true });
+    expect(on(1)).toEqual({ focusBlur: false, reflections: false, occlusion: false, shadows: true, liveShadows: false, fullDpr: true });
+    expect(on(0)).toEqual({ focusBlur: false, reflections: false, occlusion: false, shadows: true, liveShadows: false, fullDpr: false });
   });
 
   it('never toggles shadow casting on the high tier (that would recompile every lit shader)', () => {
@@ -55,8 +57,8 @@ describe('effect ladder', () => {
   });
 
   it('never enables effects on the low tier, and skips the costly ones for workspace or heavy scenes', () => {
-    expect(fxFlags(4, false, false, false)).toEqual({ focusBlur: false, reflections: false, shadows: false, liveShadows: false, fullDpr: false });
-    expect(fxFlags(4, true, true, false).reflections).toBe(false);
+    expect(fxFlags(4, false, false, false)).toEqual({ focusBlur: false, reflections: false, occlusion: false, shadows: false, liveShadows: false, fullDpr: false });
+    expect(fxFlags(4, true, true, false)).toMatchObject({ reflections: false, occlusion: false });
     expect(fxFlags(4, true, false, true)).toMatchObject({ reflections: false, liveShadows: false });
   });
 });
@@ -69,6 +71,7 @@ describe('first-run guide preference', () => {
       music: 10,
       effects: 20,
       guide: { welcome: false, home: false, world: false, level: false },
+      editor: false,
     });
   });
 

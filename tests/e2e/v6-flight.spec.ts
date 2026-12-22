@@ -8,7 +8,7 @@ test('a confirmed departure can be reversed before it changes the URL', async ({
   await openApp(page);
   await expectCanvasPainted(page);
   const home = page.url();
-  const launch = page.getByTestId('world-link-bits');
+  const launch = page.getByRole('button', { name: /从第一课开始/ });
   const box = (await launch.boundingBox())!;
   const brand = (await page.locator('.topbar__brand').boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -22,7 +22,7 @@ test('a confirmed departure can be reversed before it changes the URL', async ({
 
 test('a newer destination replaces the old click while controls are still active', async ({ page }) => {
   const guards = attachErrorGuards(page);
-  await openApp(page);
+  await openApp(page, '#/atlas');
   await expectCanvasPainted(page);
   const historyLength = await page.evaluate(() => history.length);
   const first = (await page.getByTestId('world-link-bits').boundingBox())!;

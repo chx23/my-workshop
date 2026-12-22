@@ -28,7 +28,14 @@ describe('first-run guide steps', () => {
     expect(WELCOME).toHaveLength(3);
     expect(SPOTS.home.length).toBeLessThanOrEqual(5);
     expect(SPOTS.world.length).toBeLessThanOrEqual(5);
-    expect(SPOTS.level.length).toBeLessThanOrEqual(5);
+    // whatever is on the page, no more than five are shown: a stand-in never comes with the step it replaces
+    const steps = SPOTS.level;
+    for (let mask = 0; mask < 1 << steps.length; mask += 1) {
+      const here = steps.filter((_, i) => mask & (1 << i));
+      const shown = here.filter((s) => !here.some((o) => o.anchor === s.unless));
+      expect(shown.length).toBeLessThanOrEqual(5);
+    }
+    for (const s of SPOTS.level) if (s.unless) expect(ALL_ANCHORS).toContain(s.unless);
     for (const s of Object.values(SPOTS).flat()) {
       expect(s.body.length, s.anchor).toBeLessThanOrEqual(64);
       expect(s.body, s.anchor).not.toMatch(/ · /);

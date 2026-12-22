@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { bubblesInEx, stageAt } from '../../src/worlds/cpu/engine/pipeline.ts';
 import { createR07State, r07Schedule, reduceR07 } from '../../src/worlds/cpu/levels/r07Runtime.ts';
 import { bootRound } from '../../src/worlds/cpu/levels/v02Runtime.ts';
-import { bubbleStations, damp, executedPcs, lineSlots, springStep } from '../../src/worlds/cpu/scenes/sceneMath.ts';
+import { stepV8 } from '../../src/worlds/cpu/engine/v8.ts';
+import { bubbleStations, damp, lineSlots, springStep } from '../../src/worlds/cpu/scenes/sceneMath.ts';
 
 describe('cpu scene helpers', () => {
   it('damp approaches the target without overshoot and is frame-rate independent', () => {
@@ -28,7 +29,12 @@ describe('cpu scene helpers', () => {
     expect(Math.abs(x)).toBeLessThan(1e-3);
   });
 
-  it('executedPcs replays the V02 rounds in order, following the jump', () => {
+  it('the V02 rounds run in order, following the jump', () => {
+    const executedPcs = (m: ReturnType<typeof bootRound>, steps: number) => {
+      const out: number[] = [];
+      for (let i = 0; i < steps && !m.halted; i += 1, m = stepV8(m)) out.push(m.pc);
+      return out;
+    };
     expect(executedPcs(bootRound(0), 3)).toEqual([0x00, 0x02, 0x04]);
     const all = executedPcs(bootRound(1), 100);
     expect(all[0]).toBe(0x80);

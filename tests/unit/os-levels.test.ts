@@ -11,9 +11,9 @@ import { createO02State, gradeO02, reduceO02 } from '../../src/worlds/os/levels/
 import O03 from '../../src/worlds/os/levels/O03.level.tsx';
 import { createO03State, gradeO03, reduceO03, tuneVerdict } from '../../src/worlds/os/levels/O03.runtime.ts';
 import O04 from '../../src/worlds/os/levels/O04.level.tsx';
-import { createO04State, gradeO04, parseAnswer, reduceO04, winners, WORKLOADS } from '../../src/worlds/os/levels/O04.runtime.ts';
+import { createO04State, gradeO04, loadOf, parseAnswer, raceOf, reduceO04, RUSH_LOAD, serializeO04, winners, WORKLOADS } from '../../src/worlds/os/levels/O04.runtime.ts';
 import O05 from '../../src/worlds/os/levels/O05.level.tsx';
-import { createO05State, gradeO05, planVerdict, reduceO05 } from '../../src/worlds/os/levels/O05.runtime.ts';
+import { autoSolveO05, CLASH, createO05State, gradeO05, planVerdict, reduceO05, runOf } from '../../src/worlds/os/levels/O05.runtime.ts';
 import O06 from '../../src/worlds/os/levels/O06.level.tsx';
 import { createO06State, gradeO06, producerHeld, reduceO06, START_CFG, verdictOf } from '../../src/worlds/os/levels/O06.runtime.ts';
 import O07 from '../../src/worlds/os/levels/O07.level.tsx';
@@ -146,9 +146,48 @@ describe('O04 scheduler race', () => {
   });
 });
 
+describe('O04 a long job in front', () => {
+  it('ruins first come first served, hardly touches shortest first, and never reaches the grade or the draft', () => {
+    const third = reduceO04(createO04State(), { type: 'selectRound', index: 2 });
+    // no peeking before the question is answered
+    expect(reduceO04(third, { type: 'rush', on: true })).toBe(third);
+    const raced = fold(reduceO04, third, [{ type: 'setAnswer', text: '7' }, { type: 'race' }]);
+    const rushed = reduceO04(raced, { type: 'rush', on: true });
+    expect(loadOf(rushed)).toBe(RUSH_LOAD);
+    expect(rushed.raceTick).toBe(raced.raceTick + 1);
+    const [before, after] = [raceOf(WORKLOADS[2]), raceOf(RUSH_LOAD)];
+    expect([before.fcfs.avgWaiting, after.fcfs.avgWaiting]).toEqual([10.25, 20.75]);
+    expect([before.sjf.avgWaiting, after.sjf.avgWaiting]).toEqual([7, 7.75]);
+    // the three wires over each shaft hold three waiting jobs
+    expect(RUSH_LOAD.procs).toHaveLength(4);
+    expect(gradeO04(rushed)).toEqual(gradeO04(raced));
+    expect(serializeO04(rushed)).toEqual(serializeO04(raced));
+    const late = { type: 'inspect', policy: 'fcfs', time: 30 } as const;
+    expect(reduceO04(rushed, late).inspect?.time).toBe(30);
+    expect(reduceO04(raced, late).inspect).toBeUndefined();
+    expect(loadOf(reduceO04(rushed, { type: 'rush', on: false }))).toBe(WORKLOADS[2]);
+    expect(loadOf(reduceO04(rushed, { type: 'selectRound', index: 0 }))).toBe(WORKLOADS[0]);
+  });
+});
+
 describe('O05 bread', () => {
+  it('the demonstration buys twice by the slip the slides describe: both look before either leaves a note', () => {
+    let s = createO05State();
+    const played = autoSolveO05(s).filter((x) => x.action.type === 'step').slice(0, CLASH.length);
+    expect(played.map((x) => (x.action as { proc: number }).proc)).toEqual([...CLASH]);
+    s = reduceO05(s, { type: 'selectRound', index: 0 });
+    CLASH.forEach((proc, k) => {
+      s = reduceO05(s, { type: 'step', proc });
+      const { vars } = runOf(s.schedule).final;
+      // four looks, nobody has left a note or bought anything yet
+      if (k < 4) expect(vars).toMatchObject({ bread: 0, note: 0 });
+    });
+    expect(runOf(s.schedule).final.vars.bread).toBe(2);
+    expect(gradeO05(s).checks[0].passed).toBe(true);
+  });
+
   it('impossible steps are refused, and every fix is judged by exhaustive search', () => {
-    let s = fold(reduceO05, createO05State(), [0, 0, 0, 0, 0].map((proc) => ({ type: 'step' as const, proc })));
+    let s = fold(reduceO05, reduceO05(createO05State(), { type: 'selectRound', index: 0 }), [0, 0, 0, 0, 0].map((proc) => ({ type: 'step' as const, proc })));
     expect(s.schedule.length).toBe(5);
     expect(reduceO05(s, { type: 'step', proc: 0 })).toBe(s);
     expect(gradeO05(s).checks[0].detail).toContain('两人还没都做完');
@@ -213,6 +252,9 @@ describe('S-OS sandbox', () => {
     expect(s.procs[0].cpu1).toBe(20);
     s = reduceSOS(s, { type: 'setField', index: 1, field: 'io', value: 0 });
     expect(specsOf(s)[1].bursts).toEqual([2]);
+    // a disk read is always followed by a run, whichever field is filled in first
+    const reads = reduceSOS(s, { type: 'setField', index: 0, field: 'io', value: 3 });
+    expect(specsOf(reads)[0].bursts).toEqual([20, 3, 1]);
     s = fold(reduceSOS, s, [{ type: 'setPolicy', policy: 'sjf' }, { type: 'setSwitch', value: 1 }]);
     expect(simOf(s).avgWaiting).toBe(simulate(specsOf(s), { kind: 'sjf' }, { switchCost: 1 }).avgWaiting);
     for (let k = 0; k < 8; k += 1) s = reduceSOS(s, { type: 'addProc' });

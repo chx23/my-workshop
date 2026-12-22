@@ -23,6 +23,7 @@ test('wheel hands the chip to the player, assembly and system motion changes sta
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(map).toHaveAttribute('data-paused', 'true');
   await expect(page.getByText('动效已减弱')).toBeDisabled();
+  await page.getByTestId('open-atlas').click();
   await page.getByTestId('world-link-bits').click();
   await expect(page.getByTestId('world-page')).toBeVisible();
   await expect(page.locator('.app')).toHaveAttribute('data-transition', 'idle');
@@ -84,7 +85,7 @@ test('a completed demo survives reload without becoming a personal pass', async 
   await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key) ?? '{}').completions?.D01?.origin === 'auto', V2_KEY);
 });
 
-test('one canvas survives map, world, real D01 pass, observation, next lesson and Back', async ({ page }) => {
+test('one canvas survives hall, journey map, world, real D01 pass, observation, next lesson and Back', async ({ page }) => {
   test.setTimeout(60_000);
   const guards = attachErrorGuards(page);
   await openApp(page, '#/', seen('D01', 'D02'));
@@ -95,6 +96,9 @@ test('one canvas survives map, world, real D01 pass, observation, next lesson an
     await expectCanvasPainted(page);
     expect(await surface.evaluate((el) => el === document.querySelector('.stage canvas'))).toBe(true);
   };
+  await page.getByTestId('open-atlas').click();
+  await expect(page.getByTestId('atlas-page')).toBeVisible();
+  await same();
   await page.getByTestId('world-link-bits').click();
   await expect(page.getByTestId('world-page')).toBeVisible();
   await same();
@@ -107,9 +111,11 @@ test('one canvas survives map, world, real D01 pass, observation, next lesson an
     await page.getByTestId('d01-lock').click();
   }
   await page.getByTestId('submit-grade-btn').click();
-  await expect(page.getByTestId('payoff')).toContainText('通关');
+  await expect(page.getByTestId('payoff')).toContainText('这一幕通过');
   await expect(page.getByTestId('lesson-origin-badge')).toContainText('已通关');
   expect((await page.locator('.payoff__card').boundingBox())!.x).toBeGreaterThan(0.6 * page.viewportSize()!.width);
+  // the next act starts by itself unless the player asks to stay
+  await page.getByTestId('stay-btn').click();
   await page.getByRole('button', { name: '重新观察' }).click();
   await expect(page.getByTestId('payoff')).toHaveCount(0);
   await expect(page.getByTestId('d01-value')).toHaveText('200');

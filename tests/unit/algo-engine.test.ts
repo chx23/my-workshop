@@ -258,17 +258,21 @@ describe('stack and circular queue (slides Ch7 p.38–52)', () => {
     expect(eventsOf(full.events, 'push').map((e) => e.ok)).toEqual([true, false]);
     expect(full.result.popped).toEqual(['A']);
   });
-  it('the slides\' F…O queue: head 4, tail 2; pointers wrap around the block', () => {
+  it('the slides\' F…O queue: 13 cells, head 5, tail 2; pointers wrap around the block', () => {
     const q = courseQueue();
+    // read off slide p.51, top to bottom
+    expect(q.cells.map((c) => c ?? '.').join('')).toBe('NO...FGHIJKLM');
+    expect([q.head, q.tail, q.count]).toEqual([5, 2, 10]);
     expect(queueContents(q).join('')).toBe('FGHIJKLMNO');
     const t = queueTrace(q, [{ op: 'dequeue' }, { op: 'dequeue' }, { op: 'dequeue' }, { op: 'enqueue', value: 'P' }, { op: 'enqueue', value: 'Q' }]);
-    expect(t.result.head).toBe(7);
+    expect(t.result.head).toBe(8);
     expect(t.result.tail).toBe(4);
     expect(queueContents(t.result).join('')).toBe('IJKLMNOPQ');
-    const wrap = queueTrace(q, [{ op: 'enqueue', value: 'P' }, { op: 'enqueue', value: 'Q' }, { op: 'enqueue', value: 'R' }]);
-    expect(wrap.result.count).toBe(12);
+    expect(t.result.cells.flatMap((c, i) => (c === null ? [i] : []))).toEqual([4, 5, 6, 7]);
+    const wrap = queueTrace(q, [{ op: 'enqueue', value: 'P' }, { op: 'enqueue', value: 'Q' }, { op: 'enqueue', value: 'R' }, { op: 'enqueue', value: 'S' }]);
+    expect(wrap.result.count).toBe(13);
     expect(wrap.result.tail).toBe(wrap.result.head);
-    expect(eventsOf(wrap.events, 'enqueue').map((e) => e.ok)).toEqual([true, true, false]);
+    expect(eventsOf(wrap.events, 'enqueue').map((e) => e.ok)).toEqual([true, true, true, false]);
   });
   it('an empty queue cannot dequeue; tail wraps from the last cell to cell 0', () => {
     expect(dequeue(emptyQueue(3)).value).toBeNull();

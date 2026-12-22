@@ -1,9 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PerspectiveCamera, Vector3 } from 'three';
+import { PRESS_CAMERAS, boardPoint, sheetSpot } from '../../src/worlds/compiler/scenes/printshop/layout.ts';
+import { DRAW_CAMERAS, DRAW_STATIONS } from '../../src/worlds/cpu/scenes/draw/layout.ts';
 import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, useLocalChrome } from './helpers.ts';
 
 useLocalChrome({ width: 1280, height: 800 });
-type Point = [number, number, number];
+
+/** Pitch of the lamps on the R06 screen and of the numbers on the R08 memory board. */
+const LAMP = 3.86 / 16;
+const WORD = 4.3 / 8;
+
+type Point = readonly [number, number, number];
 
 async function openLab(page: Page, lab: 'C06' | 'R06' | 'R08') {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -38,8 +45,13 @@ for (const lab of ['R06', 'C06'] as const) {
       : 'int main(){\n  pixel(2,9,5);\n  pixel(2,9,1);\n  return 0;\n}');
     await page.getByTestId(id + '-run').click();
     await expect(page.getByTestId(id + '-status')).toContainText('已停机');
-    if (asm) await pick(page, [1.2, 5.6, 0.6], [0.2, 1.9, -9.5], [-1.95 + 2 * 0.26, 0.45 + 6 * 0.26, -10.9]);
-    else await pick(page, [-0.2, 5.4, 16.8], [-0.3, 3.2, 0], [-2.3 + 2 * 0.15, 4.7 + 6 * 0.15, -3.4]);
+    if (asm) await pick(page, DRAW_CAMERAS[0].position, DRAW_CAMERAS[0].target, [1.98 - 5.5 * LAMP, 5.78 - 1.5 * LAMP, 1.18]);
+    else {
+      // the sheet of the press stands on the board of the third station
+      const { position, target } = PRESS_CAMERAS[2];
+      const [x, y] = sheetSpot(9 * 16 + 2);
+      await pick(page, [...position], [...target], [...boardPoint(2, x, y, 0.08)]);
+    }
     const trace = page.getByTestId(id + '-pixel-write');
     await expect(trace).toContainText(asm ? '汇编第 4 行' : '源码第 3 行');
     await expect(trace).toContainText('色号 5 → 1');
@@ -56,15 +68,26 @@ for (const lab of ['R06', 'C06'] as const) {
 test('R08 picks a word then a cache line from the live replay and compares traversal orders', async ({ page }) => {
   const guards = attachErrorGuards(page);
   await openLab(page, 'R08');
-  const click = (p: Point) => pick(page, [0, 12.5, 10.5], [0, 0, -2.6], p);
-  await click([-1.5 * 0.62, 0.08, -8.4 + 4 * 0.62]);
+  const click = ([x, y, z]: Point) => pick(page, DRAW_CAMERAS[2].position, DRAW_CAMERAS[2].target, [DRAW_STATIONS[2] + x, y, z]);
+  // row 4, column 2 of the memory board
+  await click([-5.36 - 1.5 * WORD, 6.2 - 0.5 * WORD, 1.12]);
   await expect(page.getByTestId('r08-addr')).toContainText('地址 622');
   await expect(page.getByTestId('r08-word')).toHaveValue('34');
-  await click([0, 0.26, 1 - 3.5 * 0.36]);
+  // line 4 of the column cache
+  await click([4.66 + 0.5 * 0.575, 7.24, 1.34]);
   await expect(page.getByTestId('r08-addr')).toContainText('地址 604');
   await page.getByTestId('r08-config-3').click();
+  // no rate before the walk is over: that is the answer the player is asked to guess
+  await expect(page.getByTestId('r08-rate')).toContainText('还没读');
+  await page.getByTestId('r08-cursor').fill('63');
+  await expect(page.getByTestId('r08-rate')).toContainText('0 / 63');
+  await expect(page.getByTestId('r08-other-rate')).not.toContainText('%');
+  await page.getByTestId('r08-cursor').fill('64');
   await expect(page.getByTestId('r08-other-rate')).toContainText('87.5%');
-  await click([-1.14, 0.25, -8.4 + 8.93 * 0.62]);
+  // the nameplate 「按行读」
+  await click([-1.84, 8.66, 1.15]);
+  await expect(page.getByTestId('r08-rate')).toContainText('还没读');
+  await page.getByTestId('r08-cursor').fill('64');
   await expect(page.getByTestId('r08-rate')).toContainText('87.5%');
   await expect(page.getByTestId('r08-other-rate')).toContainText('0%');
   await expectNoErrors(guards);

@@ -110,7 +110,11 @@ export async function expectCanvasPainted(page: Page, selector = '[data-testid$=
 export const PREFS_KEY = 'cs-workshop:prefs:v1';
 export const GUIDE_SEEN = { guide: { welcome: true, home: true, world: true, level: true } };
 
-export async function openApp(page: Page, hash = '#/', seed?: { key: string; value: unknown }): Promise<void> {
+/**
+ * Lessons with an editor open with it folded away. Tests that work in the editor start as a player
+ * who likes it open; the others pass `scene` and see what a newcomer sees.
+ */
+export async function openApp(page: Page, hash = '#/', seed?: { key: string; value: unknown }, view: 'editor' | 'scene' = 'editor'): Promise<void> {
   await page.addInitScript(
     ({ s, prefs }) => {
       if (sessionStorage.getItem('e2e-seeded')) return;
@@ -119,13 +123,17 @@ export async function openApp(page: Page, hash = '#/', seed?: { key: string; val
       localStorage.setItem(prefs.key, JSON.stringify(prefs.value));
       if (s) localStorage.setItem(s.key, JSON.stringify(s.value));
     },
-    { s: seed ?? null, prefs: { key: PREFS_KEY, value: GUIDE_SEEN } },
+    { s: seed ?? null, prefs: { key: PREFS_KEY, value: { ...GUIDE_SEEN, editor: view === 'editor' } } },
   );
   await page.goto(`/?quality=low${hash}`);
 }
 
 export const V2_KEY = 'cs-workshop:workspace:v2';
 export const V1_KEY = 'cs-workshop:workspace:v1';
+
+/** Who the save says finished a checkpoint: the player, a demonstration, or nobody yet. */
+export const originOf = (page: Page, lessonId: string): Promise<string | undefined> =>
+  page.evaluate(([key, id]) => JSON.parse(localStorage.getItem(key) ?? '{}').completions?.[id]?.origin, [V2_KEY, lessonId] as const);
 
 export function demoWorkspace(extra: Record<string, unknown> = {}): Record<string, unknown> {
   return {

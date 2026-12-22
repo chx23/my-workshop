@@ -17,10 +17,31 @@ const SAMPLE: Array<[string, string]> = [
   ['algo/A02', '#/w/algo/A02'],
   ['ai/N08', '#/w/ai/N08'],
   ['theory/T01', '#/w/theory/T01'],
+  ['sound/play', '#/app/sound/play'],
+  ['sound/inspect', '#/app/sound/inspect'],
+  ['sound/build', '#/app/sound/build'],
+  ['tree/play', '#/app/tree/play'],
+  ['tree/inspect', '#/app/tree/inspect'],
+  ['tree/build', '#/app/tree/build'],
+  ['video/play', '#/app/video/play'],
+  ['video/inspect', '#/app/video/inspect'],
+  ['video/build', '#/app/video/build'],
+  ['boot/play', '#/app/boot/play'],
+  ['boot/inspect', '#/app/boot/inspect'],
+  ['boot/build', '#/app/boot/build'],
+  ['disk/play', '#/app/disk/play'],
+  ['disk/inspect', '#/app/disk/inspect'],
+  ['disk/build', '#/app/disk/build'],
+  ['arm/play', '#/app/arm/play'],
+  ['arm/inspect', '#/app/arm/inspect'],
+  ['arm/build', '#/app/arm/build'],
+  ['lock/play', '#/app/lock/play'],
+  ['lock/inspect', '#/app/lock/inspect'],
+  ['lock/build', '#/app/lock/build'],
 ];
 // A11Y_ALL=1 audits every lesson and sandbox instead of the representative sample.
 const PAGES: Array<[string, string]> = process.env.A11Y_ALL
-  ? [['map', '#/'], ['atlas','#/atlas'], ['world','#/w/cpu'], ...['maze','pixel','memory','cpu','source','gates'].map((d):[string,string]=>['play/'+d,'#/play/'+d]), ...[...ALL_LESSONS, ...ALL_SANDBOXES].map((l): [string, string] => [`${l.world}/${l.id}`, `#/w/${l.world}/${l.id}`])]
+  ? [['map', '#/'], ['atlas','#/atlas'], ['world','#/w/cpu'], ...SAMPLE.filter(([, hash]) => hash.startsWith('#/app/')), ...['maze','pixel','memory','cpu','source','gates'].map((d):[string,string]=>['play/'+d,'#/play/'+d]), ...[...ALL_LESSONS, ...ALL_SANDBOXES].map((l): [string, string] => [`${l.world}/${l.id}`, `#/w/${l.world}/${l.id}`])]
   : SAMPLE;
 
 async function audit(page: Page) {

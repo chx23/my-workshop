@@ -183,6 +183,26 @@ describe('N08 mini GPT', () => {
     const tampered = { ...d, generatedIds: [...d.generatedIds.slice(0, -1), MINI_GPT_VOCAB.length - 1] };
     expect(createN08State(tampered).generatedIds).toEqual(createN08State().generatedIds);
   });
+
+  it('taking the words off and trying again throws new dice, and the draft still replays', () => {
+    const hot = reduceN08(createN08State(), { type: 'setTemperature', value: 1.5 });
+    const line = (from: ReturnType<typeof createN08State>) => {
+      let s = from;
+      for (let i = 0; i < 4; i += 1) s = reduceN08(s, { type: 'generate' });
+      return s;
+    };
+    const seen = new Set<string>();
+    let s = hot;
+    for (let k = 0; k < 6; k += 1) {
+      s = line(s);
+      seen.add(s.generatedIds.join(','));
+      expect(createN08State(JSON.parse(JSON.stringify(serializeN08(s)))).generatedIds).toEqual(s.generatedIds);
+      s = reduceN08(s, { type: 'resetGeneration' });
+    }
+    expect(seen.size).toBeGreaterThan(1);
+    // the same steps always give the same words
+    expect(line(hot).generatedIds).toEqual(line(hot).generatedIds);
+  });
 });
 
 describe('S-NEURAL sandbox', () => {
@@ -201,6 +221,11 @@ describe('S-NEURAL sandbox', () => {
     s = reduceSandbox(s, { type: 'lr', value: 0.5 });
     s = reduceSandbox(s, { type: 'train', steps: 100 });
     expect(evalNet(s).loss).toBeLessThan(before);
+    // the curve is drawn from the losses along the way, in order and on the same scale as the reading
+    expect(s.history.map((h) => h.step)).toEqual(Array.from({ length: 31 }, (_, i) => i * 20));
+    let slow = createSandboxState();
+    slow = reduceSandbox(slow, { type: 'train', steps: 100 });
+    expect(s.history.find((h) => h.step === 100)!.loss).toBeCloseTo(evalNet(slow).loss, 12);
     const back = createSandboxState(JSON.parse(JSON.stringify(serializeSandbox(s))));
     expect(back.params).toEqual(s.params);
     expect(back.steps).toBe(600);

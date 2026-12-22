@@ -5,9 +5,9 @@ import { encodeFloat8 } from '../../src/worlds/bits/engine/float8.ts';
 import { levels } from '../../src/worlds/bits/index.ts';
 import { BITS_LESSONS } from '../../src/worlds/bits/meta.ts';
 import D01 from '../../src/worlds/bits/levels/D01.level.tsx';
-import { reduceD01, createD01State, gradeD01 } from '../../src/worlds/bits/levels/D01.runtime.ts';
+import { reduceD01, createD01State, gradeD01, serializeD01 } from '../../src/worlds/bits/levels/D01.runtime.ts';
 import D02 from '../../src/worlds/bits/levels/D02.level.tsx';
-import { D02_ROUNDS, createD02State, gradeD02, reduceD02 } from '../../src/worlds/bits/levels/D02.runtime.ts';
+import { D02_ROUNDS, breaksOf, createD02State, gradeD02, patternOf, pickedValue, readable, reduceD02, serializeD02, solvedFind } from '../../src/worlds/bits/levels/D02.runtime.ts';
 import D03 from '../../src/worlds/bits/levels/D03.level.tsx';
 import D04 from '../../src/worlds/bits/levels/D04.level.tsx';
 import D05 from '../../src/worlds/bits/levels/D05.level.tsx';
@@ -108,7 +108,81 @@ describe('D01 switches', () => {
   });
 });
 
+describe('D01 one more than fits', () => {
+  it('runs from 255 round to 0 and says so, without touching the answers', () => {
+    let s = fold(D01, createD01State(), [{ type: 'toggle', bit: 0 }, { type: 'addOne' }]);
+    expect(s).toMatchObject({ pattern: 2, wrapped: false });
+    s = createD01State({ pattern: 255, target: 1, answers: [6, null, null, null] });
+    const before = gradeD01(s);
+    s = reduceD01(s, { type: 'addOne' });
+    expect(s).toMatchObject({ pattern: 0, wrapped: true, target: 1, answers: [6, null, null, null] });
+    expect(gradeD01(s)).toEqual(before);
+    // a moment to look at, not part of the draft
+    expect(serializeD01(s)).toEqual({ pattern: 0, target: 1, answers: [6, null, null, null] });
+    expect(reduceD01(s, { type: 'toggle', bit: 3 }).wrapped).toBe(false);
+  });
+});
+
 describe('D02 ring', () => {
+  it('keeps every value covered until the pick was turned over', () => {
+    const finds = D02_ROUNDS.flatMap((r, i) => (r.kind === 'find' ? [{ r, i }] : []));
+    expect(finds).toHaveLength(4);
+    for (const { r, i } of finds) {
+      let s = reduceD02(createD02State(), { type: 'selectRound', index: i });
+      // the ring already speaks the language of the question
+      expect(s.view).toBe(r.encoding);
+      expect(readable(s, r.encoding)).toBe(false);
+      // nothing to turn over yet
+      expect(reduceD02(s, { type: 'check' })).toBe(s);
+      const right = patternOf(r.encoding, r.value), wrong = (right + 5) % 16;
+      s = reduceD02(s, { type: 'pick', pattern: right });
+      // even the right one gives nothing away by being picked
+      expect(pickedValue(s)).toBeNull();
+      expect(readable(s, r.encoding)).toBe(false);
+      // a wrong pick shows its own value and leaves the ring covered
+      s = fold(D02, s, [{ type: 'pick', pattern: wrong }, { type: 'check' }]);
+      expect(pickedValue(s)).not.toBeNull();
+      expect(pickedValue(s)).not.toBe(r.value);
+      expect(readable(s, r.encoding)).toBe(false);
+      expect(solvedFind(s, i)).toBe(false);
+      // another pick is covered again
+      s = reduceD02(s, { type: 'pick', pattern: right });
+      expect(pickedValue(s)).toBeNull();
+      s = reduceD02(s, { type: 'check' });
+      expect(pickedValue(s)).toBe(r.value);
+      expect(readable(s, r.encoding)).toBe(true);
+      expect(solvedFind(s, i)).toBe(true);
+      // the other open questions stay open, whichever encoding is put on the ring
+      for (const other of finds) if (other.i !== i) {
+        const t = reduceD02(s, { type: 'setView', encoding: other.r.encoding });
+        expect(readable(t, t.view)).toBe(false);
+        expect(pickedValue(t)).toBeNull();
+      }
+    }
+  });
+  it('grades the pick alone, saves no answers beyond it, and comes back covered', () => {
+    const picked = reduceD02(createD02State(), { type: 'pick', pattern: patternOf('signMagnitude', -5) });
+    const turned = reduceD02(picked, { type: 'check' });
+    expect(gradeD02(picked)).toEqual(gradeD02(turned));
+    expect(gradeD02(picked).checks[0].passed).toBe(true);
+    expect(serializeD02(turned)).toEqual(serializeD02(picked));
+    expect(Object.keys(serializeD02(turned) as object)).toEqual(['round', 'view', 'picks', 'overflow', 'walked']);
+    const back = createD02State(JSON.parse(JSON.stringify(serializeD02(turned))));
+    expect(back.picks[0]).toBe(0b1101);
+    expect(readable(back, 'signMagnitude')).toBe(false);
+  });
+  it('turns all four over in the demonstration', () => {
+    const start = createD02State();
+    const end = fold(D02, start, D02.autoSolve(start).map((t) => t.action));
+    for (const i of [0, 1, 2, 3]) expect(solvedFind(end, i)).toBe(true);
+  });
+  it('counts where each ring breaks', () => {
+    // −0 stands next to 0, so only ones' complement runs on over the end of the ring
+    expect(breaksOf('twosComplement')).toEqual([7]);
+    expect(breaksOf('excess')).toEqual([15]);
+    expect(breaksOf('onesComplement')).toEqual([7]);
+    expect(breaksOf('signMagnitude')).toContain(7);
+  });
   it('find rounds grade by decoding in that encoding, not by comparing bit strings', () => {
     let s = createD02State();
     // 1101 is −5 in sign–magnitude but −3 in two's complement.

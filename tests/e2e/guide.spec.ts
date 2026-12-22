@@ -36,7 +36,7 @@ test.describe('first-run guide', () => {
     await expect(page.getByTestId('guide-next')).toBeFocused();
     expect(await audit(page)).toEqual([]);
     await page.keyboard.press('Enter');
-    await expect(welcome).toContainText('两种玩法');
+    await expect(welcome).toContainText('旅程图怎么走');
     await page.keyboard.press('Enter');
     await expect(welcome).toContainText('进度怎么算');
     await page.keyboard.press('Enter');
@@ -46,13 +46,13 @@ test.describe('first-run guide', () => {
     const steps: string[] = [];
     await expect(spot).toBeVisible({ timeout: 10_000 });
     expect(await audit(page)).toEqual([]);
-    for (let i = 0; i < 4; i++) {
-      await expect(spot).toContainText(`${i + 1}/4`);
+    for (let i = 0; i < 5; i++) {
+      await expect(spot).toContainText(`${i + 1}/5`);
       await expect(page.getByTestId('guide-next')).toBeFocused();
       steps.push((await spot.getAttribute('data-step')) ?? '');
       await page.keyboard.press('Enter');
     }
-    expect(steps).toEqual(['home-start', 'home-keys', 'home-worlds', 'topbar-mode']);
+    expect(steps).toEqual(['home-strip', 'home-start', 'home-keys', 'home-atlas', 'topbar-mode']);
     await expect(spot).toBeHidden();
     expect(await seenGuide(page)).toEqual({ welcome: true, home: true, world: false, level: false });
 
@@ -72,8 +72,9 @@ test.describe('first-run guide', () => {
     await page.keyboard.press('Tab');
     await expect(page.getByTestId('guide-next')).toBeFocused();
     await page.keyboard.press('ArrowRight');
-    await expect(spot).toHaveAttribute('data-step', 'home-start');
+    await expect(spot).toHaveAttribute('data-step', 'home-strip');
     await expect(page).toHaveURL(/#\/$/);
+    await expect(page.getByTestId('map-page')).toHaveAttribute('data-focus', 'console');
   });
 
   test('Esc skips the whole guide, on every page', async ({ page }) => {

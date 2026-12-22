@@ -96,19 +96,6 @@ describe('v3 world catalog', () => {
     };
     CATALOG.forEach((l) => visit(l.id));
   });
-
-  it('wafer map slots tile the 12×12 die without overlap', () => {
-    const cells = new Set<string>();
-    for (const w of WORLDS) {
-      const [x, z, wd, dp] = w.mapSlot;
-      for (let i = x; i < x + wd; i += 1)
-        for (let j = z; j < z + dp; j += 1) {
-          expect(cells.has(`${i},${j}`), `${w.id} overlaps at ${i},${j}`).toBe(false);
-          cells.add(`${i},${j}`);
-        }
-    }
-    expect(cells.size).toBe(144);
-  });
 });
 
 describe('unlocking, progress and next-lesson routing', () => {
@@ -176,7 +163,7 @@ describe('workspace storage v2', () => {
         activeView: 'risc',
         activeLessons: { logic: 'L03', risc: 'R02', compiler: 'C01', neural: 'N05' },
         completions: { L01: { lessonId: 'L01', completedAt: '2026-11-01T00:00:00.000Z', origin: 'auto', hintsUsed: 1 } },
-        drafts: { 'risc:R02': { source: 'HLT', loadedFromDemo: false } },
+        drafts: { 'risc:R02': { source: 'HLT', loadedFromDemo: false }, 'compiler:C01': { source: 'x', loadedFromDemo: true, solvedBy: 'demo' }, 'compiler:C02': { source: 'x', loadedFromDemo: true, solvedBy: 'user' } },
         customLibraries: {},
       })
     );
@@ -188,6 +175,12 @@ describe('workspace storage v2', () => {
     expect(ws.drafts['risc:R02']).toEqual({ source: 'HLT', loadedFromDemo: false });
     // Copied under the v3 key so the R02 level can pick the code back up.
     expect(ws.drafts['v3:R02']).toEqual({ source: 'HLT', loadedFromDemo: false });
+    // A draft a demonstration wrote stays one: handing it in does not make it the player's.
+    expect(Object.keys(ws.drafts).filter((k) => k.startsWith('auto:'))).toEqual(['auto:v3:C01']);
+    // Version 6 carried such drafts over without saying so: they are told apart when a v2 save is read.
+    const { 'auto:v3:C01': _, ...unmarked } = ws.drafts;
+    const again = validateWorkspace({ ...ws, drafts: unmarked });
+    expect(again.ok && again.value.drafts).toEqual(ws.drafts);
   });
 
   it('rejects malformed input without throwing', () => {

@@ -19,7 +19,7 @@ import {
   type CompilerState,
 } from '../../src/worlds/compiler/levels/compilerRuntime.ts';
 import { buildPipelineLayout, focusRootFor } from '../../src/worlds/compiler/scenes/pipelineLayout.ts';
-import { layoutParseTree } from '../../src/worlds/compiler/scenes/ParseTreeScene.tsx';
+import { layoutParseTree } from '../../src/worlds/compiler/scenes/grammarLayout.ts';
 import {
   analyse,
   createGrammarState,

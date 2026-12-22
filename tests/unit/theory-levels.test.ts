@@ -13,7 +13,7 @@ import { DECIDERS } from '../../src/worlds/theory/engine/halting.ts';
 import T04 from '../../src/worlds/theory/levels/T04.level.tsx';
 import { Q1_CHOICES, createT04State, gradeT04, reduceT04, timeBucket } from '../../src/worlds/theory/levels/T04.runtime.ts';
 import T05 from '../../src/worlds/theory/levels/T05.level.tsx';
-import { createT05State, gradeT05, reduceT05, replyCipher } from '../../src/worlds/theory/levels/T05.runtime.ts';
+import { createT05State, gradeT05, outgrownT05, reduceT05, replyCipher, serializeT05 } from '../../src/worlds/theory/levels/T05.runtime.ts';
 import STHEORY from '../../src/worlds/theory/levels/S-THEORY.level.tsx';
 import { cleanTape, createSandboxState, gradeSandbox, reduceSandbox, sandboxRun, serializeSandbox } from '../../src/worlds/theory/levels/STHEORY.runtime.ts';
 import { tapeToString } from '../../src/worlds/theory/engine/turing.ts';
@@ -271,7 +271,7 @@ describe('T04 traveling salesman', () => {
 describe('T05 RSA', () => {
   const keyed = (e: number, d: string) =>
     fold(T05, createT05State(), [
-      { type: 'field', field: 'n', text: '91' },
+      { type: 'field', field: 'n', text: '95' },
       { type: 'field', field: 'phi', text: '72' },
       { type: 'pickE', e },
       { type: 'field', field: 'd', text: d },
@@ -285,11 +285,11 @@ describe('T05 RSA', () => {
     expect(replyCipher(s)).toBeNull();
   });
 
-  it('the ring computes 72^5 mod 91 with multiply and square steps, as the engine does', () => {
+  it('the ring computes 72^5 mod 95 with multiply and square steps, as the engine does', () => {
     let s = reduceT05(keyed(5, '29'), { type: 'tab', tab: 'enc' });
     for (const a of ['mul', 'square', 'square', 'mul'] as const) s = reduceT05(s, { type: a });
     expect(s.ring.k).toBe(5);
-    expect(s.ring.value).toBe(Number((72n ** 5n) % 91n));
+    expect(s.ring.value).toBe(Number((72n ** 5n) % 95n));
     s = reduceT05(s, { type: 'commit' });
     expect(gradeT05(s).checks[4].passed).toBe(true);
   });
@@ -298,8 +298,20 @@ describe('T05 RSA', () => {
     const s = keyed(11, '59');
     const g = gradeT05(s);
     expect(g.checks[3].passed, g.checks[3].detail).toBe(true); // 11 × 59 = 649 = 9 × 72 + 1
-    expect(replyCipher(s)).toEqual([79, 75].map((m) => Number(BigInt(m) ** 11n % 91n)));
+    expect(replyCipher(s)).toEqual([89, 79].map((m) => Number(BigInt(m) ** 11n % 95n)));
     expect(gradeT05(keyed(11, '29')).checks[3].passed).toBe(false);
+  });
+
+  it('work left on the dial of 91 cells the level had before starts afresh, other work is kept', () => {
+    const old = { tab: 'enc', n: '91', phi: '72', e: 5, d: '29', enc: [11, null], dec: [null, null] };
+    expect(createT05State(old)).toEqual(createT05State());
+    expect(outgrownT05(old)).toMatch(/95 格/);
+    // 91 typed on the new dial is just a wrong guess, and stays
+    const typed = reduceT05(createT05State(), { type: 'field', field: 'n', text: '91' });
+    const kept = JSON.parse(JSON.stringify(serializeT05(typed)));
+    expect(outgrownT05(kept)).toBeNull();
+    expect(createT05State(kept).n).toBe('91');
+    expect(createT05State({ ...old, n: '95', enc: [2, null] })).toMatchObject({ tab: 'enc', n: '95', e: 5, d: '29', enc: [2, null] });
   });
 
   it('decrypting with the wrong exponent is caught', () => {

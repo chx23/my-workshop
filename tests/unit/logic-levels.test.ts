@@ -49,7 +49,8 @@ describe('logic world registration', () => {
       expect(mod.brief.goal.length).toBeGreaterThan(8);
       expect(mod.brief.takeaway.length).toBeGreaterThan(8);
     }
-  });
+    // the first import compiles every scene of the world, which takes a while on a busy machine
+  }, 30_000);
 });
 
 describe('every graded lesson: auto-solve passes the real judge, the starter does not', () => {

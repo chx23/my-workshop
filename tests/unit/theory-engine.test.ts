@@ -300,6 +300,16 @@ describe('TSP brute force', () => {
     expect(countTours(2)).toBe(1n);
   });
 
+  it('big counts are rounded, not cut, and nine point nine nine six becomes one power more', () => {
+    expect(sciText(countTours(15))).toBe('4.36×10^10');
+    expect(sciText(1_234_999n)).toBe('1.23×10^6');
+    expect(sciText(1_235_000n)).toBe('1.24×10^6');
+    expect(sciText(9_994_999n)).toBe('9.99×10^6');
+    expect(sciText(9_996_000n)).toBe('1.00×10^7');
+    expect(sciText(9_996n * 10n ** 30n)).toBe('1.00×10^34');
+    expect(sciText(999_999n)).toBe('999999');
+  });
+
   it('tour checks and Euclidean maps', () => {
     expect(validTour(COURSE_MAP, [0, 1, 2, 3])).toBe(true);
     expect(validTour(COURSE_MAP, [1, 0, 2, 3])).toBe(false);
@@ -314,12 +324,16 @@ describe('TSP brute force', () => {
 });
 
 describe('RSA with small primes', () => {
-  it('course keys: p=7, q=13 → n=91, φ=72, e=5 → d=29', () => {
-    const k = makeKeys(7n, 13n, 5n);
+  it('the keys of the level: p=5, q=19 → n=95, φ=72, e=5 → d=29', () => {
+    const k = makeKeys(5n, 19n, 5n);
     expect(k.ok).toBe(true);
     if (!k.ok) return;
     expect(k.keys).toEqual(COURSE_KEYS);
     expect((k.keys.e * k.keys.d) % k.keys.phi).toBe(1n);
+  });
+
+  it('textbook keys: p=7, q=13 → n=91, φ=72, e=5 → d=29', () => {
+    expect(makeKeys(7n, 13n, 5n)).toEqual({ ok: true, keys: { p: 7n, q: 13n, n: 91n, phi: 72n, e: 5n, d: 29n } });
   });
 
   it('textbook message 10111 (23) → 100 (4) → 23', () => {

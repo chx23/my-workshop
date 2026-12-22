@@ -77,7 +77,8 @@ describe('player paths the demos do not take', () => {
   it('DS02: writing Bill before Carol loses David and Fred', async () => {
     const r = await import('../../src/worlds/algo/levels/listRuntime.ts');
     const { unreachable } = await import('../../src/worlds/algo/engine/linkedList.ts');
-    const s = r.reduceList(r.createListState(), { type: 'write', address: 0x33, value: r.CAROL });
+    let s = r.reduceList(r.createListState(), { type: 'answer', id: 'path', value: r.LIST_QUESTIONS[0].expected() });
+    s = r.reduceList(r.reduceList(s, { type: 'commit', id: 'path' }), { type: 'write', address: 0x33, value: r.CAROL });
     const lost = unreachable(s.mem, r.NODE_ADDRESSES.filter((a) => a !== r.CAROL));
     expect(lost.sort()).toEqual([0x3c, 0x4a]);
     expect(r.gradeList(s).passed).toBe(false);

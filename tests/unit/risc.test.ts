@@ -482,6 +482,11 @@ describe('CS-RISC-16 Levels (R01..R06 + S-RISC) Independent Grader', () => {
       expect(res.passed, `${id} starter should NOT pass`).toBe(false);
     }
 
+    // R02 whose loop stops one number short must be caught, wherever the largest one stands
+    const r02 = getRiscLevel('R02').referenceSource;
+    expect(gradeRiscLevel('R02', r02).passed).toBe(true);
+    expect(gradeRiscLevel('R02', r02.replace('\nloop:', '\nSUB R1, R1, R3\nloop:')).passed).toBe(false);
+
     // 2. R01 using SHR instead of SAR must fail on negative inputs
     const r01WrongShift = `
       LD R1, [0xE02]

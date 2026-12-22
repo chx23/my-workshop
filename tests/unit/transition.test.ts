@@ -3,6 +3,8 @@ import type { Route } from '../../src/platform/router.ts';
 import { HOLD_MAX_MS, IN_MS, OUT_MS, POP_IN_MS, createDirector, kindFor } from '../../src/platform/transition/director.ts';
 
 const MAP: Route = { name: 'map' };
+const ATLAS: Route = { name: 'map', view: 'atlas' };
+const MAZE: Route = { name: 'map', view: 'play/maze' };
 const CPU: Route = { name: 'world', world: 'cpu' };
 const R01: Route = { name: 'level', world: 'cpu', lessonId: 'R01' };
 const R02: Route = { name: 'level', world: 'cpu', lessonId: 'R02' };
@@ -31,7 +33,7 @@ function rig(reduced = false, load?: (r: Route) => Promise<unknown>) {
       d.routeChanged(r); // the hashchange listener fires synchronously in this rig
     },
     reducedMotion: () => reduced,
-    accentFor: (r) => (r.name === 'map' ? 'gold' : r.world),
+    accentFor: (r) => (r.name === 'map' ? 'gold' : r.name === 'app' ? 'app' : r.world),
     titleFor: (r) => r.name,
     preload: (r) => { preloaded.push(r); return load?.(r); },
     onBeat: (phase, kind) => beats.push(`${phase}:${kind}`),
@@ -58,6 +60,8 @@ describe('kindFor', () => {
     expect(kindFor(R01, MAP)).toBe('back');
     expect(kindFor(R01, R02)).toBe('slide');
     expect(kindFor(R01, L01)).toBe('dive');
+    expect(kindFor(MAP, ATLAS)).toBe('dive');
+    expect(kindFor(ATLAS, MAP)).toBe('back');
   });
 });
 
@@ -85,6 +89,21 @@ describe('transition director', () => {
     r.d.stageSettled(navId);
     expect(r.phase()).toBe('idle');
     expect(r.beats).toEqual(['out:dive', 'hold:dive', 'in:dive', 'idle:dive']);
+  });
+
+  it('travels to the journey map, but stays in one scene between the hall and the depths of its console', () => {
+    r.d.go(MAZE);
+    expect(r.written).toEqual([MAZE]);
+    expect(r.beats).toEqual([]);
+    r.d.go(ATLAS);
+    expect(r.phase()).toBe('out');
+    r.advance(OUT_MS);
+    expect(r.written).toEqual([MAZE, ATLAS]);
+    expect(r.phase()).toBe('hold');
+    r.d.stageReady(r.d.store.getState().navId);
+    r.advance(IN_MS + HOLD_MAX_MS);
+    r.d.go(MAP);
+    expect(r.beats).toContain('out:back');
   });
 
   it('releases a pending arrival after HOLD_MAX_MS when the new stage never reports', () => {

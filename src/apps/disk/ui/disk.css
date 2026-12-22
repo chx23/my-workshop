@@ -1,0 +1,21 @@
+.disk-strip > .chip__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+}
+.disk-strip .slider {
+  min-width: 190px;
+}
+.disk-note {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+}
+.disk-note b {
+  color: var(--ink);
+}

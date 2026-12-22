@@ -1,0 +1,29 @@
+.tree-strip > .chip__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+}
+.tree-strip .slider {
+  min-width: 168px;
+}
+.tree-rods {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tree-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  max-width: 130ch;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+}
+.tree-note b {
+  color: var(--ink);
+}

@@ -1,0 +1,86 @@
+.lock-strip > .chip__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+}
+.lock-strip .slider {
+  min-width: 148px;
+}
+.lock-bits {
+  display: flex;
+  gap: 4px;
+}
+.lock-bits button {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 600 var(--t-md) var(--font-mono, monospace);
+  cursor: pointer;
+}
+.lock-bits button[aria-pressed='true'] {
+  border-color: var(--gold);
+  background: rgba(245, 196, 81, 0.16);
+  color: var(--ink);
+}
+.lock-bits button[data-next='true'] {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+.lock-bits button[data-tried='0'] {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+.lock-bits button:disabled {
+  cursor: default;
+}
+.lock-write {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+.lock-write input {
+  width: 118px;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--oxide);
+  color: var(--ink);
+  font: 500 var(--t-md) var(--font-mono, monospace);
+}
+.lock-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  max-width: 66ch;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+}
+/* one paragraph instead of a line for each sentence */
+.lock-note--flow {
+  display: block;
+}
+.lock-note--flow span + span {
+  margin-left: 12px;
+}
+.lock-note--row {
+  /* as wide as the row above makes the strip, never wider */
+  width: 0;
+  min-width: 100%;
+  justify-content: center;
+  max-width: none;
+}
+.lock-note b {
+  color: var(--ink);
+}

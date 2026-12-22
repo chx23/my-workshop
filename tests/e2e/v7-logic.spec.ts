@@ -6,7 +6,7 @@ import { trayParts } from '../../src/worlds/logic/levels/kit.ts';
 import { solutionScript } from '../../src/worlds/logic/levels/solutions.ts';
 import { planBoard } from '../../src/worlds/logic/scenes/lab/boardPlan.ts';
 import { BOARD_TOP, MAIN, MAT, PANEL_TILT, SMALL, STEP, TRAY_X, benchCamera, deskAt, frontOf, panelAt, wells, type BoardSize } from '../../src/worlds/logic/scenes/lab/layout.ts';
-import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, useLocalChrome } from './helpers.ts';
+import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, useLocalChrome, pictureBox } from './helpers.ts';
 
 useLocalChrome();
 
@@ -15,7 +15,7 @@ const introsSeen = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`L${
 
 /** Screen position of a point on the bench, from the camera the lesson declares. Needs no hook inside the app. */
 async function onScreen(page: Page, act: number, size: BoardSize, [px, py, pz]: P3): Promise<[number, number]> {
-  const box = (await page.locator('.stage canvas').boundingBox())!;
+  const box = await pictureBox(page);
   const { position: e, target: t } = benchCamera(act, size);
   const norm = (v: number[]) => v.map((k) => k / Math.hypot(...v));
   const f = norm([t[0] - e[0], t[1] - e[1], t[2] - e[2]]);

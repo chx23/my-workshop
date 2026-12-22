@@ -71,12 +71,17 @@ test.describe('accessibility (axe, WCAG 2.1 A/AA)', () => {
 
   test('the map and a lesson are usable with the keyboard alone', async ({ page }) => {
     await openApp(page, '#/', { key: V2_KEY, value: demoWorkspace({ introsSeen }) });
-    const cta = page.getByRole('button', { name: /从第一课开始/ });
-    for (let i = 0; i < 20 && !(await cta.evaluate((el) => el === document.activeElement)); i += 1) {
-      await page.keyboard.press('Tab');
-    }
-    await expect(cta).toBeFocused();
-    await page.keyboard.press('Enter');
+    const enter = async (name: RegExp) => {
+      const button = page.getByRole('button', { name }).first();
+      await expect(button).toBeVisible();
+      for (let i = 0; i < 40 && !(await button.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press('Tab');
+      await expect(button).toBeFocused();
+      await page.keyboard.press('Enter');
+    };
+    // the hall leads to the journey map, and the map to the first level
+    await enter(/^旅程图/);
+    await expect(page.getByTestId('atlas-page')).toBeVisible();
+    await enter(/^出发/);
     await expect(page.getByTestId('level-page')).toHaveAttribute('data-lesson', 'D01');
     // the primary actions are reachable by Tab and show a visible focus ring
     const submit = page.getByTestId('submit-grade-btn');

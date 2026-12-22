@@ -4,7 +4,7 @@ import { curtain } from './curtain.ts';
 import { stageBridge } from './stageBridge.ts';
 import { Surface, type StageProps } from './Stage.tsx';
 
-type Frame = StageProps & { navId: number; slot: HTMLElement; id: number };
+type Frame = StageProps & { navId: number; slot: HTMLElement; id: number; crown: number };
 const Publish = createContext<(frame: Frame) => void>(() => {});
 let sequence = 0;
 const continued = new Map<string, number>();
@@ -76,8 +76,11 @@ export function Stage({ continuity, ...props }: StageProps & { continuity?: stri
   const [own] = useState(() => ++sequence);
   const id = continuity === undefined ? own : continuedId(continuity);
   const [navId] = useState(() => stageBridge.currentNavId());
+  const crown = useRef(-1);
   useLayoutEffect(() => {
-    publish({ ...props, id, navId, slot: slot.current! });
+    // how much of the surface lies under the top bar, above the picture the room was framed for
+    if (crown.current < 0) crown.current = parseFloat(getComputedStyle(slot.current!).getPropertyValue('--stage-crown')) || 0;
+    publish({ ...props, id, navId, slot: slot.current!, crown: crown.current });
   });
   return <div ref={slot} className="stage-slot" />;
 }

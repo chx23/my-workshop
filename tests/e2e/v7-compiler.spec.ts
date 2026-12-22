@@ -8,7 +8,7 @@ import { analyse, createGrammarState, currentSentence, partialTree } from '../..
 import { MOLDS, PLATE_AT, layPlate, layoutParseTree } from '../../src/worlds/compiler/scenes/grammarLayout.ts';
 import { SPARES, SPARE_CASE, WORD_ROW, layWords, onDesk } from '../../src/worlds/compiler/scenes/pipelineLayout.ts';
 import { COMPOSING_CAMERAS, PRESS_CAMERAS, TRACK_CAMERAS, boardPoint, deskPoint, sheetSpot, stationX } from '../../src/worlds/compiler/scenes/printshop/layout.ts';
-import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, useLocalChrome } from './helpers.ts';
+import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, useLocalChrome, pictureBox } from './helpers.ts';
 
 useLocalChrome({ width: 1440, height: 900 });
 
@@ -26,7 +26,7 @@ async function enter(page: Page, id: string, still = true, view: 'editor' | 'sce
 
 /** Where a point of the room is on the screen, seen from the working position of an act. */
 async function seen(page: Page, shot: Shot, p: Point) {
-  const box = (await page.locator('.stage canvas').boundingBox())!;
+  const box = await pictureBox(page);
   const camera = new PerspectiveCamera(42, box.width / box.height, 0.1, 400);
   camera.position.set(...shot.position);
   camera.lookAt(new Vector3(...shot.target));

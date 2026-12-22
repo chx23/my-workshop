@@ -10,7 +10,7 @@ import { bedAt, rackAt } from '../../src/worlds/algo/scenes/vault/bedMath.ts';
 import { VAULT_CAMERA } from '../../src/worlds/algo/scenes/vault/layout.ts';
 import { PLACES as WELL, WELL_CAMERAS } from '../../src/worlds/algo/scenes/well/layout.ts';
 import { CELLS, cellAt } from '../../src/worlds/algo/scenes/well/wellMath.ts';
-import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, skipIntro, useLocalChrome } from './helpers.ts';
+import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, skipIntro, useLocalChrome, pictureBox } from './helpers.ts';
 
 useLocalChrome();
 
@@ -26,7 +26,7 @@ const enter = async (page: Page, id: string) => {
 
 /** Where a point of the room is on screen, from the act's own camera. */
 async function hand(page: Page, view: View) {
-  const box = (await page.locator('.stage canvas').boundingBox())!;
+  const box = await pictureBox(page);
   const camera = new PerspectiveCamera(42, box.width / box.height, 0.1, 400);
   camera.position.set(...view.position);
   camera.lookAt(...view.target);

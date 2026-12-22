@@ -436,6 +436,17 @@ export interface StageProps {
   readonly glide?: number;
 }
 
+/** Frames the room for the part of the canvas below the top bar; the `crown` above it just shows more of the room. */
+function Framing({ crown }: { crown: number }) {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera & { manual?: boolean };
+  const { width, height } = useThree((s) => s.size);
+  useLayoutEffect(() => {
+    camera.manual = true;
+    camera.setViewOffset(width, Math.max(1, height - crown), 0, -crown, width, height);
+  }, [camera, width, height, crown]);
+  return null;
+}
+
 /**
  * The key light and the lamp follow their room, and slide along when the same room is entered at
  * another place; the shadow camera is refitted without touching any shader.
@@ -524,7 +535,8 @@ export function Surface({
   ariaLabel,
   fx = 'full',
   cinematic = false,
-}: StageProps & { id: number; navId: number }) {
+  crown,
+}: StageProps & { id: number; navId: number; crown: number }) {
   const high = quality === 'high';
 
   const setTier = useFx((s) => s.setTier);
@@ -612,6 +624,7 @@ export function Surface({
           )}
         </Place>
         <CameraRig camera={camera} intro={intro} introActive={introActive} onIntroDone={onIntroDone} navId={navId} glide={glide} from={from} />
+        <Framing crown={crown} />
         <Flight navId={navId} />
         <Carry set={set} navId={navId} />
         {high && glow > 0 ? <Rehearsal /> : null}

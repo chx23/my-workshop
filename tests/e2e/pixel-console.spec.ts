@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { V2_KEY, demoWorkspace, openApp, originOf, useLocalChrome, expectCanvasPainted, attachErrorGuards, expectNoErrors } from './helpers.ts';
+import { V2_KEY, demoWorkspace, openApp, originOf, useLocalChrome, expectCanvasPainted, attachErrorGuards, expectNoErrors, pictureBox } from './helpers.ts';
 useLocalChrome();
 
 async function project(page: Page, point: [number, number, number]) {
@@ -137,7 +137,7 @@ test('wheel over a real map node drills into the lesson and reverses back', asyn
   const guards = attachErrorGuards(page);
   await openApp(page, '#/w/bits');
   await expectCanvasPainted(page);
-  const box = (await page.locator('.stage canvas').boundingBox())!;
+  const box = await pictureBox(page);
   const lens = new PerspectiveCamera(42, box.width / box.height, 0.1, 400);
   lens.position.set(0, 20.7, 20.7);
   lens.lookAt(-4.9, 0, 2);

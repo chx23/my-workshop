@@ -5,7 +5,7 @@ import { bootRound, correctPrediction, TRACE_ROUNDS } from '../../src/worlds/cpu
 import { BYTE_CAMERAS, questionKey, STATIONS } from '../../src/worlds/cpu/scenes/byte/layout.ts';
 import { DRAW_CAMERAS, DRAW_STATIONS } from '../../src/worlds/cpu/scenes/draw/layout.ts';
 import { cardSpot, programCamera, PROGRAM_PITCH } from '../../src/worlds/cpu/scenes/word/layout.ts';
-import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, useLocalChrome } from './helpers.ts';
+import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, useLocalChrome, pictureBox } from './helpers.ts';
 
 useLocalChrome();
 
@@ -25,7 +25,7 @@ const TILT = 0.7;
 const desk = (x: number, z: number, up = 0.15): Point => [x, 2.28 + up * Math.cos(TILT) - z * Math.sin(TILT), 2.72 + up * Math.sin(TILT) + z * Math.cos(TILT)];
 
 async function screen(page: Page, shot: Shot, p: Point) {
-  const box = (await page.locator('.stage canvas').boundingBox())!;
+  const box = await pictureBox(page);
   const camera = new PerspectiveCamera(42, box.width / box.height, 0.1, 400);
   camera.position.set(...shot.position);
   camera.lookAt(new Vector3(...shot.target));

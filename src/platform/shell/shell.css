@@ -187,9 +187,15 @@
   flex: 1;
   min-height: 0;
 }
-/* The picture runs to the top edge of the window, under the mark and the instruments. */
+/* The picture runs to the top edge of the window, under the mark and the instruments. That strip only
+   shows more of the room: rooms are framed for what lies below it. The hall and the journey map frame
+   themselves for the whole window. */
 .page > :is(.stage-slot, .level-stage) {
+  --stage-crown: var(--topbar-h);
   top: calc(-1 * var(--topbar-h));
+}
+.page:is(.console, .atlas) > .stage-slot {
+  --stage-crown: 0px;
 }
 
 .world-panel__meter {

@@ -112,7 +112,7 @@ function Galaxy({ on }: { on: boolean }) {
   useFrame(({ gl, camera }, raw) => {
     clock.current = on ? Math.min(SHOW + 1.2, clock.current + (stageBridge.motionReduced() ? 9 : Math.min(raw, 0.05))) : 0;
     sky.uniforms.t.value = on ? Math.min(1.2, (clock.current / SHOW) ** 1.4) : -0.1;
-    sky.uniforms.scale.value = gl.domElement.height / (2 * Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360));
+    sky.uniforms.scale.value = (gl.domElement.height * camera.projectionMatrix.elements[5]) / 2;
     if (!stageBridge.motionReduced()) disc.current!.rotation.z += Math.min(raw, 0.05) * 0.03;
     const u = THREE.MathUtils.clamp((clock.current - SHOW * 0.93) / 1.2, 0, 1);
     tube.current!.visible = u > 0;

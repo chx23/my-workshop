@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { PRESS_CAMERAS, boardPoint, sheetSpot } from '../../src/worlds/compiler/scenes/printshop/layout.ts';
 import { DRAW_CAMERAS, DRAW_STATIONS } from '../../src/worlds/cpu/scenes/draw/layout.ts';
-import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, useLocalChrome } from './helpers.ts';
+import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, useLocalChrome, pictureBox } from './helpers.ts';
 
 useLocalChrome({ width: 1280, height: 800 });
 
@@ -22,7 +22,7 @@ async function openLab(page: Page, lab: 'C06' | 'R06' | 'R08') {
 
 /** Project the physical device point through the default lens, then use a real pointer event. */
 async function pick(page: Page, eye: Point, at: Point, target: Point) {
-  const box = (await page.locator('.stage canvas').boundingBox())!;
+  const box = await pictureBox(page);
   const camera = new PerspectiveCamera(42, box.width / box.height, 0.1, 400);
   camera.position.set(...eye);
   camera.lookAt(new Vector3(...at));

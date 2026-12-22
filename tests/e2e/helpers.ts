@@ -154,3 +154,10 @@ export async function skipIntro(page: Page): Promise<void> {
   if (await skip.isVisible().catch(() => false)) await skip.click();
   await expect(page.getByTestId('level-page')).toHaveAttribute('data-phase', 'play');
 }
+
+/** The part of the canvas a room is framed for: all of it below the top bar. The strip above only shows more of the room. */
+export async function pictureBox(page: Page): Promise<{ x: number; y: number; width: number; height: number }> {
+  const canvas = (await page.locator('.stage canvas').boundingBox())!;
+  const top = Math.max(canvas.y, (await page.locator('main.page').boundingBox())!.y);
+  return { x: canvas.x, y: top, width: canvas.width, height: canvas.y + canvas.height - top };
+}

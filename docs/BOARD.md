@@ -2,6 +2,10 @@
 
 > 维护规则：并行作者在合入前不得擅自改写本文件；由协调者在每个里程碑同步基线 SHA 与轨状态。v2（Wave 1–F）历史看板见 [archive/BOARD_V2.md](./archive/BOARD_V2.md)。
 
+## 教师离线包（2026-12-23，仅 codex/teacher-docker 分支）
+
+- `effa6cc` 完成双架构 Docker 离线交付，未合入正在开发的主检出。[打包与验收记录](teacher-docker.md)。
+
 ## v7「从比特到应用」（2026-12-22，分支 `v7/journey`，未提交）
 
 | 阶段 | 内容 | 状态 |

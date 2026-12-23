@@ -1,31 +1,14 @@
-# HANDOFF.md — v7「从比特到应用」· 已铺开，待提交与发布 · 2026-12-23
+# 教师离线 Docker 包 · 2026-12-23
 
-- **现状**　分支 `v7/journey`，基线 HEAD `e7c3ef3`，**改动全部在工作区、尚未提交**。正式站仍是 v6.2，汇报站未动
-- **内容**　73 个检查点合成 25 个大关，加 7 个应用，排成 6 段旅程；首页是转台陈列，`#/atlas` 是旅程图与成果架。逐幕出处见[课程对照表](v7-course.md)
-- **存档**　检查点仍写原键；接力物、应用进度写 `cs-workshop:journey:v1`，旧版会忽略它，可以回滚。合并、`era`、`kept:` 副本的规则见 [platform-contracts](specs/platform-contracts.md)「当前契约 · v7」
-
-## 实测（M3 Max，2026-12-23，最终代码）
-
-- `npm run check:hygiene` 通过；`npm test` 58 个文件 1383 项通过；`npm run build` 通过，首屏脚本 gzip 429.5 KB；`npm run test:deployment` 1 / 1
-- `A11Y_ALL=1 WORKSHOP_METAL=1 npm run test:e2e`：392 项通过，无跳过、无重试
-- 帧率：生产包 DPR 2 精细画质，首页、旅程图、25 个大关、7 件应用共 35 页都是 60 FPS，P95 ≤ 16.8 ms（不含进场头 3 秒）
-- 其余结果与检查方法见[验收记录](v7-acceptance.md)
+- 本交接只适用于分支 `codex/teacher-docker`，打包源码 HEAD 为 `effa6cc`。未合入游戏开发分支，维持公网原状。[前序交接](archive/HANDOFF_HISTORY.md)。
+- 成品位于课程目录下的 `Pixel-Workshop-Docker.zip`。最新试玩为 `79b6411` 加旅程图工作区快照。演示为 `0a67b71` 公开版。详见[复测与打包记录](teacher-docker.md)。
+- 两套 `npm run build` 和 `npm run talk:check` 通过。原生 ARM64 及模拟 AMD64 各 875 个资源一致。Chrome 汇报 11 段无报错，试玩验证迷宫、独立存档与搜索。
+- 未实测 Windows 批处理和全部关卡。
 
 ## Needs Decision
 
-- Sol 终审两轮都没有通过。第 1 轮 7 项、第 2 轮 9 项都已逐条核实，成立的已改并补用例；第 2 轮之后的修改没有外部复审。报告在 `~/.ask-sol/20261223-002111-41827-review.md`、`20261223-004449-52879-review.md`。是否再审一轮，由用户定
-- 是否提交、合入 main、发布正式站
-
-## 已知与未验证
-
-- 两个标签页同时改同一个应用，后保存的草稿留下；通关记录会合并
-- 汇报站若改用 v7，C01 的源码编辑器默认收起，演示脚本要先展开。现在用固定旧版，不受影响
-- 没有真人听过声音，没有用真话筒录过；没有测其他机型、触屏和窄屏；没有请真实学生试玩
-- 本机常有别的项目同时跑浏览器测试。清理进程只按自己启动的进程号；电池供电加低电量模式时，单测会因超时误报
+- 无。
 
 ## Next Steps
 
-1. 用户试玩并拍板上面两项
-2. 提交时按目录分批加文件，不用 `git add -A`（`output/` 是原有的未跟踪目录）
-3. 合入后清理 `.worktrees/t-*`（约 3.5 GB，内容都已合回主检出）
-4. 部署按[部署与回退](deployment-workshop-ppt.md)：DNS 与证书全由 Wonder 管理，禁止运行历史签发或改解析脚本，只用个人受限 SSH。历史见[归档](archive/HANDOFF_HISTORY.md)
+- 若后续修改汇报，先复测演示脚本与其内嵌游戏版本是否匹配。

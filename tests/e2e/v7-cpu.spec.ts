@@ -146,7 +146,7 @@ test('v7 cpu: draw, reorder and read by hand alone, with one drawing carried thr
 
   const r06 = DRAW_CAMERAS[0];
   const card = (i: number) => {
-    const [x, , z] = cardSpot(i, 5, true);
+    const [x, , z] = cardSpot(i, 5);
     return desk(x, z);
   };
   await press(page, r06, card(0));
@@ -324,7 +324,7 @@ for (const acts of [['R01', 'R02', 'R03'], ['R04', 'R05']])
       const camera = programCamera(x);
       const { cards, of, broken } = PROGRAMS[id];
       for (const c of cards) {
-        const [cx, , cz] = cardSpot(c, of, i === 0);
+        const [cx, , cz] = cardSpot(c, of);
         await press(page, camera, desk(x + cx, cz));
       }
       const key = (k: number) => press(page, camera, desk(x + (k - 2) * 1.62, 1.2));

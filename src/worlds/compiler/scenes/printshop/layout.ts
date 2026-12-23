@@ -51,15 +51,15 @@ const room = (mood: Mood, i: number): StageSet => ({
   background: mood.background,
   fog: [26, 60],
   exposure: 1.08,
-  ambient: 0.3,
-  sky: ['#d9d6cc', '#2a231b', 0.55],
-  sun: { at: at(i, -6, 11, 15), look: at(i, 0, 3, 0), color: mood.key, intensity: 2.2, span: 9 },
-  lamp: { at: at(i, 5.6, 9.6, 3.4), color: mood.lamp, intensity: 70, distance: 26 },
+  ambient: 0.4,
+  sky: ['#e6e1d4', '#4a3c2d', 0.95],
+  sun: { at: at(i, -6, 11, 15), look: at(i, 0, 3, 0), color: mood.key, intensity: 2.05, span: 13 },
+  lamp: { at: at(i, 5.6, 9.6, 3.4), color: mood.lamp, intensity: 95, distance: 30 },
   env: {
     top: '#332c24',
     horizon: mood.wall,
     bottom: '#100e0c',
-    intensity: 0.7,
+    intensity: 0.85,
     panels: [
       { size: [10, 4], color: mood.key, power: 1.5, at: [0, 14, -2] },
       { size: [4, 14], color: mood.cool, power: 3 * mood.front, at: [-15, 6, 7] },
@@ -79,7 +79,7 @@ export const TRACK_CAMERAS = [
 ] as const;
 export const TRACK_CLOSING = lifted(TRACK_CAMERAS[1]);
 export const TRACK_KEEPSAKES = {
-  arrive: { position: at(0, 2.54, 1.42, 1.6), rotation: [0, -0.06, 0], scale: 1.17 },
+  arrive: { position: at(0, 2.98, 1.42, 1.6), rotation: [0, -0.1, 0], scale: 1.02 },
   leave: { position: at(1, -2.38, 0.02, 4.0), rotation: [-0.2, 0.06, 0], scale: 0.98 },
 } as const;
 export const TRACK_SETS = [room(MACHINES, 0), room(MACHINES, 1)] as const;
@@ -92,7 +92,7 @@ export const PRESS_CAMERAS = [
 ] as const;
 export const PRESS_CLOSING = lifted(PRESS_CAMERAS[2]);
 export const PRESS_KEEPSAKES = {
-  arrive: { position: at(0, 2.54, 1.5, 1.7), rotation: [0, -0.06, 0], scale: 1.12 },
+  arrive: { position: at(0, 2.94, 1.5, 1.7), rotation: [0, -0.1, 0], scale: 1.02 },
   leave: { position: at(2, -1.7, 0.2, 4.05), rotation: [-0.2, 0.06, 0], scale: 0.84 },
 } as const;
 export const PRESS_SETS = [room(PRESS, 0), room(PRESS, 1), room(PRESS, 2)] as const;

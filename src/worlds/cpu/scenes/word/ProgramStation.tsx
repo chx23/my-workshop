@@ -31,15 +31,13 @@ export interface StationProps {
   state: RiscState;
   dispatch: (a: RiscAction) => void;
   live: boolean;
-  /** The chapter's first place shares its desk with the keepsake. */
-  first?: boolean;
   /** Lines of the act before, kept on the rack above this program. */
   past?: readonly string[];
   /** Shown instead of the live machine while the closing scene replays the program. */
   film?: MachineState | null;
 }
 
-export function ProgramStation({ state, dispatch, live, first, past, film }: StationProps) {
+export function ProgramStation({ state, dispatch, live, past, film }: StationProps) {
   const play = RISC_PLAY[state.levelId];
   const spec = RISC_LEVEL_BY_ID[state.levelId];
   const m = film ?? state.machine;
@@ -83,13 +81,12 @@ export function ProgramStation({ state, dispatch, live, first, past, film }: Sta
           <Stamp text={`${REG_NAMES[r.reg]} ${r.role === REG_NAMES[r.reg] ? '' : r.role}`} y={0.48} />
         </Window>
       ))}
-      <Device state={state} m={m} shown={shown} dispatch={dispatch} live={live} first={first} />
+      <Device state={state} m={m} shown={shown} dispatch={dispatch} live={live} />
 
       <OnDesk x={0}>
         <CardTray
           cards={play.cards}
           placed={placed}
-          beside={first}
           live={live}
           onPut={(card, under) => dispatch({ type: 'putCard', card, under })}
           onTake={(card) => dispatch({ type: 'takeCard', card })}
@@ -166,7 +163,7 @@ function faultText(m: MachineState): string {
   return m.fault?.message ?? '';
 }
 
-function Device({ state, m, shown, dispatch, live, first }: { first?: boolean; state: RiscState; m: MachineState | null; shown: MachineState | null; dispatch: (a: RiscAction) => void; live: boolean }) {
+function Device({ state, m, shown, dispatch, live }: { state: RiscState; m: MachineState | null; shown: MachineState | null; dispatch: (a: RiscAction) => void; live: boolean }) {
   const bit = useMemo(() => (state.levelId === 'R01' && m ? lastBitOp(bootMachine(state)!, m.instructionCount) : null), [state, m]);
   const compare = useMemo(() => {
     if (state.levelId !== 'R02' || !m) return null;
@@ -220,6 +217,6 @@ function Device({ state, m, shown, dispatch, live, first }: { first?: boolean; s
     case 'R06':
       return <LampScreen position={[DEVICE_X, 5.78, FACE_Z + 0.12]} size={3.86} pixels={shown?.framebuffer ?? []} picked={state.pixel} onPick={live || state.pixel !== undefined ? (index) => dispatch({ type: 'pixel', index }) : undefined} stagger={0.03} />;
     default:
-      return <StackTower position={[DEVICE_X - 0.18, 4.06, FACE_Z + 0.4]} machine={m} name={state.levelId === 'R04' ? 'square' : 'fact'} aside={first} />;
+      return <StackTower position={[DEVICE_X - 0.18, 4.06, FACE_Z + 0.4]} machine={m} name={state.levelId === 'R04' ? 'square' : 'fact'} />;
   }
 }

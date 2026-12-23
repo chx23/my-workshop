@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Block, blockGeometry } from '../../../../platform/three/kit/displays.tsx';
 import { material } from '../../../../platform/three/kit/materials.ts';
+import { Dressing, Proofs, type Wall } from './Dressing.tsx';
 import { GAP } from './layout.ts';
 
 const WALL_Z = -1.55;
@@ -34,8 +35,9 @@ function CaseWall({ x0, x1 }: { x0: number; x1: number }) {
   return (
     <group>
       <Block mat="walnut" tint="#2f251c" size={[x1 - x0, 10.4, 0.2]} position={[(x0 + x1) / 2, 4.6, WALL_Z - 0.2]} cast={false} />
-      <Many mat="walnut" tint="#7c5f47" size={[w - 0.09, h - 0.07, 0.16]} bevel={0.025} at={cells.map(([x, y]) => [x, y, WALL_Z])} />
-      <Many mat="brass" tint="#8b7148" size={[0.5, 0.13, 0.08]} bevel={0.035} at={cells.map(([x, y]) => [x, y - 0.02, WALL_Z + 0.11])} />
+      <Many mat="walnut" tint="#8d6b4e" size={[w - 0.09, h - 0.07, 0.16]} bevel={0.025} at={cells.map(([x, y]) => [x, y, WALL_Z])} />
+      <Many mat="paper" tint="#75664a" size={[0.62, 0.15, 0.03]} bevel={0.01} at={cells.map(([x, y]) => [x, y + 0.13, WALL_Z + 0.09])} />
+      <Many mat="brass" tint="#b08d55" size={[0.5, 0.11, 0.08]} bevel={0.035} at={cells.map(([x, y]) => [x, y - 0.08, WALL_Z + 0.11])} />
     </group>
   );
 }
@@ -52,7 +54,7 @@ function TileWall({ x0, x1 }: { x0: number; x1: number }) {
   return (
     <group>
       <Block mat="plastic" tint="#131917" size={[x1 - x0, 11, 0.2]} position={[(x0 + x1) / 2, 4, WALL_Z - 1.02]} cast={false} />
-      <Many mat="ceramic" tint="#3d5349" size={[w - 0.035, h - 0.035, 0.12]} bevel={0.02} at={cells} />
+      <Many mat="ceramic" tint="#4c675a" size={[w - 0.035, h - 0.035, 0.12]} bevel={0.02} at={cells} />
     </group>
   );
 }
@@ -60,25 +62,30 @@ function TileWall({ x0, x1 }: { x0: number; x1: number }) {
 /** Limewashed wall of the press room, with fresh sheets drying on lines. */
 function PlasterWall({ x0, x1 }: { x0: number; x1: number }) {
   const n = Math.floor((x1 - x0) / 1.75);
-  const sheets = Array.from({ length: n * 3 }, (_, i) => [x0 + ((i % n) + 0.5) * 1.75, 9.3 - Math.floor(i / n) * 2.75, WALL_Z - 0.35] as const);
+  const sheets = useMemo(() => Array.from({ length: n * 3 }, (_, i) => [x0 + ((i % n) + 0.5) * 1.75, 9.3 - Math.floor(i / n) * 2.75, WALL_Z - 0.35] as const), [n, x0]);
   return (
     <group>
-      <Block mat="ceramic" tint="#3b332a" size={[x1 - x0, 11, 0.2]} position={[(x0 + x1) / 2, 4, WALL_Z - 0.9]} cast={false} />
+      <Block mat="ceramic" tint="#5c5041" size={[x1 - x0, 11, 0.2]} position={[(x0 + x1) / 2, 4, WALL_Z - 0.9]} cast={false} />
       {[0, 1, 2].map((i) => (
         <Block key={i} mat="iron" tint="#2b2620" size={[x1 - x0, 0.03, 0.03]} position={[(x0 + x1) / 2, 10.36 - i * 2.75, WALL_Z - 0.33]} cast={false} />
       ))}
-      <Many mat="paper" tint="#857962" size={[1.45, 2.0, 0.02]} bevel={0.005} at={sheets} cast />
+      <Proofs at={sheets} />
       <Many mat="walnut" tint="#8a6a4c" size={[0.09, 0.22, 0.08]} at={sheets.map(([x, y, z]) => [x, y + 1.0, z + 0.03])} />
     </group>
   );
 }
 
-export function Room({ stations, wall }: { stations: number; wall: 'cases' | 'tiles' | 'plaster' }) {
+export function Room({ stations, wall }: { stations: number; wall: Wall }) {
   const x0 = -GAP * 0.6;
   const x1 = GAP * (stations - 1) + GAP * 0.6;
   return (
     <group>
-      <Block mat="walnut" tint="#4b382a" size={[x1 - x0, 0.4, 10]} position={[(x0 + x1) / 2, -1.9, 3]} cast={false} />
+      <Block mat="walnut" tint="#7a5b42" size={[x1 - x0, 0.4, 10]} position={[(x0 + x1) / 2, -1.9, 3]} cast={false} />
+      {Array.from({ length: stations }, (_, i) => (
+        <group key={i} position={[i * GAP, 0, 0]}>
+          <Dressing wall={wall} />
+        </group>
+      ))}
       {wall === 'cases' ? <CaseWall x0={x0} x1={x1} /> : wall === 'tiles' ? <TileWall x0={x0} x1={x1} /> : <PlasterWall x0={x0} x1={x1} />}
     </group>
   );

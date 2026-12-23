@@ -25,7 +25,7 @@ const ROLE = { arg: '参数', ret: '回到', fp: '旧 FP', value: '压入' } as 
 const hex = (v: number) => v.toString(16).toUpperCase().padStart(3, '0');
 const textOf = (s: StackSlab) => `${ROLE[s.role]} ${s.role === 'ret' || s.role === 'fp' ? hex(s.value & 0xfff) : toI16(s.value)}`;
 
-export function StackTower({ position, machine, name, aside = false }: { position: V3; /** Something stands in front of the right half of the foot. */ aside?: boolean; machine: MachineState | null; name: string }) {
+export function StackTower({ position, machine, name }: { position: V3; machine: MachineState | null; name: string }) {
   const slabs = useMemo(() => (machine ? stackSlabs(machine) : []), [machine]);
   const sunk = Math.max(0, slabs.length - TOWER_SLABS);
   const seen = useRef<readonly StackSlab[]>(slabs);
@@ -56,7 +56,7 @@ export function StackTower({ position, machine, name, aside = false }: { positio
   return (
     <group position={[...position]}>
       <Block mat="iron" size={[3.3, 0.3, 0.6]} position={[0, -0.17, 0]} bevel={0.06} />
-      <Engraving text={sunk ? `底下还压着 ${sunk} 格` : '栈底 DFF'} height={0.29} color="#f0e2bd" position={[aside ? -0.98 : 0, -0.17, 0.31]} />
+      <Engraving text={sunk ? `底下还压着 ${sunk} 格` : '栈底 DFF'} height={0.29} color="#f0e2bd" position={[0, -0.17, 0.31]} />
       {[-1, 1].map((s) => (
         <Block key={s} mat="steel" size={[0.08, TOWER_SLABS * PITCH + 0.06, 0.14]} position={[s * 1.46, (TOWER_SLABS * PITCH) / 2 - 0.07, -0.12]} bevel={0.03} />
       ))}

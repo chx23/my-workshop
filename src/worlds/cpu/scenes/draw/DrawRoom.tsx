@@ -13,7 +13,7 @@ import { KeepsakeStand } from '../word/ProgramRoom.tsx';
 import { ProgramStation } from '../word/ProgramStation.tsx';
 import { CacheBench } from './CacheBench.tsx';
 import { Conveyor } from './Conveyor.tsx';
-import { DRAW_HALL, DRAW_SEAMS, DRAW_STATIONS, DRAW_TAPES } from './layout.ts';
+import { DRAW_DESKS, DRAW_HALL, DRAW_SEAMS, DRAW_STATIONS, DRAW_TAPES } from './layout.ts';
 
 const IDLE = () => undefined;
 
@@ -40,9 +40,9 @@ export function DrawRoom({ dispatch, phase, autoPlaying, chapter }: LevelViewPro
   const from = handingOver ? index : Math.max(0, index - 1);
   return (
     <group>
-      <Hall x0={DRAW_HALL.x0} x1={DRAW_HALL.x1} skin="word" tapes={DRAW_TAPES} seams={DRAW_SEAMS} />
+      <Hall x0={DRAW_HALL.x0} x1={DRAW_HALL.x1} skin="word" tapes={DRAW_TAPES} seams={DRAW_SEAMS} desks={DRAW_DESKS} />
       <KeepsakeStand />
-      <ProgramStation state={a} dispatch={index === 0 ? dispatch : IDLE} live={live && index === 0} first />
+      <ProgramStation state={a} dispatch={index === 0 ? dispatch : IDLE} live={live && index === 0} />
       <group position={[DRAW_STATIONS[1], 0, 0]}>
         <Conveyor state={b} dispatch={index === 1 ? dispatch : IDLE} live={live && index === 1} own={own.program} ownNote={own.mine ? '你的画图程序' : '示例画图程序'} />
       </group>

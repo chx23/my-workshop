@@ -15,10 +15,9 @@ import { cardSpot } from './layout.ts';
 
 const W = 2.6;
 const D = 0.8;
-export function CardTray({ cards, placed, beside, live, onPut, onTake, rowAt }: {
+export function CardTray({ cards, placed, live, onPut, onTake, rowAt }: {
   cards: readonly CodeCard[];
   placed: readonly boolean[];
-  beside?: boolean;
   live: boolean;
   onPut: (card: number, under?: number) => void;
   onTake: (card: number) => void;
@@ -27,7 +26,7 @@ export function CardTray({ cards, placed, beside, live, onPut, onTake, rowAt }: 
   return (
     <group>
       {cards.map((c, i) => (
-        <Card key={i} card={c} at={cardSpot(i, cards.length, beside)} placed={placed[i]} live={live} onPut={(under) => onPut(i, under)} onTake={() => onTake(i)} rowAt={rowAt} />
+        <Card key={i} card={c} at={cardSpot(i, cards.length)} placed={placed[i]} live={live} onPut={(under) => onPut(i, under)} onTake={() => onTake(i)} rowAt={rowAt} />
       ))}
     </group>
   );

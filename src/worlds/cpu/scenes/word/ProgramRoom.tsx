@@ -45,11 +45,11 @@ function ProgramRoom({ plan, ...view }: LevelViewProps<RiscState, RiscAction> & 
   const film = useFilm(plan.film, atClose.current === states[last] && states[last].assembled.ok ? states[last] : null, view.chapter.replay);
   return (
     <group>
-      <Hall x0={-20} x1={PROGRAM_PITCH * last + 20} skin="word" tapes={plan.tapes} seams={plan.seams} />
+      <Hall x0={-20} x1={PROGRAM_PITCH * last + 20} skin="word" tapes={plan.tapes} seams={plan.seams} desks={states.map((_, i) => i * PROGRAM_PITCH + 5.45)} />
       <KeepsakeStand />
       {states.map((s, i) => (
         <group key={s.levelId} position={[i * PROGRAM_PITCH, 0, 0]}>
-          <ProgramStation state={s} dispatch={i === index ? view.dispatch : IDLE} live={live && i === index} first={i === 0} past={past[i]} film={i === last ? film : null} />
+          <ProgramStation state={s} dispatch={i === index ? view.dispatch : IDLE} live={live && i === index} past={past[i]} film={i === last ? film : null} />
         </group>
       ))}
       {closing ? (

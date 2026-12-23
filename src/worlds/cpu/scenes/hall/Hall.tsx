@@ -6,6 +6,7 @@ import { material } from '../../../../platform/three/kit/materials.ts';
 import type { V3 } from '../../../../platform/three/primitives.tsx';
 import { stageBridge } from '../../../../platform/three/stageBridge.ts';
 import { rng } from '../../../../platform/three/textures.ts';
+import { DeskThings, DoorFittings } from './Fittings.tsx';
 import { Lamps, Rows } from './parts.tsx';
 
 /**
@@ -193,7 +194,7 @@ export function OnDesk({ x, children }: { x: number; children: ReactNode }) {
 }
 
 /** `seams` are the joints between cabinet doors; keep them clear of what is mounted on the face. */
-export function Hall({ x0, x1, skin, tapes, seams }: { x0: number; x1: number; skin: Skin; tapes: readonly number[]; seams: readonly number[] }) {
+export function Hall({ x0, x1, skin, tapes, seams, desks = [] }: { x0: number; x1: number; skin: Skin; tapes: readonly number[]; seams: readonly number[]; desks?: readonly number[] }) {
   const tone = SKINS[skin];
   const length = x1 - x0;
   const mid = (x0 + x1) / 2;
@@ -229,6 +230,12 @@ export function Hall({ x0, x1, skin, tapes, seams }: { x0: number; x1: number; s
       <Block mat="enamel" tint={tone.body} size={[length, 1.14, 0.9]} position={[mid, FACE_TOP + 0.55, FACE_Z - 0.78]} bevel={0.16} />
       <Block mat={tone.trim} size={[length, 0.09, 0.98]} position={[mid, FACE_TOP - 0.02, FACE_Z - 0.76]} bevel={0.03} />
       {skin === 'word' ? <Block mat="plastic" tint="#e07a2f" size={[length, 0.16, 0.05]} position={[mid, FACE_TOP + 0.62, FACE_Z - 0.32]} bevel={0.02} cast={false} /> : null}
+      <DoorFittings skin={skin} seams={seams} tapes={tapes} />
+      {desks.map((x) => (
+        <OnDesk key={x} x={x}>
+          <DeskThings />
+        </OnDesk>
+      ))}
       <RunningLights x0={x0} x1={x1} />
       <Block mat="enamel" tint={tone.kick} size={[length, FACE_TOP, 3.4]} position={[mid, FACE_TOP / 2, FACE_Z - 2.4]} bevel={0.05} />
 

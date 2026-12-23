@@ -4,6 +4,8 @@ import { programCamera, programKeepsakes, wordSet } from '../word/layout.ts';
 export const DRAW_STATIONS = [0, 22, 45] as const;
 export const DRAW_HALL = { x0: -20, x1: 66 } as const;
 export const DRAW_SEAMS = [-6.5, 6.5, 13.4, 30, 36.6, 53.4];
+/** Where the operator's things lie. */
+export const DRAW_DESKS = [5.45];
 export const DRAW_TAPES = [-10, 10, 33.4, 59];
 
 const wide = (x: number) => ({ position: [x + 1.55, 9.2, 17.4], target: [x + 1.55, 4.75, 1.4] }) as const;

@@ -66,7 +66,7 @@ for (let run = 0; run < Number(runs); run += 1) {
     const seen = {};
     for (const l of ['D01', 'D02', 'D03', 'L04', 'R01']) seen[l] = true;
     localStorage.setItem('cs-workshop:workspace:v2', JSON.stringify({ version: 2, updatedAt: '2026-12-01T00:00:00.000Z', unlockMode: 'demo', quality: 'high', introsSeen: seen, activeLessons: {}, completions: {}, drafts: {} }));
-    localStorage.setItem('cs-workshop:prefs:v1', JSON.stringify({ guide: { welcome: true, home: true, world: true, level: true } }));
+    localStorage.setItem('cs-workshop:prefs:v1', JSON.stringify({ guide: { welcome: true, home: true, world: true, level: true }, opening: true }));
   });
   if (process.env.COLD)
     await page.addInitScript((k) => {

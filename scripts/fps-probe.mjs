@@ -29,7 +29,7 @@ await page.evaluate(() => {
   const ws = JSON.parse(localStorage.getItem(key) ?? 'null') ?? { version: 2, updatedAt: new Date().toISOString(), quality: 'auto', activeLessons: {}, completions: {}, drafts: {}, introsSeen: {} };
   ws.unlockMode = 'demo';
   localStorage.setItem(key, JSON.stringify({ ...ws, introsSeen: {} }));
-  localStorage.setItem('cs-workshop:prefs:v1', JSON.stringify({ guide: { welcome: true, home: true, world: true, level: true } }));
+  localStorage.setItem('cs-workshop:prefs:v1', JSON.stringify({ guide: { welcome: true, home: true, world: true, level: true }, opening: true }));
 });
 const gpu = await page.evaluate(() => {
   const gl = document.createElement('canvas').getContext('webgl2');

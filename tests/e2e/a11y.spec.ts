@@ -41,7 +41,7 @@ const SAMPLE: Array<[string, string]> = [
 ];
 // A11Y_ALL=1 audits every lesson and sandbox instead of the representative sample.
 const PAGES: Array<[string, string]> = process.env.A11Y_ALL
-  ? [['map', '#/'], ['atlas','#/atlas'], ['world','#/w/cpu'], ...SAMPLE.filter(([, hash]) => hash.startsWith('#/app/')), ...['maze','pixel','memory','cpu','source','gates'].map((d):[string,string]=>['play/'+d,'#/play/'+d]), ...[...ALL_LESSONS, ...ALL_SANDBOXES].map((l): [string, string] => [`${l.world}/${l.id}`, `#/w/${l.world}/${l.id}`])]
+  ? [['map', '#/'], ['atlas','#/atlas'], ['directory','#/atlas'], ['world','#/w/cpu'], ...SAMPLE.filter(([, hash]) => hash.startsWith('#/app/')), ...['maze','pixel','memory','cpu','source','gates'].map((d):[string,string]=>['play/'+d,'#/play/'+d]), ...[...ALL_LESSONS, ...ALL_SANDBOXES].map((l): [string, string] => [`${l.world}/${l.id}`, `#/w/${l.world}/${l.id}`])]
   : SAMPLE;
 
 async function audit(page: Page) {
@@ -63,6 +63,7 @@ test.describe('accessibility (axe, WCAG 2.1 A/AA)', () => {
   for (const [name, hash] of PAGES) {
     test(`${name} has no WCAG A/AA violations`, async ({ page }) => {
       await openApp(page, hash, { key: V2_KEY, value: demoWorkspace({ introsSeen }) });
+      if (name === 'directory') await page.getByTestId('atlas-list').click();
       await page.waitForTimeout(1500);
       const violations = await audit(page);
       expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
@@ -81,7 +82,7 @@ test.describe('accessibility (axe, WCAG 2.1 A/AA)', () => {
     // the hall leads to the journey map, and the map to the first level
     await enter(/^旅程图/);
     await expect(page.getByTestId('atlas-page')).toBeVisible();
-    await enter(/^出发/);
+    await enter(/^进这一站/);
     await expect(page.getByTestId('level-page')).toHaveAttribute('data-lesson', 'D01');
     // the primary actions are reachable by Tab and show a visible focus ring
     const submit = page.getByTestId('submit-grade-btn');

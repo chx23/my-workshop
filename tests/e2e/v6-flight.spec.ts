@@ -26,10 +26,10 @@ test('a newer destination replaces the old click while controls are still active
   await expectCanvasPainted(page);
   const historyLength = await page.evaluate(() => history.length);
   const first = (await page.getByTestId('world-link-bits').boundingBox())!;
-  const second = (await page.getByTestId('world-link-cpu').boundingBox())!;
+  const second = (await page.getByTestId('placard-go').boundingBox())!;
   await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
   await page.mouse.click(second.x + second.width / 2, second.y + second.height / 2);
-  await expect(page).toHaveURL(/#\/w\/cpu$/);
+  await expect(page).toHaveURL(/#\/w\/bits\/D01$/);
   await expect(page.locator('.app')).toHaveAttribute('data-transition', 'idle');
   expect(await page.evaluate(() => history.length)).toBe(historyLength + 1);
   await expectCanvasPainted(page);

@@ -7,8 +7,7 @@ import {
   expectCanvasPainted,
   expectNoErrors,
   expectZeroOuterScroll,
-  openApp,
-} from './helpers.ts';
+  openApp, enterWorld } from './helpers.ts';
 import { useLocalChrome } from './helpers.ts';
 
 useLocalChrome();
@@ -28,8 +27,12 @@ test.describe('v3 shell', () => {
     await expect(page).toHaveURL(/#\/atlas$/);
     await expectCanvasPainted(page);
     for (const id of ['bits', 'logic', 'cpu', 'compiler', 'os', 'algo', 'ai', 'theory']) {
+      if (id === 'bits') await page.getByTestId('atlas-list').click();
+      await page.getByTestId(`directory-world-${id}`).click();
       await expect(page.getByTestId(`world-link-${id}`)).toBeVisible();
     }
+    await page.getByTestId('directory-close').click();
+    await page.getByTestId('atlas-table').click();
     await expect(page.getByTestId('home-overall-progress')).toContainText('0 / 73');
     await expectZeroOuterScroll(page);
     await expectNoErrors(guards);
@@ -38,7 +41,7 @@ test.describe('v3 shell', () => {
   test('the main button of the journey map starts at the very first lesson', async ({ page }) => {
     await openApp(page);
     await page.getByTestId('open-atlas').click();
-    await page.getByTestId('course-resume').click();
+    await page.getByTestId('placard-go').click();
     await expect(page).toHaveURL(/#\/w\/bits\/D01$/);
     await expect(page.getByTestId('level-page')).toHaveAttribute('data-lesson', 'D01');
   });
@@ -47,7 +50,7 @@ test.describe('v3 shell', () => {
     const guards = attachErrorGuards(page);
     await openApp(page, '#/', { key: V2_KEY, value: demoWorkspace() });
     await page.getByTestId('open-atlas').click();
-    await page.getByTestId('world-link-cpu').click();
+    await enterWorld(page, 'cpu');
     await expect(page).toHaveURL(/#\/w\/cpu$/);
     await expect(page.getByTestId('world-page')).toBeVisible();
     await expect(page.getByTestId('lesson-rail-cpu').locator('[data-testid^="rail-lesson-"]')).toHaveCount(13);

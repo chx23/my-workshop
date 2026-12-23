@@ -18,7 +18,7 @@ const WAY: readonly Way[] = [
   [-11.7, A, 5.55, 'D01'], [-8.8, A, 5.0, 'D04'],
   [-5.6, A, 5.5, 'L01'], [-2.9, A, 5.0, 'L04'], [-0.2, A, 5.45, 'L06'], [2.5, A, 5.0, 'L10'], [5.2, A, 5.45, 'V01'], [7.9, A, 5.0, 'R01'], [10.6, A + 0.05, 4.7, 'R04'],
   [12.7, A + 0.45, 3.0],
-  [10.2, B, 1.15, 'R06'], [7.5, B, 0.7, 'C01'], [4.9, B, 1.15, 'C02'], [2.3, B, 0.7, 'C04'], [-0.3, B, 1.15, 'O01'], [-2.9, B, 0.7, 'O03'], [-5.5, B, 1.0, 'O05'],
+  [10.2, B, 1.15, 'R06'], [7.5, B, 0.7, 'C01'], [4.9, B, 1.15, 'C02'], [2.3, B, 0.7, 'C04'], [-0.3, B, 1.15, 'O01'], [-2.9, B, 0.95, 'O03'], [-5.5, B, 1.0, 'O05'],
   [-8.3, B + 0.4, -0.9],
   [-6.6, C, -3.0, 'A01'], [-3.9, C, -3.5, 'A04'], [-1.2, C, -3.05, 'DS01'], [1.5, C, -3.5, 'FS01'],
   [4.3, C, -3.05, 'I01'], [7.0, C, -3.5, 'N01'], [9.7, C, -3.2, 'N05'],
@@ -30,10 +30,13 @@ export interface Station {
   readonly id: string;
   /** Distance along the line. */
   readonly s: number;
+  /** Its platform, just behind the rails. */
   readonly at: Vector3;
   readonly leg: number;
 }
 const PER = 40;
+/** From the middle of the track to the middle of a platform. */
+export const PLATFORM = 0.92;
 const curve = new CatmullRomCurve3(WAY.map(([x, y, z]) => new Vector3(x, y, z)), false, 'centripetal');
 /** The line as closely spaced points with the distance travelled at each. */
 export const LINE: readonly { readonly p: Vector3; readonly s: number }[] = (() => {
@@ -49,7 +52,7 @@ export const LINE: readonly { readonly p: Vector3; readonly s: number }[] = (() 
 })();
 export const LENGTH = LINE[LINE.length - 1].s;
 export const STATIONS: readonly Station[] = WAY.flatMap(([, , , id], i) =>
-  id ? [{ id, s: LINE[i * PER].s, at: LINE[i * PER].p, leg: LEGS.findIndex((l) => l.chapters.includes(id)) }] : []
+  id ? [{ id, s: LINE[i * PER].s, at: LINE[i * PER].p.clone().add(new Vector3(0, 0, -PLATFORM)), leg: LEGS.findIndex((l) => l.chapters.includes(id)) }] : []
 );
 export const STATION_BY_ID: Readonly<Record<string, Station>> = Object.fromEntries(STATIONS.map((s) => [s.id, s]));
 

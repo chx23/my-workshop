@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, useLocalChrome } from './helpers.ts';
+import { V2_KEY, attachErrorGuards, demoWorkspace, expectCanvasPainted, expectNoErrors, openApp, useLocalChrome, enterWorld } from './helpers.ts';
 
 useLocalChrome();
 
@@ -23,8 +23,8 @@ test.describe('home cinema', () => {
     await expect(atlas).toHaveAttribute('data-mark', 'O01');
     await expect(page.getByTestId('atlas-card')).toContainText('从通电到第一个进程');
     await expect(page.getByTestId('atlas-card')).toContainText('CPU 却只有一颗');
-    await expect(page.getByTestId('world-link-os')).toHaveAttribute('data-active', 'true');
-    await page.mouse.move(400, 90);
+    await expect(page.getByTestId('atlas-card')).toContainText('操作系统');
+    await page.mouse.move(300, 20);
     await expect(page.getByTestId('atlas-card')).toHaveCount(0);
     await expectCanvasPainted(page);
     await expectNoErrors(guards);
@@ -46,7 +46,7 @@ test.describe('home cinema', () => {
       observer.observe(app, { attributes: true, attributeFilter: ['data-transition'] });
       Object.assign(window, { moves: log });
     });
-    await page.getByTestId('world-link-cpu').click();
+    await enterWorld(page, 'cpu');
     await expect(page.locator('.veil')).toHaveCount(0);
     await expect(page).toHaveURL(/#\/w\/cpu$/);
     await expect(page.getByTestId('world-page')).toBeVisible();

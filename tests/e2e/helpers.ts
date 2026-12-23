@@ -161,3 +161,10 @@ export async function pictureBox(page: Page): Promise<{ x: number; y: number; wi
   const top = Math.max(canvas.y, (await page.locator('main.page').boundingBox())!.y);
   return { x: canvas.x, y: top, width: canvas.width, height: canvas.y + canvas.height - top };
 }
+
+/** From the journey map into a world, through the quick directory. */
+export async function enterWorld(page: Page, world: string): Promise<void> {
+  await page.getByTestId('atlas-list').click();
+  await page.getByTestId(`directory-world-${world}`).click();
+  await page.getByTestId(`world-link-${world}`).click();
+}

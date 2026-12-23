@@ -177,13 +177,17 @@ test('the journey map: stations by keyboard and by pointing at the model itself'
   await expectCanvasPainted(page);
   await expect(page.locator('[data-testid^="stop-"]')).toHaveCount(25);
   await page.getByTestId('stop-D04').focus();
-  await expect(page.getByTestId('atlas-card')).toContainText('把一张图存下来');
-  await expect(page.getByTestId('atlas-card')).toContainText('留下的问题');
+  // keyboard focus already rides there; Enter goes in
+  await expect(page.getByTestId('stopboard')).toContainText('把一张图存下来');
+  await expect(page.getByTestId('stopboard')).toContainText('一张压缩过的图');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/w\/bits\/D04$/);
   await page.goBack();
   await expect(page.getByTestId('atlas-page')).toBeVisible();
   await expect(page.locator('.app')).toHaveAttribute('data-transition', 'idle');
+  // back at the station that was left, not at the start of the line
+  await expect(page.getByTestId('atlas-page')).toHaveAttribute('data-halt', 'D04');
+  await page.getByTestId('atlas-table').click();
   await page.waitForTimeout(400);
 
   const at = STATION_BY_ID.L01.at;
@@ -199,6 +203,8 @@ test('the journey map: stations by keyboard and by pointing at the model itself'
 test('in guided mode a locked station says what is missing instead of opening', async ({ page }) => {
   await openApp(page, '#/atlas');
   await page.getByTestId('stop-T04').click();
+  await expect(page.getByTestId('atlas-page')).toHaveAttribute('data-halt', 'T04');
+  await page.getByTestId('placard-go').click();
   await expect(page.getByText(/这一关需要先完成/)).toBeVisible();
   await expect(page).toHaveURL(/#\/atlas$/);
   await page.getByRole('button', { name: '全部解锁' }).last().click();
@@ -251,4 +257,49 @@ test('the journey map can be reached from every exhibit', async ({ page }) => {
     await page.goBack();
     await expect(page.getByTestId('map-page')).toHaveAttribute('data-focus', id);
   }
+});
+
+test('the tram is driven by wheel, drag and arrow keys and always comes to rest at a halt', async ({ page }) => {
+  const guards = attachErrorGuards(page);
+  await openApp(page, '#/atlas', workspace());
+  await expectCanvasPainted(page);
+  const atlas = page.getByTestId('atlas-page');
+  await expect(atlas).toHaveAttribute('data-halt', 'D01');
+  await page.mouse.move(1000, 420);
+  await page.mouse.wheel(0, 120);
+  await expect(atlas).toHaveAttribute('data-halt', 'D04');
+  await expect(page.getByTestId('stopboard')).toContainText('把一张图存下来');
+  await page.mouse.down();
+  await page.mouse.move(1220, 425, { steps: 10 });
+  await page.mouse.up();
+  await expect(atlas).toHaveAttribute('data-halt', 'D01');
+  await page.keyboard.press('End');
+  await expect(atlas).toHaveAttribute('data-halt', 'lock');
+  await page.keyboard.press('ArrowLeft');
+  await expect(atlas).toHaveAttribute('data-halt', 'T04');
+  await page.keyboard.press('Home');
+  await expect(atlas).toHaveAttribute('data-halt', 'D01');
+  // driving never opens anything by itself
+  await expect(page).toHaveURL(/#\/atlas$/);
+  await expectNoErrors(guards);
+});
+
+test('the quick directory finds a level by what is inside it and opens it from the keyboard', async ({ page }) => {
+  const guards = attachErrorGuards(page);
+  await openApp(page, '#/atlas', workspace());
+  await page.getByTestId('atlas-list').click();
+  await expect(page.locator('.directory__row')).toHaveCount(32);
+  await expect(page.getByTestId('directory-search')).toBeFocused();
+  await page.keyboard.type('补码之环');
+  await expect(page.locator('.directory__row')).toHaveCount(1);
+  await page.getByTestId('directory-search').fill('');
+  await page.getByTestId('directory-world-os').click();
+  await expect(page.locator('.directory__row')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('directory')).toHaveCount(0);
+  await page.getByTestId('atlas-list').click();
+  await page.getByTestId('directory-L04').focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#\/w\/logic\/L04$/);
+  await expectNoErrors(guards);
 });

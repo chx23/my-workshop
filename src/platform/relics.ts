@@ -1,3 +1,4 @@
+import { chapterByStep } from './chapters.ts';
 import { chapterBefore } from './journeys.ts';
 import type { Journey } from './journey.ts';
 
@@ -139,6 +140,11 @@ export function fits(chapterId: string, kind: string, data: unknown): boolean {
 
 export function carriedInto(chapterId: string, journey: Journey): Carried | null {
   const before = chapterBefore(chapterId);
+  return before && carriedFrom(before.id, journey);
+}
+/** What a chapter hands over: the player's own, or the sample. */
+export function carriedFrom(chapterId: string, journey: Journey): Carried | null {
+  const before = chapterByStep[chapterId];
   if (!before?.story) return null;
   const r = (RELICS as Readonly<Record<string, RelicRule<RelicKind>>>)[before.id];
   const kept = journey.relics[before.id];

@@ -12,7 +12,9 @@ import { appDone, journeyChapters } from '../journeys.ts';
 import { material } from '../three/kit/materials.ts';
 import { COLORS } from '../three/primitives.tsx';
 import { stageBridge } from '../three/stageBridge.ts';
+import type { Ride } from './AtlasRig.tsx';
 import { lampOf, nextStation, reached } from './progress.ts';
+import { tramAt } from './ride.ts';
 import { along, LENGTH, LINE, STATION_BY_ID, STATIONS, TERMINI } from './route.ts';
 
 /** What is under the pointer or the keyboard focus. */
@@ -194,15 +196,16 @@ function forgeTram(f: Forge) {
   f.rod(lamp('#fff2cf', 2.4), 0.05, 0.02, [0.505, 0.27, 0], { rot: [0, 0, Math.PI / 2] });
   f.tube('steel', [[-0.1, 0.56, 0], [0.05, 0.72, 0], [-0.05, 0.84, 0]], 0.014, { steps: 12 });
 }
-/** The player: a tram waiting one step before the next station. */
-function Tram({ goal, current }: { goal: number; current: RefObject<Current> }) {
+/** The player: a tram waiting one step before the next station, or going wherever the visitor rides. */
+function Tram({ goal, current, ride }: { goal: number; current: RefObject<Current>; ride: RefObject<Ride> | null }) {
   const ref = useRef<THREE.Group>(null);
   const s = useRef(-1);
   const [v] = useState(() => ({ at: new THREE.Vector3(), way: new THREE.Vector3(), flat: new THREE.Vector3(1, 0, 0) }));
   useFrame((_, raw) => {
     const front = Math.min(goal, current.current!.front);
     // after the first run it glides to a new goal on its own
-    s.current = s.current < 0 || front < goal - 0.05 ? front : THREE.MathUtils.damp(s.current, goal, 2.4, Math.min(raw, 0.05));
+    if (ride) s.current = tramAt(ride.current!.s);
+    else s.current = s.current < 0 || front < goal - 0.05 ? front : THREE.MathUtils.damp(s.current, goal, 2.4, Math.min(raw, 0.05));
     along(s.current, v.at, v.way);
     ref.current!.position.copy(v.at);
     ref.current!.quaternion.setFromUnitVectors(v.flat, v.way);
@@ -303,12 +306,14 @@ function End({ id, at, from, done, active, onMark, onOpen }: { id: string; at: r
   );
 }
 
-export function Track({ ws, journey, mark, lift, current, onMark, onStop, onEnd }: {
+export function Track({ ws, journey, mark, lift, current, ride, onMark, onStop, onEnd }: {
   ws: UnifiedWorkspace;
   journey: Journey;
   mark: Mark;
   lift: number | null;
   current: RefObject<Current>;
+  /** Set while the visitor rides along. */
+  ride: RefObject<Ride> | null;
   onMark: (m: Mark) => void;
   onStop: (id: string, e: ThreeEvent<MouseEvent>) => void;
   onEnd: (id: string, e: ThreeEvent<MouseEvent>) => void;
@@ -331,7 +336,7 @@ export function Track({ ws, journey, mark, lift, current, onMark, onStop, onEnd 
     <group>
       <Conductor records={ws.completions} current={current} />
       <Posts records={ws.completions} mark={mark} current={current} lift={lift} onMark={onMark} onOpen={onStop} />
-      <Tram goal={goal} current={current} />
+      <Tram goal={goal} current={current} ride={ride} />
       {TERMINI.map((t) => (
         <End key={t.id} id={t.id} at={t.at} from={t.from} done={Boolean(APP_BY_ID[t.id]) && appDone(journey, t.id)} active={mark !== null && mark.kind !== 'stop' && mark.id === t.id} onMark={onMark} onOpen={onEnd} />
       ))}

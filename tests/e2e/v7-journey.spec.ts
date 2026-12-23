@@ -72,6 +72,9 @@ test('the arm: write by hand, let it solve, follow one product to the gates', as
   test.setTimeout(90_000);
   const guards = attachErrorGuards(page);
   await openApp(page, '#/atlas');
+  // the first press rides there, the second goes in
+  await page.getByTestId('app-link-arm').click();
+  await expect(page.getByTestId('stopboard')).toContainText('会看会想的机械臂');
   await page.getByTestId('app-link-arm').click();
   await expect(page.getByTestId('app-page')).toHaveAttribute('data-act', 'play');
   await expectCanvasPainted(page, '.level-stage canvas');

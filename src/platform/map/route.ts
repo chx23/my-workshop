@@ -18,7 +18,7 @@ const WAY: readonly Way[] = [
   [-11.7, A, 5.55, 'D01'], [-8.8, A, 5.0, 'D04'],
   [-5.6, A, 5.5, 'L01'], [-2.9, A, 5.0, 'L04'], [-0.2, A, 5.45, 'L06'], [2.5, A, 5.0, 'L10'], [5.2, A, 5.45, 'V01'], [7.9, A, 5.0, 'R01'], [10.6, A + 0.05, 4.7, 'R04'],
   [12.7, A + 0.45, 3.0],
-  [10.2, B, 1.15, 'R06'], [7.5, B, 0.7, 'C01'], [4.9, B, 1.15, 'C02'], [2.3, B, 0.7, 'C04'], [-0.3, B, 1.15, 'O01'], [-2.9, B, 0.95, 'O03'], [-5.5, B, 1.0, 'O05'],
+  [10.2, B, 1.5, 'R06'], [7.5, B, 1.1, 'C01'], [4.9, B, 1.5, 'C02'], [2.3, B, 1.1, 'C04'], [-0.3, B, 1.35, 'O01'], [-2.9, B, 0.95, 'O03'], [-5.5, B, 1.0, 'O05'],
   [-8.3, B + 0.4, -0.9],
   [-6.6, C, -3.0, 'A01'], [-3.9, C, -3.5, 'A04'], [-1.2, C, -3.05, 'DS01'], [1.5, C, -3.5, 'FS01'],
   [4.3, C, -3.05, 'I01'], [7.0, C, -3.5, 'N01'], [9.7, C, -3.2, 'N05'],
@@ -69,21 +69,21 @@ export function along(s: number, at: Vector3, heading: Vector3): void {
   heading.subVectors(b.p, a.p).normalize();
 }
 
-/** Where each leg ends: an application on its own siding, or the console after leg two. */
+/** Where each leg ends: an application on its own siding, or the console after leg two. Their feet, 1.3 across the radius, clear every platform and rail. */
 export interface Terminus {
   readonly id: string;
   readonly from: string;
   readonly at: readonly [number, number, number];
 }
 export const TERMINI: readonly Terminus[] = [
-  { id: 'sound', from: 'D04', at: [-11.1, 1.05, 2.9] },
-  { id: 'video', from: 'D04', at: [-7.6, 1.05, 2.75] },
-  { id: 'console', from: 'R06', at: [12.78, 1.55, -0.62] },
+  { id: 'sound', from: 'D04', at: [-11.0, 1.05, 2.75] },
+  { id: 'video', from: 'D04', at: [-7.6, 1.05, 2.25] },
+  { id: 'console', from: 'R06', at: [12.93, 1.55, -0.97] },
   { id: 'boot', from: 'O05', at: [-11.1, 1.75, -1.0] },
-  { id: 'disk', from: 'FS01', at: [2.6, 1.95, -1.38] },
-  { id: 'arm', from: 'N05', at: [7.45, 1.95, -1.4] },
-  { id: 'tree', from: 'N05', at: [10.2, 1.95, -1.2] },
-  { id: 'lock', from: 'T04', at: [3.9, 3.05, -6.0] },
+  { id: 'disk', from: 'FS01', at: [2.0, 1.95, -1.83] },
+  { id: 'arm', from: 'N05', at: [7.45, 1.95, -1.85] },
+  { id: 'tree', from: 'N05', at: [10.2, 1.95, -1.45] },
+  { id: 'lock', from: 'T04', at: [3.95, 3.05, -6.15] },
 ];
 
 const wave = (x: number, k: number) => 0.34 * Math.sin(x * 0.55 + k * 0.9) + 0.22 * Math.sin(x * 0.23 + k * 2.1);

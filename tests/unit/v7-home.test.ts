@@ -9,7 +9,7 @@ import { apply, errand, legal, SOLVED } from '../../src/platform/exhibits/slide.
 import { APPS } from '../../src/platform/apps.ts';
 import { journeyChapters, LEGS } from '../../src/platform/journeys.ts';
 import { lampOf, nextStation, reached, shelve } from '../../src/platform/map/progress.ts';
-import { along, ground, LENGTH, STATION_BY_ID, STATIONS, TABLE, TERMINI } from '../../src/platform/map/route.ts';
+import { LINE, along, ground, LENGTH, STATION_BY_ID, STATIONS, TABLE, TERMINI } from '../../src/platform/map/route.ts';
 import { fits, RELICS } from '../../src/platform/relics.ts';
 import { Vector3 } from 'three';
 
@@ -90,6 +90,15 @@ describe('the railway', () => {
     const spots = [...STATIONS.map((s) => ({ id: s.id, x: s.at.x, z: s.at.z, r: 0.68 })), ...TERMINI.map((t) => ({ id: t.id, x: t.at[0], z: t.at[2], r: 1.3 }))];
     for (let i = 0; i < spots.length; i += 1)
       for (let j = i + 1; j < spots.length; j += 1) expect(Math.hypot(spots[i].x - spots[j].x, spots[i].z - spots[j].z), `${spots[i].id} ${spots[j].id}`).toBeGreaterThan(spots[i].r + spots[j].r);
+  });
+  it('stands no machine in a platform or on the rails', () => {
+    for (const { id, at: [x, , z] } of TERMINI) {
+      for (const { id: stop, at } of STATIONS) {
+        const dx = Math.max(at.x - 1.08 - x, 0, x - (at.x + 1.92)), dz = Math.max(at.z - 0.48 - z, 0, z - (at.z + 0.48));
+        expect(Math.hypot(dx, dz), `${id} ${stop}`).toBeGreaterThan(1.3);
+      }
+      expect(Math.min(...LINE.map(({ p }) => Math.hypot(p.x - x, p.z - z))), id).toBeGreaterThan(1.55);
+    }
   });
   it('ends each leg at the applications the journey names, the second at the console', () => {
     expect(TERMINI.map((t) => t.id).filter((id) => id !== 'console').sort()).toEqual(APPS.map((a) => a.id).sort());

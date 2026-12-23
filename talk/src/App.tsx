@@ -144,17 +144,18 @@ export function App() {
 
   const ready = !!settled && settled.seg === pos.seg && settled.beat === pos.beat && !takeover;
 
-  // Only one input owner: the speaker's hand or the script.
+  // Only one input owner: the speaker's hand or the script. After a fault the keys stay with the talk
+  // until the game is clicked, so that the space bar goes on as the message says.
   useEffect(() => {
     if (!takeover) return;
     pilot.hideCursor();
-    window.setTimeout(() => (document.querySelector('.game iframe') as HTMLIFrameElement | null)?.focus(), 50);
+    if (status !== 'error') window.setTimeout(() => (document.querySelector('.game iframe') as HTMLIFrameElement | null)?.focus(), 50);
     return () => {
       // Keys belong to the talk again: take focus back from the game.
       (document.activeElement as HTMLElement | null)?.blur?.();
       window.focus();
     };
-  }, [takeover]);
+  }, [takeover]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onKey = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -209,7 +210,11 @@ export function App() {
     let win: Window | null = null;
     const fromGame = (e: KeyboardEvent) => {
       if (!e.isTrusted) return;
-      if (takingOver.current && e.key !== 'PageDown' && e.key !== 'PageUp') return;
+      if (takingOver.current && !['PageDown', 'PageUp'].includes(e.key)) {
+        // T and V too, unless they are being typed into something
+        const at = e.target as HTMLElement | null;
+        if (!/^[tv]$/i.test(e.key) || at?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at?.tagName ?? '')) return;
+      }
       e.preventDefault();
       e.stopPropagation();
       keys.current(e);

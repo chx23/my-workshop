@@ -1,9 +1,10 @@
 // Walk-through check for the talk: needs `npm run talk -- --no-open` running.
 //   node talk/scripts/walk.mjs [--url http://localhost:5300/] [--size 1920x1080] [--out output/talk-walk]
-//                              [--parts open,why,what,together,trace,how,learned,end,hands,wait] [--jobs 3]
+//                              [--parts open,why,what,together,trace,how,learned,end,hands,bet,wait] [--jobs 3]
+//                              [--reduced]   as on a Mac that asks for less motion
 // Every segment is walked in a page of its own, the way the speaker does it: "next" through every beat, a picture of
 // each, and the state of the running game asserted wherever the talk makes a claim about it. `hands` checks going
-// back, jumping, taking over and the recordings.
+// back, jumping, taking over and the recordings; `bet` the lowest bet, and that looking back keeps its result.
 import { chromium } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 
@@ -14,7 +15,7 @@ const arg = (name, fallback) => {
 const url = arg('url', 'http://localhost:5300/');
 const [w, h] = arg('size', '1920x1080').split('x').map(Number);
 const out = arg('out', 'output/talk-walk/' + w + 'x' + h);
-const parts = arg('parts', 'how,wait,together,trace,what,hands,open,why,learned,end').split(',');
+const parts = arg('parts', 'how,wait,together,trace,what,hands,bet,open,why,learned,end').split(',');
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu-rasterization'] });
 const problems = [];
@@ -23,7 +24,7 @@ const log = [];
 const MIN_FONT = 26;
 
 async function openTalk(name) {
-  const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: process.argv.includes('--reduced') ? 'reduce' : 'no-preference' });
   page.on('pageerror', (e) => problems.push(`${name}: page error ${e.message}`));
   page.on('console', (m) => {
     if (m.type() === 'error' && !/GL Driver|GPU stall|texImage|rec\/index.json|404/.test(m.text())) problems.push(`${name}: console ${m.text()}`);
@@ -100,7 +101,7 @@ const CHECKS = {
     t.expect((await t.hash()) === '#/play/' + want, `beat ${b} is at ${want}`);
     if (b === 1) t.expect(/(^|\D)1\s*步/.test(await t.game('[data-testid=maze-position]')), 'moved one step');
     if (b === 4) t.expect((await t.game('[data-testid=phase-state]')).startsWith('执行'), 'reached the writing beat');
-    if (b === 6) t.expect((await t.game('[data-testid=gate-proof]')).includes('边界实验'), 'carry experiment');
+    if (b === 6) t.expect((await t.game('[data-testid=gate-proof]')).includes('边界实验') && (await t.page.textContent('[data-testid=live]')) === '15 + 1 = 16', 'the sum in words is the sum in the adder');
     if (b >= 2) t.expect((await t.page.textContent('[data-testid=live]').catch(() => '')).length > 3, 'live reading: ' + (await t.page.textContent('[data-testid=live]').catch(() => 'none')));
   },
   async how(b, t) {
@@ -171,6 +172,18 @@ async function hands() {
   await t.page.waitForTimeout(700);
   t.expect((await t.talk()).takeover, 'T gives the game to the speaker');
   t.expect((await t.page.evaluate(() => getComputedStyle(document.querySelector('.game iframe').contentDocument.querySelector('.readout')).opacity)) === '1', 'the game shows its own panels again');
+  t.expect(await t.page.evaluate(() => document.activeElement?.tagName === 'IFRAME'), 'the keys are in the game now');
+  await t.page.keyboard.press('t');
+  t.expect(!(await t.settle(300)).takeover && (await t.hash()) === '#/play/cpu', 'T, pressed inside the game, gives it back');
+  await t.page.keyboard.press('t');
+  await t.page.waitForTimeout(700);
+  await t.page.keyboard.press('v');
+  await t.page.waitForTimeout(500);
+  t.expect(!(await t.talk()).takeover, 'V, pressed inside the game, reaches the talk');
+  await t.page.keyboard.press('v');
+  await t.settle(300);
+  await t.page.keyboard.press('t');
+  await t.page.waitForTimeout(700);
   await t.page.keyboard.press('Escape');
   await t.page.waitForTimeout(900);
   await t.page.keyboard.press('PageDown');
@@ -196,11 +209,38 @@ async function hands() {
   await t.page.close();
 }
 
+async function bet() {
+  const t = await openTalk('bet');
+  const { segments } = await t.talk();
+  const n = segments.findIndex((s) => s.id === 'together');
+  const at = (s, b) => t.page.evaluate(([x, y]) => window.__talk.goto(x, y), [s, b]);
+  const score = () => t.page.textContent('[data-testid=score]', { timeout: 5000 }).then((x) => x.match(/\d+/g).join());
+  await at(n, 1);
+  await t.settle(300);
+  await t.page.keyboard.press('1');
+  await t.page.keyboard.press('PageDown');
+  await t.settle(900);
+  const first = await score();
+  t.expect(first.endsWith(',1'), `a bet of one step is counted (${first})`);
+  await t.page.keyboard.press('PageDown');
+  await t.settle(300);
+  await t.page.keyboard.press('PageUp');
+  await t.settle(900);
+  t.expect((await score()) === first, 'looking back shows the same result');
+  await at(n + 1, 0);
+  await t.settle(300);
+  await at(n, 2);
+  await t.settle(900);
+  t.expect((await score()) === first, 'and so it does from another segment');
+  await t.page.close();
+}
+
 const queue = [...parts];
+const EXTRA = { hands, wait, bet };
 const begin = Date.now();
 await Promise.all(
   Array.from({ length: Number(arg('jobs', '3')) }, async () => {
-    for (let id = queue.shift(); id; id = queue.shift()) await (id === 'hands' ? hands() : id === 'wait' ? wait() : walk(id)).catch((e) => problems.push(`${id}: ${e.message}`));
+    for (let id = queue.shift(); id; id = queue.shift()) await (EXTRA[id] ?? (() => walk(id)))().catch((e) => problems.push(`${id}: ${e.message}`));
   }),
 );
 await writeFile(`${out}/report.json`, JSON.stringify({ url, size: [w, h], log, problems }, null, 2));

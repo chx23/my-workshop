@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
@@ -48,10 +48,21 @@ function gameAtSubpath(): Plugin {
   };
 }
 
+/** The films are a fallback for the speaker's own Mac: a build that is published goes without them. */
+function filmsStayHome(): Plugin {
+  let away = false;
+  return {
+    name: 'talk-films-stay-home',
+    apply: 'build',
+    configResolved: (c) => void (away = c.mode === 'public-talk'),
+    closeBundle: () => void (away && rmSync(path.join(here, 'dist/rec'), { recursive: true, force: true })),
+  };
+}
+
 export default defineConfig({
   root: here,
   base: '/',
-  plugins: [react(), gameAtSubpath()],
+  plugins: [react(), gameAtSubpath(), filmsStayHome()],
   server: { host: 'localhost', port: 5300, strictPort: true, fs: { allow: [repo, path.resolve(repo, '..', '..')] } },
   preview: { host: 'localhost', port: 5300, strictPort: true },
   build: { outDir: path.join(here, 'dist'), emptyOutDir: true, chunkSizeWarningLimit: 900 },

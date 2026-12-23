@@ -24,6 +24,8 @@ const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, de
 const cdp = await page.context().newCDPSession(page);
 await page.goto(url);
 await page.waitForFunction(() => window.__talk && document.querySelector('.game iframe')?.contentDocument?.querySelector('.app'), null, { timeout: 60000 });
+// a film is a file that gets copied about: it does not carry the student number
+await page.addStyleTag({ content: '.who p span{display:none!important}' });
 await page.waitForTimeout(3000);
 const { segments } = await page.evaluate(() => ({ segments: window.__talk.segments }));
 const reels = await readFile(out + 'index.json', 'utf8').then(JSON.parse, () => ({}));

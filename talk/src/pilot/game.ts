@@ -36,8 +36,9 @@ const byId = (id: string) => `[data-testid=${id}]`;
 
 export const openingRuns = (p: Pilot) => !!p.q('[data-opening=full]');
 
-/** From one pixel to the whole hall, in the game itself. */
+/** From one pixel to the whole hall, in the game itself. With motion reduced the game has no such film: the hall is simply there. */
 export async function playOpening(p: Pilot, s: AbortSignal) {
+  if (p.win?.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   if (p.hash !== '#/') await p.go('#/', s, 0);
   if (openingRuns(p)) return;
   await p.click(byId('settings-menu-btn'), s, '设置', quiet);
@@ -90,10 +91,13 @@ export async function armRun(p: Pilot, s: AbortSignal, guess: number) {
   await p.waitFor(() => p.q(byId('arm-bet-steps')), s, '可以下注');
   const slider = p.q<HTMLInputElement>(byId('arm-bet-steps'))!;
   const win = p.win as unknown as typeof globalThis;
-  // the way React hears of a value set from outside
-  Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')!.set!.call(slider, String(guess));
-  slider.dispatchEvent(new win.Event('input', { bubbles: true }));
-  await p.sleep(200, s);
+  // the way React hears of a value set from outside; it only listens to a change, so a bet on the
+  // number the slider already shows goes by way of its neighbour
+  for (const v of [guess === 1 ? 2 : guess - 1, guess]) {
+    Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')!.set!.call(slider, String(v));
+    slider.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await p.sleep(100, s);
+  }
   await p.click(byId('arm-start'), s, '启动', quiet);
   await p.waitFor(() => armStage(p) !== 'idle', s, '机械臂开始', 4000);
   await p.waitFor(() => armStage(p) === 'end', s, '机械臂拼完', 60000);
@@ -162,9 +166,9 @@ export async function jumpLayer(p: Pilot, s: AbortSignal, d: number) {
   if (d > 0) await p.go(layerHash(d), s, LAYER_SETTLE);
 }
 
-/** Press the panel's 「深入…」 button, as a player would. */
+/** Press the panel's 「深入…」 button. The panel is hidden here, so no cursor is drawn on it. */
 export async function dive(p: Pilot, s: AbortSignal, to: number) {
-  await p.click('[data-testid=dive]', s, '「深入」按钮');
+  await p.click('[data-testid=dive]', s, '「深入」按钮', quiet);
   await p.waitFor(() => layerNow(p) === to, s, '进入第 ' + (to + 1) + ' 层');
   await p.sleep(LAYER_SETTLE, s);
 }
@@ -173,14 +177,14 @@ export async function stepPhases(p: Pilot, s: AbortSignal, animate: boolean) {
   await p.waitFor(() => p.q('[data-testid=phase-state]'), s, '取指、译码、执行读数');
   for (const name of ['译码', '执行']) {
     if (animate) await p.sleep(1500, s);
-    await p.click(() => p.qText('.readout button', '下一拍'), s, '「下一拍」按钮', { cursor: animate });
+    await p.click(() => p.qText('.readout button', '下一拍'), s, '「下一拍」按钮', quiet);
     await p.waitFor(() => p.text('[data-testid=phase-state]').startsWith(name), s, name);
   }
 }
 
 export async function carryDemo(p: Pilot, s: AbortSignal, animate: boolean) {
   await p.waitFor(() => p.text('[data-testid=gate-proof]').includes('结果一致'), s, '加法器复算', 20000);
-  if (animate) await p.sleep(2600, s);
-  await p.click(() => p.qText('.readout button', '试试 15 + 1'), s, '「试试 15 + 1」按钮', { cursor: animate });
+  if (animate) await p.sleep(5200, s);
+  await p.click(() => p.qText('.readout button', '试试 15 + 1'), s, '「试试 15 + 1」按钮', quiet);
   await p.waitFor(() => p.text('[data-testid=gate-proof]').includes('边界实验'), s, '15 + 1 进位');
 }

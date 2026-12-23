@@ -2,12 +2,14 @@ import { motion } from 'motion/react';
 import { create } from 'zustand';
 import { armReady, armRun, armScore, armShuffle, armStage } from '../pilot/game.ts';
 import { useGame, useStory } from '../player/story.ts';
+import type { Pilot } from '../pilot/pilot.ts';
 import type { Segment } from '../player/types.ts';
 import { EASE, LOW, Say } from './ui.tsx';
 
 /** No board of this puzzle needs more pushes than this. */
 const MOST = 31;
-const useGuess = create<{ digits: string }>(() => ({ digits: '' }));
+/** `score`: what came of this board and this bet, [pushed, guessed]. Going back to look at it never deals a new board. */
+const useGuess = create<{ digits: string; score: readonly [number, number] | null }>(() => ({ digits: '', score: null }));
 const guess = () => Math.max(1, Math.min(MOST, Number(useGuess.getState().digits) || 15));
 
 const DOING: Record<string, [string, string]> = {
@@ -22,9 +24,8 @@ function Together({ beat }: { beat: number }) {
   const digits = useGuess((s) => s.digits);
   const { ready } = useStory();
   const stage = useGame(armStage, 'idle');
-  const score = useGame((p) => armScore(p).join(','), '');
-  const [pushed, guessed] = score ? score.split(',').map(Number) : [];
-  const done = beat === 2 && ready && pushed !== undefined;
+  const score = useGuess((s) => s.score);
+  const done = beat === 2 && ready && score;
 
   if (beat === 0) return <Say beat={beat} title="一只会看、会想的机械臂" note="八块数字打乱以后，它要自己认、自己想、自己推回原样" />;
   if (beat === 1)
@@ -51,6 +52,7 @@ function Together({ beat }: { beat: number }) {
     );
   }
   if (done) {
+    const [pushed, guessed] = done;
     const off = Math.abs(pushed - guessed);
     return (
       <>
@@ -63,6 +65,16 @@ function Together({ beat }: { beat: number }) {
     );
   }
   return <Say beat={beat} title="它用的三样本事，都在前面的关卡里" note="把字变成点阵，用神经元认字，再用搜索找最短的路" />;
+}
+
+async function deal(p: Pilot, s: AbortSignal) {
+  useGuess.setState({ digits: '', score: null });
+  await armShuffle(p, s);
+}
+async function play(p: Pilot, s: AbortSignal) {
+  await armRun(p, s, guess());
+  const [pushed, guessed] = await p.waitFor(() => (armScore(p).length === 2 ? armScore(p) : null), s, '机械臂的成绩');
+  useGuess.setState({ score: [pushed, guessed] });
 }
 
 export const together: Segment = {
@@ -88,17 +100,16 @@ export const together: Segment = {
   },
   driver: {
     async restore(b, p, s) {
-      if (b === 0 || b === 3) return armReady(p, s);
-      await armShuffle(p, s);
-      if (b === 1) useGuess.setState({ digits: '' });
-      if (b === 2) await armRun(p, s, guess());
+      if (b === 1) return deal(p, s);
+      if (b === 2 && !useGuess.getState().score) {
+        await armShuffle(p, s);
+        return play(p, s);
+      }
+      return armReady(p, s);
     },
     async run(b, p, s) {
-      if (b === 1) {
-        useGuess.setState({ digits: '' });
-        await armShuffle(p, s);
-      }
-      if (b === 2) await armRun(p, s, guess());
+      if (b === 1) await deal(p, s);
+      if (b === 2) await play(p, s);
     },
   },
   View: Together,

@@ -1,5 +1,5 @@
 // Films every segment of the talk as a fallback for the live game: talk/public/rec/<segment>.mp4 and index.json.
-//   npm run talk:record [-- --only trace] [-- --url http://localhost:5300/]     (needs `npm run talk -- --no-open` running)
+//   npm run talk:record [-- --only trace,how] [-- --url http://localhost:5300/]     (needs `npm run talk -- --no-open` running)
 // In the talk, V switches between the live game and these films. They are not in git: make them on the speaker's Mac.
 import { chromium } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,7 @@ const arg = (name, fallback) => {
   return i > 0 ? process.argv[i + 1] : fallback;
 };
 const url = arg('url', 'http://localhost:5300/');
-const only = arg('only');
+const only = arg('only')?.split(',');
 const out = fileURLToPath(new URL('../public/rec/', import.meta.url));
 await mkdir(out, { recursive: true });
 /** Seconds a beat is held after the game has got there. */
@@ -32,7 +32,7 @@ const reels = await readFile(out + 'index.json', 'utf8').then(JSON.parse, () => 
 const settled = () => page.waitForFunction(() => window.__talk.status !== 'driving', null, { timeout: 90000 });
 
 for (const [n, seg] of segments.entries()) {
-  if (only && seg.id !== only) continue;
+  if (only && !only.includes(seg.id)) continue;
   await page.evaluate((s) => window.__talk.goto(s, 0), n);
   await page.waitForTimeout(300);
   await settled();

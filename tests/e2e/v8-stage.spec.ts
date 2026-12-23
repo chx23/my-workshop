@@ -59,6 +59,54 @@ test('leaving covers the stage until the next place is ready, and never for long
   await expectNoErrors(guards);
 });
 
+test('nothing of the next place is drawn before its shaders are ready', async ({ page }) => {
+  const guards = attachErrorGuards(page);
+  await seed(page, 'D01');
+  // A shader first used in the same breath as it is linked holds the page up until the driver is done with it.
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    const { linkProgram, getProgramInfoLog, shaderSource, attachShader } = gl;
+    const lit = new WeakSet<object>();
+    const linked = new WeakMap<object, number>();
+    const hasty: number[] = [];
+    let ready = 0;
+    Object.assign(window, { shaders: () => ({ hasty: hasty.length, ready }), shadersFrom: () => void ((hasty.length = 0), (ready = 0)) });
+    gl.shaderSource = function (shader, text) {
+      // the materials of a room, lit by its studio; not shadows, effects or the cover itself
+      if (text.includes('#define USE_ENVMAP')) lit.add(shader);
+      return shaderSource.call(this, shader, text);
+    };
+    gl.attachShader = function (program, shader) {
+      if (lit.has(shader)) lit.add(program);
+      return attachShader.call(this, program, shader);
+    };
+    gl.linkProgram = function (program) {
+      linked.set(program, performance.now());
+      return linkProgram.call(this, program);
+    };
+    gl.getProgramInfoLog = function (program) {
+      if (lit.has(program)) {
+        const since = performance.now() - linked.get(program)!;
+        if (since < 5) hasty.push(since);
+        else ready += 1;
+      }
+      return getProgramInfoLog.call(this, program);
+    };
+  });
+  await page.goto('/?quality=high#/');
+  await expect(page.getByTestId('open-atlas')).toBeVisible();
+  await page.waitForTimeout(3000);
+  await page.evaluate(() => (window as unknown as { shadersFrom: () => void }).shadersFrom());
+  await page.getByTestId('open-atlas').click();
+  await expect(page.getByTestId('atlas-page')).toBeVisible();
+  await expect(page.locator('html')).not.toHaveAttribute('data-stage', 'covered');
+  await page.waitForTimeout(1500);
+  const { hasty, ready } = await page.evaluate(() => (window as unknown as { shaders: () => { hasty: number; ready: number } }).shaders());
+  expect(hasty).toBe(0);
+  expect(ready, 'the table brings materials of its own').toBeGreaterThan(1);
+  await expectNoErrors(guards);
+});
+
 test('the keepsake of one chapter is carried in sight to the bench of the next', async ({ page }) => {
   test.setTimeout(90_000);
   const guards = attachErrorGuards(page);

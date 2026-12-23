@@ -253,7 +253,11 @@ function FirstFrame({ navId, high }: { navId: number; high: boolean }) {
 function Place({ id, children }: { id: number; children: (id: number) => ReactNode }) {
   const [on, setOn] = useState(id);
   const old = useRef(children);
-  if (on === id) old.current = children;
+  // Only once it is really on stage: the slices being built are thrown away whenever the page changes meanwhile,
+  // and the old place would then be handed the new one's objects, unprepared.
+  useLayoutEffect(() => {
+    if (on === id) old.current = children;
+  });
   useLayoutEffect(() => {
     if (on === id) return;
     if (curtain.covering()) startTransition(() => setOn(id));

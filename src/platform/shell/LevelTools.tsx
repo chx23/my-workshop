@@ -8,10 +8,13 @@ export function LevelTools({
   onToggle,
   workspace,
   editor,
+  onIntro,
 }: {
   camera: StageProps['camera'];
   collapsed: boolean;
   onToggle: () => void;
+  /** Plays the opening again, in lessons that have one. */
+  onIntro?: () => void;
   workspace: boolean;
   /** The button that opens and folds the workspace, in lessons that can do without it. */
   editor?: { readonly name: string; readonly open: boolean; readonly toggle: () => void };
@@ -38,6 +41,11 @@ export function LevelTools({
             <circle cx="10" cy="10" r="3" />
           </svg>
         </button>
+        {onIntro ? (
+          <button type="button" className="instrument-button" aria-label="观看开场讲解" title="观看开场讲解" data-testid="play-intro" onClick={onIntro}>
+            <svg viewBox="0 0 20 20" fill="none" width="16" height="16" stroke="currentColor" strokeWidth="1.6" aria-hidden><path d="M6 3.5v13l10-6.5z" /></svg>
+          </button>
+        ) : null}
         {editor ? (
           <button type="button" className="instrument-button" data-guide="level-editor" data-testid="editor-toggle" aria-expanded={editor.open} aria-controls="workspace" title={`${editor.name}：和三维里是同一份，也可以全用键盘操作`} onClick={editor.toggle}>
             {editor.open ? `收起${editor.name}` : editor.name}

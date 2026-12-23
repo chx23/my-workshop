@@ -60,7 +60,7 @@ export const SPOTS: Readonly<Record<GuidePage, readonly SpotStep[]>> = {
     { anchor: 'level-stage', title: '三维舞台', body: '舞台上很多东西能直接点或拖。先随手动一动，看它怎么反应。' },
     { anchor: 'level-editor', unless: 'level-dock', title: '想写代码、画电路图', body: '三维里能做完的事，在这里也能用键盘写出来。两边是同一份，改了哪边，另一边都会跟着变。' },
     { anchor: 'level-dock', title: '精细操作', body: '这里是同一份数据的精确控制，比如输入数值、单步运行、切换视图，和舞台实时同步。' },
-    { anchor: 'level-tabs', title: '任务、提示、课本', body: '任务写着要做到什么。卡住了就打开提示，三级：先给方向，再给方法，最后几乎是答案。' },
+    { anchor: 'level-tabs', title: '步骤、提示、课件', body: '上面那句话是要做到什么。不知道从哪下手，点「步骤」；卡住了点「提示」，分三级：先给方向，再给方法，最后几乎是答案。' },
     { anchor: 'level-demo', title: '看演示', body: '想先看一遍怎么做，就点它。演示走完会记为「看过演示」，不算自己完成。' },
     { anchor: 'level-submit', title: '提交判题', body: '觉得做对了就提交。判题会逐条告诉你哪里通过、哪里还差。' },
   ],

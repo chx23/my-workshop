@@ -1215,3 +1215,62 @@
 .level--workspace[data-folded='true'] .level-dock > * {
   pointer-events: none;
 }
+
+/* the task card says one thing; the rest waits behind four small buttons */
+.level-brief {
+  display: grid;
+  gap: 12px;
+}
+.level-more {
+  display: flex;
+  gap: 4px;
+  padding-bottom: 14px;
+}
+.level-more button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--t-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.level-more button:hover {
+  color: var(--ink);
+  background: var(--film-strong);
+}
+.level-more button[aria-expanded='true'] {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+.level-side__body[hidden] {
+  display: none;
+}
+.level-side__body .level-links {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.page--level.level--stage .level-side {
+  bottom: auto;
+  max-height: calc(100% - 148px);
+  display: flex;
+}
+.page--level .level-side > .chip__body {
+  height: auto;
+  flex: 1;
+}
+/* hands on the scene: exact controls step back until the pointer or the keyboard asks for them */
+.page--level[data-room] .level-dock,
+.page--level[data-room] .level-side {
+  transition: opacity var(--dur-2) var(--ease-out);
+}
+.page--level[data-room][data-busy='true']:not([data-passed='true'], [data-phase='intro'], [data-folded='true']) .level-dock:not(:hover, :focus-within) {
+  opacity: 0.3;
+}

@@ -19,7 +19,7 @@ import { useStageCamera } from '../three/Stage.tsx';
 import { Stage } from '../three/Surface.tsx';
 import { motionReduced } from '../transition/runtime.ts';
 import { useWheelReturn } from '../transition/useDepthWheel.ts';
-import { Button, Tabs, toast } from '../ui/kit.tsx';
+import { Button, toast } from '../ui/kit.tsx';
 import { ActLine } from './ActLine.tsx';
 import { LevelTools } from './LevelTools.tsx';
 import { AutoBar, Celebration, GradeCard, Prose, useIntroCaption } from './LevelParts.tsx';
@@ -141,7 +141,20 @@ function LevelRuntime({ module, lesson, chapter, quality, ready }: { module: Lev
   const [phase, setPhase] = useState<LevelPhase>('play');
   const [grade, setGrade] = useState<GradeResult | null>(null);
   const [hintsShown, setHintsShown] = useState(0);
-  const [panelTab, setPanelTab] = useState<'task' | 'hints' | 'course'>('task');
+  const [panelTab, setPanelTab] = useState<'steps' | 'hints' | 'course' | 'links' | null>(null);
+  // hands on the scene: the card draws back to its one line, the exact controls fade
+  const [busy, setBusy] = useState(false);
+  const hands = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // the canvas is shared and lives elsewhere in the React tree, so only its DOM events pass here
+    const touch = () => {
+      setBusy(true);
+      setPanelTab(null);
+    };
+    const el = hands.current;
+    el?.addEventListener('pointerdown', touch);
+    return () => el?.removeEventListener('pointerdown', touch);
+  }, []);
   const [collapsed, setCollapsed] = useState(false);
   const editorOpen = usePrefs((s) => s.editor);
   const setEditor = usePrefs((s) => s.setEditor);
@@ -224,6 +237,7 @@ function LevelRuntime({ module, lesson, chapter, quality, ready }: { module: Lev
     const ticket = ++attempt.current;
     const origin = autoOrigin.current ? 'auto' : 'user';
     setCollapsed(false);
+    setBusy(false);
     setPhase('grading');
     try {
       const result = await module.grade(stateRef.current);
@@ -374,13 +388,18 @@ function LevelRuntime({ module, lesson, chapter, quality, ready }: { module: Lev
       data-phase={phase}
       data-auto={autoPlaying}
       data-collapsed={collapsed}
+      data-busy={busy}
       data-folded={module.layout === 'workspace' && (folded || chapterView.closing)}
       data-passed={payoff}
       data-closing={chapterView.closing}
       data-room={module.set?.id}
       style={{ ['--accent' as string]: `var(${world.accentVar})` }}
     >
-      <div className="level-stage" data-guide="level-stage" data-flash={fails > 0 ? `fail-${fails % 2}` : undefined}>
+      <div
+        className="level-stage"
+        data-guide="level-stage"
+        ref={hands}
+        data-flash={fails > 0 ? `fail-${fails % 2}` : undefined}>
         <Stage
           quality={quality}
           camera={camera}
@@ -440,7 +459,7 @@ function LevelRuntime({ module, lesson, chapter, quality, ready }: { module: Lev
       ) : null}
 
       {phase !== 'intro' && !payoff && (
-        <LevelTools camera={camera} collapsed={collapsed} onToggle={() => setCollapsed((v) => !v)} workspace={module.layout === 'workspace'} editor={module.editor ? { name: module.editor, open: editorOpen, toggle: () => setEditor(!editorOpen) } : undefined} />
+        <LevelTools camera={camera} collapsed={collapsed} onToggle={() => setCollapsed((v) => !v)} onIntro={module.intro?.length && !showing ? () => setPhase('intro') : undefined} workspace={module.layout === 'workspace'} editor={module.editor ? { name: module.editor, open: editorOpen, toggle: () => setEditor(!editorOpen) } : undefined} />
       )}
       <aside id="task-panel" inert={collapsed || payoff || phase === 'intro'} className="level-side chip chip--strong" aria-label="任务与提示">
         <div className="chip__body">
@@ -460,31 +479,30 @@ function LevelRuntime({ module, lesson, chapter, quality, ready }: { module: Lev
             />
           ) : null}
           {grade ? <GradeCard grade={grade} /> : null}
-          <Tabs
-            data-guide="level-tabs"
-            aria-label="关卡信息"
-            value={panelTab}
-            onChange={setPanelTab}
-            tabs={[
-              { value: 'task', label: '任务' },
-              { value: 'hints', label: `提示 ${hintsShown}/3`, testId: 'hints-tab' },
-              ...(module.brief.contrast ? [{ value: 'course' as const, label: '对照课件' }] : []),
-            ]}
-          />
-          <div className="level-side__body">
-            {panelTab === 'task' ? (
+          <div className="level-brief">
+            {step === 0 && chapter.story && !showing && !busy ? <Opening question={chapter.story.opens} carried={carried} /> : null}
+            <p className="level-goal"><Prose text={module.brief.goal} /></p>
+          </div>
+          {/* everything else waits behind its own button */}
+          <div className="level-more" data-guide="level-tabs" role="group" aria-label="关卡信息">
+            {MORE.map(({ id, label, icon }) => {
+              if ((id === 'steps' && !module.brief.steps) || (id === 'course' && !module.brief.contrast) || (id === 'links' && !linksFor(lesson.id).some((l) => LESSON_BY_ID[l.id]))) return null;
+              return (
+                <button key={id} type="button" aria-expanded={panelTab === id} aria-controls="level-more-body" data-testid={`${id}-tab`} onClick={() => setPanelTab(panelTab === id ? null : id)}>
+                  <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" aria-hidden><path d={icon} /></svg>
+                  {id === 'hints' && hintsShown ? `提示 ${hintsShown}/3` : label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="level-side__body" id="level-more-body" hidden={!panelTab}>
+            {panelTab === 'steps' && module.brief.steps ? (
               <div className="stack">
-                {step === 0 && chapter.story && !showing ? <Opening question={chapter.story.opens} carried={carried} /> : null}
-                <p className="level-goal"><Prose text={module.brief.goal} /></p>
-                {module.brief.steps && !showing ? (
-                  <ol className="level-steps">
-                    {module.brief.steps.map((s) => (
-                      <li key={s}><Prose text={s} /></li>
-                    ))}
-                  </ol>
-                ) : null}
-                {module.intro?.length && !showing ? <Button size="sm" onClick={()=>setPhase('intro')} data-testid="play-intro">观看开场讲解</Button>:null}
-                {showing ? null : <CrossLinks lessonId={lesson.id} />}
+                <ol className="level-steps">
+                  {module.brief.steps.map((s) => (
+                    <li key={s}><Prose text={s} /></li>
+                  ))}
+                </ol>
               </div>
             ) : null}
             {panelTab === 'hints' ? (
@@ -518,6 +536,7 @@ function LevelRuntime({ module, lesson, chapter, quality, ready }: { module: Lev
                 </div>
               </div>
             ) : null}
+            {panelTab === 'links' ? <CrossLinks lessonId={lesson.id} /> : null}
           </div>
         </div>
       </aside>
@@ -552,6 +571,13 @@ function LevelRuntime({ module, lesson, chapter, quality, ready }: { module: Lev
 }
 
 /* ------------------------------------------------------------------ */
+
+const MORE = [
+  { id: 'steps', label: '步骤', icon: 'M8 4.5h9M8 10h9M8 15.5h9M3 4.5h1M3 10h1M3 15.5h1' },
+  { id: 'hints', label: '提示', icon: 'M7.5 14.5c0-2-3-3-3-6.2a5.5 5.5 0 0 1 11 0c0 3.2-3 4.2-3 6.2zM8 17.5h4' },
+  { id: 'course', label: '课件', icon: 'M10 5.5C8 4 5.5 3.5 2.5 3.5v12c3 0 5.5.5 7.5 2 2-1.5 4.5-2 7.5-2v-12c-3 0-5.5.5-7.5 2zv12' },
+  { id: 'links', label: '相关', icon: 'M6 10h8M2.5 7.5h4v5h-4zM13.5 7.5h4v5h-4z' },
+] as const;
 
 /** Lessons in other worlds that show the same idea from another angle. */
 function CrossLinks({ lessonId }: { lessonId: string }) {

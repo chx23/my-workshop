@@ -2,6 +2,7 @@ import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { carryOver, finishChapter, hall } from '../pilot/game.ts';
 import { Dissolve } from '../player/Dissolve.tsx';
+import { W } from '../player/Stage.tsx';
 import type { Segment } from '../player/types.ts';
 import { BIG, EASE, LOW, Say, Typed } from './ui.tsx';
 
@@ -57,6 +58,55 @@ function Quote({ when, lines, note, beat, low }: { when: string; lines: string[]
   );
 }
 
+/** The rooms of the last panel take turns. */
+const CREW = [
+  { name: 'Opus 5.5', role: '主创意和视觉', line: '平面的网页，在它手里变成了立体的世界', shots: ['/img/hist-v3.jpg', '/img/hist-v4.jpg'], from: '88% 50%' },
+  { name: 'GPT', role: '做过一版，前端审美有欠缺；后来专做审核', line: '挑毛病却很准：审了九轮，报出 32 个不能上线的问题', shots: ['/img/gpt-a.jpg', '/img/gpt-b.jpg'], from: '60% 50%' },
+  { name: 'Opus 5.6', role: '建模、动效和最后的打磨', line: '房间里的每一件东西，都是它用代码搭的', shots: ['/room/O03.jpg', '/room/C01.jpg', '/room/L04.jpg', '/room/N05.jpg'], from: '50% 50%' },
+];
+const [WIDE, SLIM] = [1160, 380];
+const FOUND = 32;
+/** Three panels side by side, each showing what that model really made; the one being talked about opens up. */
+function Crew({ active }: { active: number }) {
+  const [n, set] = useState(0);
+  useEffect(() => {
+    set(0);
+    const t = window.setInterval(() => set((v) => v + 1), 2600);
+    return () => window.clearInterval(t);
+  }, [active]);
+  return (
+    <motion.div className="crew" initial={{ x: -W }} animate={{ x: 0 }} transition={{ duration: 0.9, ease: EASE }} data-testid="crew">
+      {CREW.map((c, i) => {
+        const on = i === active;
+        return (
+          <motion.section key={c.name} data-on={on} initial={false} animate={{ width: on ? WIDE : SLIM }} transition={{ duration: 0.9, ease: EASE }}>
+            {c.shots.map((src, k) => (
+              <img key={src} src={src} alt="" style={{ objectPosition: c.from, opacity: k === (on ? n % c.shots.length : c.shots.length - 1) ? 1 : 0 }} />
+            ))}
+            {i === 1 && on && (
+              <div className="crew__found" aria-hidden>
+                {Array.from({ length: FOUND }, (_, k) => (
+                  <motion.i key={k} initial={{ opacity: 0, scale: 2.4 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25, delay: 1.6 + k * 0.07 }} />
+                ))}
+              </div>
+            )}
+            <div className="crew__words">
+              <h1>{c.name}</h1>
+              {on && (
+                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5, delay: 0.55 }}>
+                  <b>{c.role}</b>
+                  <p>{c.line}</p>
+                </motion.div>
+              )}
+            </div>
+          </motion.section>
+        );
+      })}
+    </motion.div>
+  );
+}
+const CREW_AT = 8;
+
 const VERSIONS = ['v3', 'v4', 'v6'];
 function Flip() {
   const [n, set] = useState(0);
@@ -91,6 +141,7 @@ function How({ beat }: { beat: number }) {
       {beat === 5 && <Say beat={5} title="这一关做出来的东西，真的带去下一关" note="它被拿起来，穿过换场，放到下一张桌上" />}
       {beat === 6 && <Quote low beat={6} when="12 月 23 日凌晨" lines={['首页（现在的仍然不够惊艳、精妙绝伦、震撼）。']} note="" />}
       {beat === 7 && <Say beat={7} title="于是，有了你们刚才看到的开场" wait={1.8} />}
+      {beat >= CREW_AT && <Crew active={beat - CREW_AT} />}
     </>
   );
 }
@@ -98,10 +149,11 @@ function How({ beat }: { beat: number }) {
 export const how: Segment = {
   id: 'how',
   title: '小白怎么做',
-  seconds: 120,
-  beats: 8,
-  game: (b) => (b >= 6 ? 'full' : b === 5 ? 'raised' : 'hidden'),
-  pixel: (b) => (b === 0 ? BIG : [3, 5, 7].includes(b) ? LOW : { x: 112, y: b === 6 ? 806 : 176, size: 30 }),
+  seconds: 140,
+  beats: CREW_AT + CREW.length,
+  game: (b) => (b >= CREW_AT ? 'hidden' : b >= 6 ? 'full' : b === 5 ? 'raised' : 'hidden'),
+  // on the panels it stands before the name being talked about
+  pixel: (b) => (b >= CREW_AT ? { x: (b - CREW_AT) * SLIM + 60, y: 777, size: 30 } : b === 0 ? BIG : [3, 5, 7].includes(b) ? LOW : { x: 112, y: b === 6 ? 806 : 176, size: 30 }),
   driver: {
     // the keepsake of beat 5 is earned unseen while the story before it is told
     async restore(b, p, s) {

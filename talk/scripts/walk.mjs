@@ -1,10 +1,11 @@
 // Walk-through check for the talk: needs `npm run talk -- --no-open` running.
 //   node talk/scripts/walk.mjs [--url http://localhost:5300/] [--size 1920x1080] [--out output/talk-walk]
-//                              [--parts open,why,what,together,trace,how,learned,end,hands,bet,wait] [--jobs 3]
+//                              [--parts open,why,what,together,trace,how,learned,end,hands,bet,late,still,wait] [--jobs 3]
 //                              [--reduced]   as on a Mac that asks for less motion
 // Every segment is walked in a page of its own, the way the speaker does it: "next" through every beat, a picture of
 // each, and the state of the running game asserted wherever the talk makes a claim about it. `hands` checks going
-// back, jumping, taking over and the recordings; `bet` the lowest bet, and that looking back keeps its result.
+// back, jumping, taking over and the recordings; `bet` the lowest bet, and that looking back keeps its result (`late`: also while the arm is still at work);
+// `still` less motion, chosen in the game's own settings.
 import { chromium } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 
@@ -15,7 +16,7 @@ const arg = (name, fallback) => {
 const url = arg('url', 'http://localhost:5300/');
 const [w, h] = arg('size', '1920x1080').split('x').map(Number);
 const out = arg('out', 'output/talk-walk/' + w + 'x' + h);
-const parts = arg('parts', 'how,wait,together,trace,what,hands,bet,open,why,learned,end').split(',');
+const parts = arg('parts', 'how,wait,bet,late,what,together,trace,hands,still,open,why,learned,end').split(',');
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu-rasterization'] });
 const problems = [];
@@ -74,15 +75,22 @@ async function openTalk(name) {
 }
 
 /** How long the words of a beat take, when that is longer than the game. */
-const READ = { 'how#1': 7600, 'how#2': 4600, 'how#3': 7600, 'how#4': 7600, 'how#5': 2500, 'how#6': 3800, 'how#7': 4200, 'why#1': 4200, 'learned#2': 5200, 'end#1': 3300 };
+const READ = { 'how#1': 7600, 'how#2': 4600, 'how#3': 7600, 'how#4': 7600, 'how#5': 2500, 'how#6': 3800, 'how#7': 4200, 'how#8': 2600, 'how#9': 5200, 'how#10': 2600, 'what#4': 2200, 'what#5': 2200, 'what#6': 2200, 'what#7': 9000, 'why#1': 4200, 'learned#2': 5200, 'end#1': 3300 };
 const CHECKS = {
   async open(b, t) {
     if (b === 1) t.expect((await t.page.textContent('.scene')).includes('课程项目汇报'), 'the name comes after the opening');
   },
   async what(b, t) {
-    const want = ['#/atlas', '#/atlas', '#/w/os/O03', '#/w/ai/N05', '#/app/disk'][b];
+    const want = b < 2 ? '#/atlas' : b < 8 ? '#/w/os/O03' : '#/app/disk';
     t.expect((await t.hash()) === want, `beat ${b} is at ${want}`);
     if (b === 1) t.expect(!/同一个字节/.test(await t.game('.stopboard__title')), 'the tram has left the first station: ' + (await t.game('.stopboard__title')));
+    if (b === 7) {
+      const says = await t.page.textContent('[data-testid=demo-says]');
+      // with less motion asked for by the Mac, the game runs its demonstrations through at once
+      if (process.argv.includes('--reduced')) t.expect(says.startsWith('演示完了'), `the demonstration is through: ${says}`);
+      else t.expect(says.length > 8 && says === (await t.game('[data-testid=auto-solve-bar] .autobar__label')), `the subtitle is the game's own: ${says}`);
+      t.expect(await t.page.evaluate(() => parseFloat(document.querySelector('.reel i').style.transform.slice(7)) > 0.1), 'and its bar moves on');
+    }
   },
   async together(b, t) {
     if (b === 1) {
@@ -209,12 +217,38 @@ async function hands() {
   await t.page.close();
 }
 
-async function bet() {
-  const t = await openTalk('bet');
+/** Less motion, chosen in the game's own settings while the speaker had it in hand. */
+async function still() {
+  const t = await openTalk('still');
+  await t.page.evaluate(() => window.__talk.goto(0, 1));
+  await t.settle(300);
+  await t.page.evaluate(async () => {
+    const d = document.querySelector('.game iframe').contentDocument;
+    for (const id of ['settings-menu-btn', 'motion-reduced', 'settings-menu-btn']) {
+      d.querySelector(`[data-testid=${id}]`).click();
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  });
+  await t.page.evaluate(() => window.__talk.goto(0, 0));
+  await t.settle(300);
+  await t.page.keyboard.press('PageDown');
+  const s = await t.settle(900);
+  t.expect(s.status !== 'error' && !s.errors.length, 'the opening goes on without its film ' + s.errors.join());
+  t.expect((await t.page.textContent('.scene')).includes('课程项目汇报'), 'and the name is there');
+  await t.page.close();
+}
+
+async function openArm(name) {
+  const t = await openTalk(name);
   const { segments } = await t.talk();
   const n = segments.findIndex((s) => s.id === 'together');
   const at = (s, b) => t.page.evaluate(([x, y]) => window.__talk.goto(x, y), [s, b]);
   const score = () => t.page.textContent('[data-testid=score]', { timeout: 5000 }).then((x) => x.match(/\d+/g).join());
+  return { t, n, at, score };
+}
+
+async function bet() {
+  const { t, n, at, score } = await openArm('bet');
   await at(n, 1);
   await t.settle(300);
   await t.page.keyboard.press('1');
@@ -235,8 +269,34 @@ async function bet() {
   await t.page.close();
 }
 
+async function late() {
+  const { t, n, at, score } = await openArm('late');
+  await at(n, 1);
+  await t.settle(300);
+  for (const k of '10') await t.page.keyboard.press(k);
+  await t.page.keyboard.press('PageDown');
+  await t.page.waitForTimeout(5000);
+  await t.page.keyboard.press('PageDown');
+  await t.page.waitForTimeout(1200);
+  await t.page.keyboard.press('PageUp');
+  await t.settle(900);
+  const real = (await t.game('[data-testid=arm-bet-steps-out]')).match(/\d+/g).join();
+  t.expect((await score()) === real && real.endsWith(',10'), `turning the page and back while it works keeps board and bet (${real})`);
+  await at(n, 1);
+  await t.settle(300);
+  await t.page.keyboard.press('9');
+  await t.page.keyboard.press('PageDown');
+  await t.page.waitForTimeout(3000);
+  await at(n + 1, 0);
+  await t.settle(300);
+  await at(n, 2);
+  await t.settle(900);
+  t.expect(/^\d+$/.test(await score()), 'a board that is gone takes its bet along');
+  await t.page.close();
+}
+
 const queue = [...parts];
-const EXTRA = { hands, wait, bet };
+const EXTRA = { hands, wait, bet, late, still };
 const begin = Date.now();
 await Promise.all(
   Array.from({ length: Number(arg('jobs', '3')) }, async () => {

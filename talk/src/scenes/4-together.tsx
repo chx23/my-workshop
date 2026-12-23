@@ -1,6 +1,6 @@
 import { motion } from 'motion/react';
 import { create } from 'zustand';
-import { armReady, armRun, armScore, armShuffle, armStage } from '../pilot/game.ts';
+import { ARM, armEnd, armReady, armRun, armScore, armShuffle, armStage } from '../pilot/game.ts';
 import { useGame, useStory } from '../player/story.ts';
 import type { Pilot } from '../pilot/pilot.ts';
 import type { Segment } from '../player/types.ts';
@@ -8,8 +8,12 @@ import { EASE, LOW, Say } from './ui.tsx';
 
 /** No board of this puzzle needs more pushes than this. */
 const MOST = 31;
-/** `score`: what came of this board and this bet, [pushed, guessed]. Going back to look at it never deals a new board. */
-const useGuess = create<{ digits: string; score: readonly [number, number] | null }>(() => ({ digits: '', score: null }));
+/**
+ * `score`: what came of this board and this bet, [pushed, guessed]; `dealt`: that board is still on the table.
+ * Looking back never deals another one under the same bet. If the board is gone before the arm was done,
+ * the bet goes with it: `guessed` is then null and only the pushes are shown.
+ */
+const useGuess = create<{ digits: string; dealt: boolean; score: readonly [number, number | null] | null }>(() => ({ digits: '', dealt: false, score: null }));
 const guess = () => Math.max(1, Math.min(MOST, Number(useGuess.getState().digits) || 15));
 
 const DOING: Record<string, [string, string]> = {
@@ -53,13 +57,14 @@ function Together({ beat }: { beat: number }) {
   }
   if (done) {
     const [pushed, guessed] = done;
-    const off = Math.abs(pushed - guessed);
+    const off = guessed === null ? 0 : Math.abs(pushed - guessed);
+    const verdict = guessed === null ? '拼好了' : off === 0 ? '一步不差' : off <= 2 ? '就差一点点' : pushed > guessed ? '比大家想的要多' : '比大家想的要少';
     return (
       <>
-        <Say beat="done" title={off === 0 ? '一步不差' : off <= 2 ? '就差一点点' : pushed > guessed ? '比大家想的要多' : '比大家想的要少'} note="它给出的是最少的走法，再少一步都拼不回去" />
+        <Say beat="done" title={verdict} note="它给出的是最少的走法，再少一步都拼不回去" />
         <motion.div className="guess guess--two" initial={{ opacity: 0, x: 60 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.7, ease: EASE }} data-testid="score">
           <span>它推了</span><b className="mono">{pushed}</b>
-          <span>大家猜</span><b className="mono">{guessed}</b>
+          {guessed !== null && <><span>大家猜</span><b className="mono">{guessed}</b></>}
         </motion.div>
       </>
     );
@@ -68,11 +73,14 @@ function Together({ beat }: { beat: number }) {
 }
 
 async function deal(p: Pilot, s: AbortSignal) {
-  useGuess.setState({ digits: '', score: null });
+  useGuess.setState({ digits: '', dealt: false, score: null });
   await armShuffle(p, s);
+  useGuess.setState({ dealt: true });
 }
 async function play(p: Pilot, s: AbortSignal) {
-  await armRun(p, s, guess());
+  // it may already be at work: it goes on by itself while the talk is a page further
+  if (armStage(p) === 'idle') await armRun(p, s, guess());
+  else await armEnd(p, s);
   const [pushed, guessed] = await p.waitFor(() => (armScore(p).length === 2 ? armScore(p) : null), s, '机械臂的成绩');
   useGuess.setState({ score: [pushed, guessed] });
 }
@@ -101,10 +109,16 @@ export const together: Segment = {
   driver: {
     async restore(b, p, s) {
       if (b === 1) return deal(p, s);
-      if (b === 2 && !useGuess.getState().score) {
+      const { score, dealt } = useGuess.getState();
+      const here = dealt && p.hash === ARM;
+      if (b === 2 && !score) {
+        if (here) return play(p, s);
         await armShuffle(p, s);
-        return play(p, s);
+        await armRun(p, s, guess());
+        return useGuess.setState({ score: [armScore(p)[0], null] });
       }
+      if (here && armStage(p) !== 'idle') return;
+      useGuess.setState({ dealt: false });
       return armReady(p, s);
     },
     async run(b, p, s) {

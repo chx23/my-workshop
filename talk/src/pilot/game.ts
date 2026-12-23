@@ -36,12 +36,16 @@ const byId = (id: string) => `[data-testid=${id}]`;
 
 export const openingRuns = (p: Pilot) => !!p.q('[data-opening=full]');
 
-/** From one pixel to the whole hall, in the game itself. With motion reduced the game has no such film: the hall is simply there. */
+/**
+ * From one pixel to the whole hall, in the game itself. With motion reduced, by the Mac or in the game's own
+ * settings, its menu has no such film to offer: the hall is simply there.
+ */
 export async function playOpening(p: Pilot, s: AbortSignal) {
-  if (p.win?.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   if (p.hash !== '#/') await p.go('#/', s, 0);
   if (openingRuns(p)) return;
   await p.click(byId('settings-menu-btn'), s, '设置', quiet);
+  await p.waitFor(() => p.q(byId('export-json-btn')), s, '设置菜单', 4000);
+  if (!p.q(byId('replay-opening-btn'))) return p.click(byId('settings-menu-btn'), s, '收起设置', quiet);
   await p.click(byId('replay-opening-btn'), s, '重看开场', { ...quiet, timeout: 4000 });
   await p.waitFor(() => openingRuns(p), s, '开场开始');
 }
@@ -100,8 +104,9 @@ export async function armRun(p: Pilot, s: AbortSignal, guess: number) {
   }
   await p.click(byId('arm-start'), s, '启动', quiet);
   await p.waitFor(() => armStage(p) !== 'idle', s, '机械臂开始', 4000);
-  await p.waitFor(() => armStage(p) === 'end', s, '机械臂拼完', 60000);
+  await armEnd(p, s);
 }
+export const armEnd = (p: Pilot, s: AbortSignal) => p.waitFor(() => armStage(p) === 'end', s, '机械臂拼完', 60000);
 
 /* ---------------- a keepsake carried from D03 to D04 ---------------- */
 
@@ -132,6 +137,24 @@ export async function carryOver(p: Pilot, s: AbortSignal) {
   await p.waitFor(() => p.hash === D04, s, '到了下一关', 15000);
   await p.idle(s);
 }
+
+/* ---------------- a level that shows itself how it is played ---------------- */
+
+/** Starts a level's own demonstration from the beginning, at the speed of a person. It then runs by itself. */
+export async function startDemo(p: Pilot, s: AbortSignal) {
+  const bar = () => p.q(byId('auto-solve-bar'));
+  await p.waitFor(() => p.q(byId('level-page')), s, '关卡');
+  if (p.q(byId('auto-solve-stop-btn'))) {
+    await p.click(byId('auto-solve-stop-btn'), s, '停下演示', quiet);
+    await p.waitFor(() => !p.q(byId('auto-solve-stop-btn')), s, '演示停下');
+  }
+  await p.click(byId('auto-solve-btn'), s, '看演示', quiet);
+  await p.waitFor(() => bar() && p.q(byId('auto-solve-speed-1')), s, '演示开始');
+  await p.click(byId('auto-solve-speed-1'), s, '1 倍速', quiet);
+}
+/** What the demonstration is saying, and how far it is in percent. */
+export const demoSays = (p: Pilot) => (p.q(byId('auto-solve-bar'))?.dataset.status === 'ready_to_submit' ? '演示完了。接下来，换你动手' : p.text(byId('auto-solve-bar') + ' .autobar__label'));
+export const demoAt = (p: Pilot) => parseFloat(p.q(byId('auto-solve-bar') + ' .autobar__track span')?.style.width || '0');
 
 /** The game's own demo runs on its own timer: hold it when the speaker takes the game over. */
 export function holdGameDemo(p: Pilot) {

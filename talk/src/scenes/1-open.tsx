@@ -32,7 +32,7 @@ function Open({ beat }: { beat: number }) {
 export const open: Segment = {
   id: 'open',
   title: '开场',
-  seconds: 40,
+  seconds: 30,
   beats: 2,
   game: 'full',
   pixel: (b) => (b === 0 ? { x: 960, y: 540, size: 40 } : { x: 960, y: 540, size: 40, light: 0 }),

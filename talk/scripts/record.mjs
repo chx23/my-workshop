@@ -17,7 +17,7 @@ await mkdir(out, { recursive: true });
 /** Seconds a beat is held after the game has got there. */
 const HOLD = { why: 4.2, how: 3, learned: 5, trace: 1.6 };
 /** Beats whose words take longer to arrive than the game does. */
-const LONG = { 'how#1': 9, 'how#2': 6, 'how#3': 8, 'how#4': 9, 'how#6': 5, 'how#7': 5, 'why#2': 6 };
+const LONG = { 'how#1': 9, 'how#2': 6, 'how#3': 8, 'how#4': 9, 'how#6': 5, 'how#7': 5, 'how#8': 4, 'how#9': 6, 'how#10': 9, 'what#7': 24, 'why#2': 6 };
 
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu-rasterization'] });
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });

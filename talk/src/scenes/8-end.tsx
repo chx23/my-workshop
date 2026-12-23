@@ -19,7 +19,7 @@ function End({ beat }: { beat: number }) {
 export const end: Segment = {
   id: 'end',
   title: '结尾',
-  seconds: 30,
+  seconds: 25,
   beats: 2,
   game: (b) => (b === 0 ? 'full' : 'dot'),
   pixel: (b) => (b === 0 ? LOW : { x: DOT.x, y: DOT.y, size: DOT.size }),

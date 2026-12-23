@@ -1,0 +1,7 @@
+FROM scratch
+ARG TARGETARCH
+COPY sites/ /sites/
+COPY bin/server-${TARGETARCH} /serve
+USER 65532:65532
+EXPOSE 18080 5308
+ENTRYPOINT ["/serve"]

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>像素之下 · 课程作品</title>
+<link rel="icon" href="/play/favicon.svg">
+<style>
+*{box-sizing:border-box}
+body{min-height:100svh;margin:0;background:radial-gradient(ellipse at 75% 36%,#173344,transparent 54%),#080e18;color:#f3f6fa;font:17px/1.65 system-ui,sans-serif;display:grid;place-items:center}
+main{width:min(1040px,89vw);padding:6vh 0}
+header,footer{display:flex;justify-content:space-between;align-items:center;gap:1em;color:#bdd0dc;font-size:15px;letter-spacing:.06em}
+header{padding-bottom:16px;border-bottom:1px solid #94cdd635}
+b{color:#64e1dc;font:600 14px monospace;letter-spacing:.13em}
+section{display:flex;align-items:center;justify-content:space-between;padding:6vh 0}
+h1{margin:0;font-size:clamp(56px,8vw,108px);letter-spacing:.08em;line-height:1.24}
+p{color:#cbd9df;font-size:clamp(18px,2.2vw,25px);margin:.6em 0;letter-spacing:.14em}
+svg{width:35%;max-height:32vh;filter:drop-shadow(0 0 12px #69ebe433)}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+a{position:relative;display:block;text-decoration:none;padding:26px 32px;color:#0a2025;background:#80ebe3;border-radius:14px;transition:transform .15s}
+a:last-child{background:#ffe09a;color:#292014}
+a:hover{transform:translateY(-4px)}a:focus-visible{outline:3px solid white;outline-offset:5px}
+a:active{transform:translateY(1px)}
+strong{display:block;font-size:30px;margin-bottom:4px}
+i{position:absolute;right:28px;font:30px system-ui}
+footer{margin-top:30px;letter-spacing:0;flex-wrap:wrap}
+@media(max-width:780px){nav{grid-template-columns:1fr}svg{display:none}header,footer{font-size:13px}a{padding:18px}strong{font-size:25px}}
+@media(prefers-reduced-motion:reduce){a{transition:none}}
+</style>
+<main>
+<header><span>《计算机科学基础》课程项目　·　陈弘轩</span><b>CS WORKSHOP</b></header>
+<section>
+<div><h1>像素之下</h1><p>把计算机拆开来看</p></div>
+<svg viewBox="0 0 300 216" aria-hidden="true" fill="none" stroke-width="6">
+<g stroke="#55879d" stroke-linecap="square">
+<path d="M16 180V12H248M284 48V204H48 M16 52H60V12 M16 144H60V102H102V52H146V12 M60 204V178H102V144H146V102H192V52H240V12 M146 204V176H192V142H240V94H284 M240 204V176H284 M146 52V102 M192 142H146 M240 52H284"/>
+</g>
+<path d="M26 191H38V162H81V124H125V80H168V32H218V76H260V28H282" stroke="#70fff0" stroke-dasharray="5 7"/>
+<rect x="14" y="183" width="16" height="16" fill="#7effef"/><rect x="271" y="16" width="22" height="22" stroke="#ffdc88"/>
+</svg>
+</section>
+<nav>
+<a href="http://127.0.0.1:5308/"><i aria-hidden="true">→</i><strong>观看汇报</strong>按空格翻页，跟着一颗像素走进计算机。</a>
+<a href="/play/"><i aria-hidden="true">→</i><strong>试玩最新游戏</strong>走迷宫、逛展厅，或从旅程图挑一关。</a>
+</nav>
+<footer><span>汇报使用与讲稿配套的游戏，演示不会覆盖试玩进度。</span><span>本机离线版　·　2026.12</span></footer>
+</main>
+</html>

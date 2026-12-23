@@ -1,10 +1,12 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { holdGameDemo, resetGameStorage } from './pilot/game.ts';
 import { PilotCursor } from './pilot/Cursor.tsx';
 import { isAborted, pilot } from './pilot/pilot.ts';
 import { Dock, Help, Hud } from './player/Hud.tsx';
+import { Film, useReels } from './player/Film.tsx';
 import { GameFrame } from './player/GameFrame.tsx';
+import { Pixel } from './player/Pixel.tsx';
 import { Stage } from './player/Stage.tsx';
 import { StoryContext } from './player/story.ts';
 import { modeOf, playable } from './player/types.ts';
@@ -36,6 +38,7 @@ declare global {
       pos: Position;
       status: Status;
       takeover: boolean;
+      film: boolean;
       errors: string[];
       segments: { id: string; beats: number }[];
       goto(seg: number, beat?: number): void;
@@ -64,31 +67,21 @@ export function App() {
   const dirty = useRef(false);
   /** Cancels the script's run for the current beat. */
   const drive = useRef<AbortController | null>(null);
-  /** The beat whose drive has finished: only then may the camera push in. */
+  /** The beat whose drive has finished. */
   const [settled, setSettled] = useState<Position | null>(null);
-  /** Whether the camera was pushed in when the current beat began (the drive waits for it to pull back). */
-  const zoomedRef = useRef(false);
-  /** The segment we stepped forward from, for hand-over animations. */
-  const [seen, setSeen] = useState(pos.seg);
-  const [from, setFrom] = useState<string | null>(null);
-  /** Whether the latest move was one step forward (a jump or a step back never plays a hand-over). */
-  const stepped = useRef(false);
-  if (seen !== pos.seg) {
-    setFrom(stepped.current && pos.seg === seen + 1 && pos.beat === 0 ? SEGMENTS[seen].id : null);
-    setSeen(pos.seg);
-  } else if (from && pos.beat !== 0) setFrom(null);
-
+  /** Recordings stand in for the live game wherever there is one. */
+  const [film, setFilm] = useState(false);
+  const reels = useReels();
   const seg = SEGMENTS[pos.seg];
   const mode = modeOf(seg, pos.beat);
+  const reel = film ? reels[seg.id] : undefined;
 
   const move = useCallback((dir: 1 | -1) => {
     setStarted((t) => t ?? Date.now());
-    stepped.current = dir === 1;
     setPos((p) => step(p, dir));
   }, []);
   const goto = useCallback((s: number, beat = 0) => {
     const i = Math.max(0, Math.min(SEGMENTS.length - 1, s));
-    stepped.current = false;
     setPos({ seg: i, beat: Math.max(0, Math.min(SEGMENTS[i].beats - 1, beat)) });
   }, []);
   const release = useCallback(() => {
@@ -109,7 +102,7 @@ export function App() {
 
   // Drive the game for each beat.
   useEffect(() => {
-    const driver = seg.driver;
+    const driver = reel ? undefined : seg.driver;
     const prev = last.current;
     const sequential = !!prev && prev.seg === pos.seg && prev.beat === pos.beat - 1 && prev.ok && !dirty.current;
     dirty.current = false;
@@ -118,7 +111,8 @@ export function App() {
     setToast(null);
     setSettled(null);
     if (!driver) {
-      me.ok = true;
+      // a recording leaves the game where it was: coming back live has to restore
+      me.ok = !reel;
       setStatus('idle');
       setSettled(me);
       return;
@@ -127,12 +121,7 @@ export function App() {
     drive.current = ctl;
     setStatus('driving');
     const run = sequential && driver.run ? driver.run.bind(driver) : driver.restore.bind(driver);
-    // A pushed-in camera pulls back first, so the audience (and the cursor) see the whole game move.
-    const wait = zoomedRef.current ? 1150 : 0;
-    (async () => {
-      if (wait) await pilot.sleep(wait, ctl.signal);
-      await run(pos.beat, pilot, ctl.signal);
-    })().then(
+    run(pos.beat, pilot, ctl.signal).then(
       () => {
         me.ok = true;
         setStatus('idle');
@@ -143,7 +132,7 @@ export function App() {
         const msg = e instanceof Error ? e.message : String(e);
         errors.current.push(`${seg.id}#${pos.beat}: ${msg}`);
         setStatus('error');
-        setToast(`游戏没跟上（${msg}）。已切换为手动操作，按 PageDown 继续。`);
+        setToast(`游戏没跟上（${msg}）。现在可以自己操作；按 V 放录像，按空格继续。`);
         if (playable(modeOf(seg, pos.beat))) {
           holdGameDemo(pilot);
           setTakeover(true);
@@ -151,14 +140,9 @@ export function App() {
       },
     );
     return () => ctl.abort();
-  }, [pos]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pos, !!reel]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The camera pushes in on what the beat is about, once the game got there; the speaker's hand gets the wide view.
   const ready = !!settled && settled.seg === pos.seg && settled.beat === pos.beat && !takeover;
-  const focus = useMemo(() => (ready ? (seg.focus?.(pos.beat) ?? null) : null), [ready, seg, pos.beat]);
-  useEffect(() => {
-    zoomedRef.current = !!focus;
-  }, [focus]);
 
   // Only one input owner: the speaker's hand or the script.
   useEffect(() => {
@@ -176,6 +160,7 @@ export function App() {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key;
     if (help && k !== '?' && k !== 'h' && k !== 'H') setHelp(false);
+    if (!takeover && !reel && seg.onKey?.(pos.beat, k)) return void e.preventDefault();
     if (['PageDown', 'ArrowRight', 'ArrowDown', ' ', 'Enter'].includes(k)) {
       e.preventDefault();
       if (takeover) {
@@ -193,8 +178,11 @@ export function App() {
       move(-1);
     } else if (k === 'Home') goto(0);
     else if (k === 'End') goto(SEGMENTS.length - 1);
-    else if (/^[0-9]$/.test(k)) goto(k === '0' ? 9 : Number(k) - 1);
-    else if (k === '-') goto(10);
+    else if (/^[1-9]$/.test(k)) goto(Number(k) - 1);
+    else if (k === 'v' || k === 'V') {
+      if (takeover) release();
+      setFilm((v) => !v);
+    }
     else if (k === 't' || k === 'T') takeover ? release() : takeOver();
     else if (k === 'f' || k === 'F') {
       if (document.fullscreenElement) void document.exitFullscreen();
@@ -260,6 +248,7 @@ export function App() {
     pos,
     status,
     takeover,
+    film: !!reel,
     errors: errors.current,
     segments: SEGMENTS.map((s) => ({ id: s.id, beats: s.beats })),
     goto,
@@ -275,8 +264,7 @@ export function App() {
   return (
     <>
       <Stage hideCursor={!mouse && !takeover}>
-        <div className="backdrop" aria-hidden />
-        <GameFrame mode={mode} takeover={takeover} focus={focus} />
+        <GameFrame mode={mode} takeover={takeover} />
         {!takeover && (
           <div
             className="catcher"
@@ -292,17 +280,18 @@ export function App() {
             key={seg.id}
             className="scene"
             data-scene={seg.id}
-            initial={{ opacity: 0, scale: 1.025 }}
-            animate={{ opacity: 1, scale: 1, transition: { duration: 0.7, ease: [0.16, 1, 0.3, 1] } }}
-            exit={{ opacity: 0, scale: 0.985, transition: { duration: 0.32, ease: [0.65, 0, 0.35, 1] } }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: takeover ? 0 : 1, transition: { duration: 0.45 } }}
+            exit={{ opacity: 0, transition: { duration: 0.28 } }}
           >
-            <StoryContext.Provider value={{ zoomed: !!focus, from, ready }}>
+            <StoryContext.Provider value={{ ready }}>
               <View beat={pos.beat} />
             </StoryContext.Provider>
           </motion.section>
         </AnimatePresence>
-        <Wipe key={'wipe-' + seg.id} />
-        <Hud pos={pos} status={status} takeover={takeover} clock={clock} started={started} onRelease={release} />
+        {!takeover && <Pixel spot={seg.pixel(pos.beat)} />}
+        {reel && <Film key={seg.id} reel={reel} beat={pos.beat} />}
+        <Hud pos={pos} takeover={takeover} film={!!reel} clock={clock} started={started} onRelease={release} />
         <Dock pos={pos} shown={mouse && !takeover} goto={goto} />
         <AnimatePresence>
           {toast && (
@@ -316,18 +305,5 @@ export function App() {
       </Stage>
       <PilotCursor />
     </>
-  );
-}
-
-/** A thin light that sweeps across the stage whenever a new segment begins. */
-function Wipe() {
-  return (
-    <motion.div
-      className="wipe"
-      aria-hidden
-      initial={{ x: '-12%', opacity: 0 }}
-      animate={{ x: '112%', opacity: [0, 1, 1, 0] }}
-      transition={{ duration: 1.15, ease: [0.65, 0, 0.35, 1], delay: 0.2 }}
-    />
   );
 }

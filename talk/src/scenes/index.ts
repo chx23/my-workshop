@@ -1,14 +1,11 @@
 import type { Segment } from '../player/types.ts';
-import { cover } from './01-cover.tsx';
-import { question } from './02-question.tsx';
-import { pixelDemo } from './03-pixel-demo.tsx';
-import { worlds } from './04-worlds.tsx';
-import { c01Demo } from './05-c01-demo.tsx';
-import { architecture } from './06-architecture.tsx';
-import { quality } from './07-quality.tsx';
-import { history } from './08-history.tsx';
-import { team } from './09-team.tsx';
-import { lessons } from './10-lessons.tsx';
-import { end } from './11-end.tsx';
+import { open } from './1-open.tsx';
+import { why } from './2-why.tsx';
+import { what } from './3-what.tsx';
+import { together } from './4-together.tsx';
+import { trace } from './5-trace.tsx';
+import { how } from './6-how.tsx';
+import { learned } from './7-learned.tsx';
+import { end } from './8-end.tsx';
 
-export const SEGMENTS: readonly Segment[] = [cover, question, pixelDemo, worlds, c01Demo, architecture, quality, history, team, lessons, end];
+export const SEGMENTS: readonly Segment[] = [open, why, what, together, trace, how, learned, end];

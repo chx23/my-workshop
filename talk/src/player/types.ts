@@ -1,11 +1,11 @@
 import type { ComponentType } from 'react';
 import type { Pilot } from '../pilot/pilot.ts';
 
-/** How the live game sits on the stage during a beat. */
-export type GameMode = 'hidden' | 'window' | 'node' | 'full' | 'stage' | 'backdrop';
+/** How the live game sits on the stage during a beat. `raised`: moved up a little for the words below it; `dot`: shrunk back into one pixel. */
+export type GameMode = 'hidden' | 'full' | 'raised' | 'dot';
 
 /** Modes in which the speaker can take the game over by hand. */
-export const playable = (m: GameMode) => m === 'full' || m === 'stage';
+export const playable = (m: GameMode) => m === 'full' || m === 'raised';
 
 /**
  * Brings the game to the state a beat expects.
@@ -17,17 +17,12 @@ export interface Driver {
   run?(beat: number, pilot: Pilot, signal: AbortSignal): Promise<void>;
 }
 
-/**
- * Where the camera pushes in once a beat has settled: game elements (CSS selector, their union)
- * and/or a rectangle in game pixels (the game always renders at 1600 × 900).
- */
-export interface Focus {
-  readonly sel?: string;
-  readonly rect?: readonly [number, number, number, number];
-  /** Extra room around the target, in game pixels. */
-  readonly pad?: number;
-  /** Largest zoom on the stage (default 1.8). */
-  readonly max?: number;
+/** Where the talk's one pixel waits: its middle on the 1920 × 1080 stage, its size, how bright. */
+export interface Spot {
+  readonly x: number;
+  readonly y: number;
+  readonly size?: number;
+  readonly light?: number;
 }
 
 export interface Segment {
@@ -37,8 +32,10 @@ export interface Segment {
   readonly seconds: number;
   readonly beats: number;
   readonly game: GameMode | ((beat: number) => GameMode);
+  readonly pixel: (beat: number) => Spot;
   readonly driver?: Driver;
-  readonly focus?: (beat: number) => Focus | null;
+  /** Keys a beat wants for itself (digits of a guess); true if it used the key. */
+  readonly onKey?: (beat: number, key: string) => boolean;
   readonly View: ComponentType<{ beat: number }>;
 }
 

@@ -14,7 +14,8 @@
     "talk": "node talk/scripts/start.mjs",
     "talk:dev": "vite --config talk/vite.config.ts",
     "talk:check": "tsc -p talk/tsconfig.json",
-    "talk:walk": "node talk/scripts/walk.mjs"
+    "talk:walk": "node talk/scripts/walk.mjs",
+    "talk:record": "node talk/scripts/record.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

@@ -2,15 +2,13 @@ import { useEffect, useState } from 'react';
 import { SEGMENTS } from '../scenes/index.ts';
 import type { Position } from '../App.tsx';
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const mmss = (s: number) => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /** Planned start time of each segment, for the speaker's clock. */
-const PLAN = SEGMENTS.reduce<number[]>((acc, s, i) => [...acc, (acc[i - 1] ?? 0) + (i ? SEGMENTS[i - 1].seconds : 0)], []);
+const PLAN = SEGMENTS.reduce<number[]>((acc, _, i) => [...acc, (acc[i - 1] ?? 0) + (i ? SEGMENTS[i - 1].seconds : 0)], []);
 
-export function Hud(props: { pos: Position; status: string; takeover: boolean; clock: boolean; started: number | null; onRelease: () => void }) {
-  const { pos, status, takeover, clock, started, onRelease } = props;
-  const seg = SEGMENTS[pos.seg];
+export function Hud(props: { pos: Position; takeover: boolean; film: boolean; clock: boolean; started: number | null; onRelease: () => void }) {
+  const { pos, takeover, film, clock, started, onRelease } = props;
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!clock) return;
@@ -18,42 +16,20 @@ export function Hud(props: { pos: Position; status: string; takeover: boolean; c
     return () => window.clearInterval(t);
   }, [clock]);
   const elapsed = started ? (now - started) / 1000 : 0;
-  const drift = elapsed - PLAN[pos.seg];
-
   return (
-    <>
-      <div className="hud-left" data-cover={pos.seg === 0}>
-        <span className="mono">
-          {pad(pos.seg + 1)} / {pad(SEGMENTS.length)}
+    <div className="hud">
+      {clock && (
+        <span className="hud__clock mono" data-late={elapsed - PLAN[pos.seg] > 20}>
+          {mmss(elapsed)}　计划 {mmss(PLAN[pos.seg])}
         </span>
-        <span className="hud-title">{seg.title}</span>
-        {seg.beats > 1 && (
-          <span className="hud-beats" aria-hidden>
-            {Array.from({ length: seg.beats }, (_, i) => (
-              <i key={i} data-on={i <= pos.beat} />
-            ))}
-          </span>
-        )}
-      </div>
-      <div className="hud-right">
-        {clock && (
-          <span className="hud-clock mono" data-late={drift > 20}>
-            {mmss(elapsed)}　计划 {mmss(PLAN[pos.seg])}
-          </span>
-        )}
-        {status === 'driving' && !takeover && (
-          <span className="chip-live">
-            <i />
-            自动操作中
-          </span>
-        )}
-        {takeover && (
-          <button className="chip-take" onClick={onRelease}>
-            手动操作中 · 点此或按 T 交还
-          </button>
-        )}
-      </div>
-    </>
+      )}
+      {film && <span className="hud__film">录像</span>}
+      {takeover && (
+        <button className="hud__take" onClick={onRelease}>
+          手动操作中，按 T 交还
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -62,7 +38,7 @@ export function Dock({ pos, shown, goto }: { pos: Position; shown: boolean; goto
     <nav className="dock" data-shown={shown} aria-label="汇报段落">
       {SEGMENTS.map((s, i) => (
         <button key={s.id} data-current={i === pos.seg} data-done={i < pos.seg} onClick={() => goto(i)}>
-          <span className="mono">{pad(i + 1)}</span>
+          <i />
           {s.title}
         </button>
       ))}
@@ -71,14 +47,15 @@ export function Dock({ pos, shown, goto }: { pos: Position; shown: boolean; goto
 }
 
 const KEYS: [string, string][] = [
-  ['空格 · → · PageDown · 单击', '下一拍'],
-  ['← · PageUp · 右键', '上一拍'],
-  ['1 – 9 · 0 · -', '跳到第 1 – 11 段'],
-  ['T', '接管游戏 / 交还给脚本（演示段）'],
+  ['空格、→、PageDown、单击', '下一拍'],
+  ['←、PageUp、右键', '上一拍'],
+  ['1 到 8', '跳到第几段（猜步数时用来输入数字）'],
+  ['V', '现场演示和录像互相切换'],
+  ['T', '自己动手玩，再按一次交还'],
   ['F', '全屏'],
   ['C', '显示用时'],
-  ['B 或 .', '黑屏'],
-  ['? 或 H', '本说明'],
+  ['B', '黑屏'],
+  ['H', '本说明'],
 ];
 
 export function Help({ close }: { close: () => void }) {

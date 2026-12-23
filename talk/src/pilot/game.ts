@@ -3,8 +3,7 @@ import type { Pilot } from './pilot.ts';
 
 /*
  * What the talk knows about the game. Only stable hooks are used: hash routes, data-testid
- * attributes and visible button text (see src/platform/shell/LevelPage.tsx and
- * src/platform/console/Readout.tsx). The game source is not modified.
+ * attributes and visible button text. The game source is not modified.
  */
 
 // Both rendering and resetting saves require a dedicated talk origin.
@@ -17,15 +16,125 @@ export function onTalkOrigin() {
 export function resetGameStorage() {
   if (!onTalkOrigin()) return;
   try {
-    for (const k of ['cs-workshop:workspace:v2', 'cs-workshop:workspace:v1', 'cs-workshop:maze:v1']) localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) if (k.startsWith('cs-workshop:')) localStorage.removeItem(k);
+    const introsSeen = { D03: true, D04: true, O03: true, N05: true };
+    localStorage.setItem(
+      'cs-workshop:workspace:v2',
+      JSON.stringify({ version: 2, updatedAt: new Date(0).toISOString(), unlockMode: 'demo', quality: 'high', introsSeen, activeLessons: {}, completions: {}, drafts: {} }),
+    );
     const guide = { welcome: true, home: true, world: true, level: true };
-    localStorage.setItem('cs-workshop:prefs:v1', JSON.stringify({ sound: true, motion: 'system', music: 0, effects: 60, guide }));
+    localStorage.setItem('cs-workshop:prefs:v1', JSON.stringify({ sound: true, motion: 'system', music: 0, effects: 60, guide, opening: true }));
   } catch {
     // Storage blocked: the game still runs, the first-run guide may show once.
   }
 }
 
-/* ---------------- the pixel console (demo 1) ---------------- */
+const quiet = { cursor: false } as const;
+const byId = (id: string) => `[data-testid=${id}]`;
+
+/* ---------------- the hall ---------------- */
+
+export const openingRuns = (p: Pilot) => !!p.q('[data-opening=full]');
+
+/** From one pixel to the whole hall, in the game itself. */
+export async function playOpening(p: Pilot, s: AbortSignal) {
+  if (p.hash !== '#/') await p.go('#/', s, 0);
+  if (openingRuns(p)) return;
+  await p.click(byId('settings-menu-btn'), s, '设置', quiet);
+  await p.click(byId('replay-opening-btn'), s, '重看开场', { ...quiet, timeout: 4000 });
+  await p.waitFor(() => openingRuns(p), s, '开场开始');
+}
+export const openingOver = (p: Pilot, s: AbortSignal) => p.waitFor(() => !openingRuns(p), s, '开场结束', 20000);
+
+/** The whole hall, standing still: left alone it would soon set off on a tour of its exhibits. */
+export async function hall(p: Pilot, s: AbortSignal) {
+  await p.go('#/', s, 0);
+  await openingOver(p, s);
+  const pause = await p.waitFor(() => p.q('.hall-tools [aria-label=暂停巡视], .hall-tools [aria-label=继续巡视], .hall-tools [aria-label=动效已减弱]'), s, '大厅');
+  if (pause.getAttribute('aria-label') === '暂停巡视') await p.click(() => pause, s, '暂停巡视', quiet);
+  if (p.q('.hall-tools [aria-label=回到大厅]')) await p.click('.hall-tools [aria-label=回到大厅]', s, '回到大厅', quiet);
+}
+
+/* ---------------- the railway ---------------- */
+
+export const stationName = (p: Pilot) => p.text('.stopboard__title');
+
+export async function ride(p: Pilot, s: AbortSignal, stops: number) {
+  for (let i = 0; i < stops; i++) {
+    await p.key('ArrowRight', s, '');
+    await p.sleep(620, s);
+  }
+}
+
+/* ---------------- the arm ---------------- */
+
+export const ARM = '#/app/arm';
+export const armStage = (p: Pilot) => p.q(byId('arm-panel'))?.dataset.stage ?? 'idle';
+/** 「推了 18 步，你猜 20 步。」 read back from the game: [pushed, guessed]. */
+export const armScore = (p: Pilot) => (p.text(byId('arm-bet-steps-out')).match(/\d+/g) ?? []).map(Number);
+
+/** All eight tiles written, the arm at rest. */
+export async function armReady(p: Pilot, s: AbortSignal) {
+  if (p.hash !== ARM) await p.go(ARM, s);
+  await p.waitFor(() => p.q(byId('arm-panel')), s, '机械臂');
+  if (armStage(p) !== 'idle' && armStage(p) !== 'end') await p.click(byId('arm-start'), s, '停下', quiet);
+  if (p.q(byId('arm-sample-all'))) await p.click(byId('arm-sample-all'), s, '写好数字', quiet);
+  await p.waitFor(() => p.q(byId('arm-shuffle') + ':not([disabled])'), s, '数字写好');
+}
+export async function armShuffle(p: Pilot, s: AbortSignal) {
+  await armReady(p, s);
+  await p.click(byId('arm-shuffle'), s, '打乱', quiet);
+  await p.waitFor(() => p.q(byId('arm-bet-steps')), s, '可以下注');
+}
+export async function armRun(p: Pilot, s: AbortSignal, guess: number) {
+  await p.waitFor(() => p.q(byId('arm-bet-steps')), s, '可以下注');
+  const slider = p.q<HTMLInputElement>(byId('arm-bet-steps'))!;
+  const win = p.win as unknown as typeof globalThis;
+  // the way React hears of a value set from outside
+  Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')!.set!.call(slider, String(guess));
+  slider.dispatchEvent(new win.Event('input', { bubbles: true }));
+  await p.sleep(200, s);
+  await p.click(byId('arm-start'), s, '启动', quiet);
+  await p.waitFor(() => armStage(p) !== 'idle', s, '机械臂开始', 4000);
+  await p.waitFor(() => armStage(p) === 'end', s, '机械臂拼完', 60000);
+}
+
+/* ---------------- a keepsake carried from D03 to D04 ---------------- */
+
+const D03 = '#/w/bits/D03';
+export const D04 = '#/w/bits/D04';
+
+/**
+ * Finishes D03 so its keepsake can be taken along. Done unseen while the talk is still telling the story
+ * before it; every beat until then calls it again and it goes on from wherever the last call was cut off.
+ */
+export async function finishChapter(p: Pilot, s: AbortSignal) {
+  if (p.hash === D03 && p.q(byId('payoff'))) return;
+  if (p.hash !== D03) await p.go(D03, s);
+  await p.waitFor(() => p.q(byId('level-page')), s, 'D03');
+  const bar = () => p.q(byId('auto-solve-bar'));
+  if (!bar()) {
+    await p.click(byId('auto-solve-btn'), s, '看演示', quiet);
+    await p.waitFor(bar, s, '演示开始');
+  }
+  if (p.q(byId('auto-solve-speed-4'))) await p.click(byId('auto-solve-speed-4'), s, '4 倍速', quiet);
+  await p.waitFor(() => bar()?.dataset.status === 'ready_to_submit', s, 'D03 演示走完', 60000);
+  await p.click(byId('submit-grade-btn'), s, '提交判题', quiet);
+  await p.waitFor(() => p.q(byId('payoff')), s, '这一关通过', 20000);
+}
+export async function carryOver(p: Pilot, s: AbortSignal) {
+  await p.waitFor(() => p.q(byId('next-lesson-btn')), s, '下一关');
+  await p.click(byId('next-lesson-btn'), s, '下一关', quiet);
+  await p.waitFor(() => p.hash === D04, s, '到了下一关', 15000);
+  await p.idle(s);
+}
+
+/** The game's own demo runs on its own timer: hold it when the speaker takes the game over. */
+export function holdGameDemo(p: Pilot) {
+  if (p.alive) p.qText(byId('auto-solve-pause-btn'), '暂停')?.click();
+}
+
+/* ---------------- the pixel console  ---------------- */
 
 export const LAYERS = ['maze', 'pixel', 'memory', 'cpu', 'source', 'gates'] as const;
 export const layerHash = (d: number) => (d < 0 ? '#/' : '#/play/' + LAYERS[d]);
@@ -74,103 +183,4 @@ export async function carryDemo(p: Pilot, s: AbortSignal, animate: boolean) {
   if (animate) await p.sleep(2600, s);
   await p.click(() => p.qText('.readout button', '试试 15 + 1'), s, '「试试 15 + 1」按钮', { cursor: animate });
   await p.waitFor(() => p.text('[data-testid=gate-proof]').includes('边界实验'), s, '15 + 1 进位');
-}
-
-/** Esc, one layer at a time, back to the maze. */
-export async function escapeToMaze(p: Pilot, s: AbortSignal) {
-  for (let d = layerNow(p); d > 0; d--) {
-    await p.key('Escape', s, 'Esc');
-    await p.waitFor(() => layerNow(p) === d - 1, s, '返回第 ' + d + ' 层');
-    await p.sleep(d === 1 ? 900 : 650, s);
-  }
-}
-
-/* ---------------- C01 expression and syntax tree (demo 2) ---------------- */
-
-export const C01 = '#/w/compiler/C01';
-const bar = '[data-testid=auto-solve-bar]';
-const label = (p: Pilot) => p.text('.autobar__label');
-
-async function openC01(p: Pilot, s: AbortSignal) {
-  await p.go(C01, s, 500);
-  await p.waitFor(() => p.q('[data-testid=level-page]') || p.q('[data-testid=unlock-all-btn]'), s, 'C01 页面', 20000);
-  if (p.q('[data-testid=unlock-all-btn]')) {
-    await p.click('[data-testid=unlock-all-btn]', s, '「全部解锁」', { cursor: false });
-  }
-  const skip = await p.waitFor(() => p.q('[data-testid=skip-intro-btn]') || p.q('[data-testid=auto-solve-btn]'), s, 'C01 加载', 20000);
-  if (skip.matches('[data-testid=skip-intro-btn]')) await p.click('[data-testid=skip-intro-btn]', s, '「跳过开场」', { cursor: false });
-}
-
-/** Starter code, no demo running, nothing graded yet on screen. */
-export async function freshC01(p: Pilot, s: AbortSignal) {
-  // Judge by what is on the page, not the route alone: an earlier drive may have been cut off on the
-  // locked page or under the intro, with the route already at C01.
-  const open = () =>
-    p.hash === C01 && p.q('[data-testid=level-page]') && !p.q('[data-testid=unlock-all-btn]') && !p.q('[data-testid=skip-intro-btn]');
-  if (p.hash === C01) await p.idle(s);
-  if (!open()) await openC01(p, s);
-  if (p.q('[data-testid=payoff]') || p.q('[data-testid=submission-banner]')) {
-    // A graded run leaves the result card up: leave and come back for a clean page.
-    await p.go('#/w/compiler', s, 200);
-    await openC01(p, s);
-  }
-  if (p.q('[data-testid=auto-solve-stop-btn]')) await p.click('[data-testid=auto-solve-stop-btn]', s, '「停止」', { cursor: false });
-  const resetBtn = () => p.q('[data-testid=reset-level-btn]:not([disabled])');
-  if ((await p.waitFor(resetBtn, s, '「重来」按钮')).textContent?.includes('返回我的草稿')) {
-    // After a demo the button brings back the speaker's own draft (hand edits included): step past it.
-    await p.click('[data-testid=reset-level-btn]', s, '「返回我的草稿」', { cursor: false });
-    await p.waitFor(() => resetBtn()?.textContent?.includes('重来'), s, '「重来」按钮');
-  }
-  // Always end on the starter code, even if a hand-edited draft was saved and reloaded.
-  await p.click('[data-testid=reset-level-btn]', s, '「重来」', { cursor: false });
-  await p.waitFor(() => p.q('[data-testid=auto-solve-btn]:not([disabled])') && !p.q(bar), s, 'C01 回到起始代码');
-}
-
-/** The game's own 「看演示」 runs on its own timer: pause it so the speaker's hand is the only one moving the game. */
-export function holdGameDemo(p: Pilot) {
-  if (p.alive) p.qText('[data-testid=auto-solve-pause-btn]', '暂停')?.click();
-}
-
-/** Captions of the game's own C01 demo where each beat of the talk stops. */
-export const C01_STOPS = ['看 r2 这棵树', '树根换成了减号', '% 没有对应', '演示完成'] as const;
-
-async function until(p: Pilot, s: AbortSignal, stop: string, timeout = 60000) {
-  await p.waitFor(
-    () => label(p).includes(stop) || (stop === '演示完成' && p.q(bar)?.getAttribute('data-status') === 'ready_to_submit'),
-    s,
-    '演示走到「' + stop + '」',
-    timeout,
-  );
-}
-
-async function pause(p: Pilot, s: AbortSignal, cursor: boolean) {
-  await p.click('[data-testid=auto-solve-pause-btn]', s, '「暂停」', { cursor });
-  await p.waitFor(() => label(p).startsWith('已暂停'), s, '演示暂停');
-}
-
-/** From the previous stop (or the start), play the game's demo up to `stop` and hold there. */
-export async function playTo(p: Pilot, s: AbortSignal, stop: number) {
-  if (stop === 0) await p.click('[data-testid=auto-solve-btn]', s, '「看演示」按钮');
-  else await p.click(() => p.qText('[data-testid=auto-solve-pause-btn]', '继续'), s, '「继续」按钮');
-  await until(p, s, C01_STOPS[stop]);
-  if (C01_STOPS[stop] !== '演示完成') await pause(p, s, false);
-}
-
-/** Jump straight to a stop: the demo runs at 4× in the background, then holds. */
-export async function restoreTo(p: Pilot, s: AbortSignal, stop: number) {
-  await freshC01(p, s);
-  await p.click('[data-testid=auto-solve-btn]', s, '「看演示」按钮', { cursor: false });
-  await p.click('[data-testid=auto-solve-speed-4]', s, '4× 速度', { cursor: false });
-  await until(p, s, C01_STOPS[stop]);
-  if (C01_STOPS[stop] !== '演示完成') {
-    await pause(p, s, false);
-    await p.click('[data-testid=auto-solve-speed-1]', s, '1× 速度', { cursor: false });
-  }
-}
-
-export async function submit(p: Pilot, s: AbortSignal, cursor: boolean) {
-  await p.click('[data-testid=submit-grade-btn]', s, '「提交判题」按钮', { cursor });
-  await p.waitFor(() => p.q('[data-testid=submission-banner]') || p.q('[data-testid=payoff]'), s, '判题结果', 20000);
-  // Only a pass counts: a failed grade ends the drive, so the caption never announces a pass that did not happen.
-  if (p.q('.grade--fail') && !p.q('[data-testid=payoff]')) throw new Error('C01 判题没有通过');
 }

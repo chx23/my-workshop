@@ -1,6 +1,6 @@
 /*
  * Talk page. Colours and fonts come from the game's tokens (src/platform/theme.css, DESIGN.md):
- * dark wafer, gold = operation and emphasis, cyan = data flow. Sizes are stage pixels on a
+ * a dark room, gold is the one pixel everybody follows, cyan is data read off the running game. Sizes are stage pixels on a
  * 1920 × 1080 canvas, chosen for a projector at the back of a classroom.
  */
 
@@ -28,41 +28,9 @@ body {
   height: 1080px;
   transform-origin: 50% 50%;
   overflow: hidden;
-  background: var(--wafer);
+  background: #05060f;
   font-family: var(--font-ui);
   color: var(--ink);
-}
-
-.backdrop {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  background:
-    radial-gradient(900px 600px at 12% 8%, rgba(245, 196, 81, 0.09), transparent 70%),
-    radial-gradient(1100px 700px at 92% 96%, rgba(87, 227, 240, 0.08), transparent 70%),
-    var(--wafer);
-}
-/* A faint circuit grid that drifts; trace dots sit on every fourth crossing. Transform only. */
-.backdrop::before {
-  content: '';
-  position: absolute;
-  inset: -128px;
-  background:
-    radial-gradient(circle, rgba(87, 227, 240, 0.16) 1.6px, transparent 2.4px) 0 0 / 256px 256px,
-    linear-gradient(rgba(181, 196, 213, 0.04) 1px, transparent 1px) 0 0 / 64px 64px,
-    linear-gradient(90deg, rgba(181, 196, 213, 0.04) 1px, transparent 1px) 0 0 / 64px 64px;
-  animation: grid-drift 48s linear infinite;
-}
-@keyframes grid-drift {
-  to {
-    transform: translate(64px, 128px);
-  }
-}
-.backdrop::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55));
 }
 
 /* ---------------- live game ---------------- */
@@ -72,11 +40,19 @@ body {
   inset: 0;
   z-index: 1;
   transition:
-    clip-path 1.15s var(--ease-io),
+    clip-path 1.7s var(--ease-io),
     opacity 0.6s var(--ease-io);
 }
 .game[data-mode='hidden'] {
   opacity: 0;
+}
+.game[data-mode='dot'] {
+  animation: into-pixel 0.5s 1.5s forwards;
+}
+@keyframes into-pixel {
+  to {
+    opacity: 0;
+  }
 }
 .game iframe {
   position: absolute;
@@ -84,234 +60,81 @@ body {
   top: 0;
   border: 0;
   transform-origin: 0 0;
-  background: var(--wafer);
-  transition: transform 1.15s var(--ease-io);
+  background: #05060f;
+  transition: transform 1.7s var(--ease-io);
 }
-.game-bezel {
-  position: absolute;
-  z-index: 2;
-  pointer-events: none;
-  border: 1px solid var(--line-strong);
-  box-shadow:
-    0 0 0 6px rgba(16, 21, 40, 0.55),
-    0 40px 120px rgba(0, 0, 0, 0.6),
-    0 0 90px rgba(87, 227, 240, 0.12);
-  opacity: 0;
-  transition: opacity 0.5s var(--ease-io);
-  display: grid;
-  place-items: center;
-}
-.game-bezel[data-on='true'] {
-  opacity: 1;
-  transition-delay: 0.7s;
-}
-.game-loading {
-  color: var(--ink-3);
-  font-size: 26px;
-  letter-spacing: 0.1em;
-}
-.game-dim {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-  background:
-    linear-gradient(90deg, rgba(7, 8, 22, 0.99) 0, rgba(7, 8, 22, 0.97) 44%, rgba(7, 8, 22, 0.6) 76%, rgba(7, 8, 22, 0.45)),
-    linear-gradient(180deg, rgba(7, 8, 22, 0.7), transparent 30%, transparent 70%, rgba(7, 8, 22, 0.85));
-  opacity: 0;
-  transition: opacity 0.9s var(--ease-io);
-}
-.game-dim[data-on='true'] {
-  opacity: 1;
-}
-
 .catcher {
   position: absolute;
   inset: 0;
   z-index: 3;
 }
 
-/* ---------------- scenes ---------------- */
+/* ---------------- the pixel ---------------- */
 
-.scene {
+.pixel-actor {
   position: absolute;
   inset: 0;
-  z-index: 4;
-  pointer-events: none;
-  padding: 92px 120px 0;
-}
-.scene * {
+  z-index: 5;
   pointer-events: none;
 }
-
-.kicker {
-  margin: 0 0 14px;
-  font-size: 28px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-}
-.heading {
-  margin: 0;
-  font-weight: 800;
-  line-height: 1.12;
-  letter-spacing: 0.01em;
-}
-.heading__line {
-  display: block;
-}
-.heading__ch {
-  display: inline-block;
-}
-.gold {
-  color: var(--gold);
-}
-.cyan {
-  color: var(--cyan);
-}
-.faint {
-  color: var(--ink-3);
-}
-h3 {
-  margin: 0;
-}
-
-.plate,
-.cut {
-  clip-path: polygon(var(--cut-lg) 0, 100% 0, 100% calc(100% - var(--cut-lg)), calc(100% - var(--cut-lg)) 100%, 0 100%, 0 var(--cut-lg));
-}
-
-/* caption over the live game */
-.caption {
+.pixel-actor i {
   position: absolute;
-  transition:
-    left 0.9s var(--ease-io),
-    top 0.9s var(--ease-io),
-    width 0.9s var(--ease-io);
-  padding: 26px 34px 28px;
-  border-left: 4px solid var(--gold);
-  background: linear-gradient(90deg, rgba(7, 8, 22, 0.92), rgba(7, 8, 22, 0.78) 70%, rgba(7, 8, 22, 0.35));
-  backdrop-filter: blur(8px);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
-}
-.caption__kicker {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  font-size: 26px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  color: var(--gold);
-}
-.caption__tag {
-  padding: 2px 12px;
-  border: 1px solid rgba(87, 227, 240, 0.5);
-  color: var(--cyan);
-  font-size: 22px;
-  letter-spacing: 0.04em;
-}
-.caption__title {
-  margin: 10px 0 0;
-  font-size: 50px;
-  font-weight: 800;
-  line-height: 1.2;
-}
-.caption__note {
-  margin: 12px 0 0;
-  font-size: 30px;
-  line-height: 1.45;
-  color: var(--ink-2);
-}
-
-/* ---------------- HUD ---------------- */
-
-.hud-left {
-  position: absolute;
-  z-index: 6;
-  left: 40px;
-  top: 30px;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  font-size: 18px;
-  color: var(--ink-3);
-  pointer-events: none;
-}
-.hud-left[data-cover='true'] {
-  opacity: 0;
-}
-.scene[data-scene='pixel'] ~ .hud-left,
-.scene[data-scene='c01'] ~ .hud-left {
-  opacity: 0;
-}
-.hud-title {
-  color: var(--ink-2);
-}
-.hud-beats {
-  display: flex;
-  gap: 6px;
-}
-.hud-beats i {
-  width: 18px;
-  height: 3px;
-  background: var(--line-strong);
-  transition: background 0.3s;
-}
-.hud-beats i[data-on='true'] {
+  left: 0;
+  top: 0;
   background: var(--gold);
 }
-.hud-right {
+.pixel-actor i[data-lead='true'] {
+  z-index: 1;
+  box-shadow: 0 0 44px 6px rgba(245, 196, 81, 0.42);
+}
+
+.film {
   position: absolute;
+  inset: 0;
   z-index: 6;
-  right: 40px;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* ---------------- what only the speaker needs ---------------- */
+
+.hud {
+  position: absolute;
+  z-index: 7;
+  right: 36px;
   top: 26px;
   display: flex;
-  gap: 14px;
+  gap: 16px;
   align-items: center;
-}
-.hud-clock {
   font-size: 20px;
+}
+.hud__clock,
+.hud__film {
   color: var(--ink-3);
 }
-.hud-clock[data-late='true'] {
+.hud__clock[data-late='true'] {
   color: var(--coral);
 }
-.chip-live {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 14px;
-  font-size: 18px;
-  color: var(--gold);
-  background: rgba(7, 8, 22, 0.8);
-  border: 1px solid rgba(245, 196, 81, 0.45);
-}
-.chip-live i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--gold);
-  animation: pulse 1s ease-in-out infinite;
-}
-.chip-take {
+.hud__take {
   padding: 10px 20px;
   font-size: 20px;
-  color: var(--wafer);
+  color: #05060f;
   background: var(--cyan);
   border: 0;
   cursor: pointer;
 }
-
 .dock {
   position: absolute;
   z-index: 7;
   left: 50%;
   bottom: 18px;
   display: flex;
-  gap: 4px;
+  gap: 2px;
   padding: 6px;
   transform: translate(-50%, 140%);
-  background: rgba(7, 8, 22, 0.92);
+  background: rgba(5, 6, 15, 0.94);
   border: 1px solid var(--line-strong);
   transition: transform 0.4s var(--ease-out);
 }
@@ -319,43 +142,45 @@ h3 {
   transform: translate(-50%, 0);
 }
 .dock button {
-  display: grid;
-  gap: 2px;
-  padding: 8px 12px;
-  font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  font-size: 18px;
   color: var(--ink-3);
   background: none;
   border: 0;
   cursor: pointer;
-  text-align: left;
   white-space: nowrap;
 }
-.dock button .mono {
-  font-size: 13px;
+.dock i {
+  width: 12px;
+  height: 12px;
+  background: var(--line-strong);
 }
-.dock button[data-done='true'] {
-  color: var(--ink-2);
+.dock button[data-done='true'] i {
+  background: var(--gold-deep);
 }
 .dock button[data-current='true'] {
-  color: var(--wafer);
+  color: var(--ink);
+}
+.dock button[data-current='true'] i {
   background: var(--gold);
 }
 .dock button:hover {
   color: var(--ink);
-  background: var(--oxide-2);
 }
-
 .toast {
   position: absolute;
   z-index: 8;
   left: 50%;
-  bottom: 110px;
+  top: 40px;
   translate: -50% 0;
   max-width: 1300px;
   padding: 16px 26px;
   font-size: 22px;
-  background: rgba(7, 8, 22, 0.94);
-  border: 1px solid rgba(255, 107, 129, 0.6);
+  background: rgba(5, 6, 15, 0.94);
+  border: 1px solid var(--coral);
 }
 
 .help {
@@ -364,8 +189,7 @@ h3 {
   inset: 0;
   display: grid;
   place-content: center;
-  background: rgba(3, 4, 11, 0.86);
-  backdrop-filter: blur(6px);
+  background: rgba(3, 4, 11, 0.94);
 }
 .help h2 {
   margin: 0 0 24px;
@@ -383,7 +207,6 @@ h3 {
 }
 .help dt {
   color: var(--gold);
-  font-family: var(--font-code);
 }
 .help dd {
   margin: 0;
@@ -407,17 +230,6 @@ h3 {
 .blackout[data-on='true'] {
   opacity: 1;
   pointer-events: auto;
-}
-
-.wipe {
-  position: absolute;
-  z-index: 5;
-  top: 0;
-  bottom: 0;
-  width: 220px;
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(245, 196, 81, 0.16) 45%, rgba(255, 236, 190, 0.5) 50%, rgba(245, 196, 81, 0.16) 55%, transparent);
-  mix-blend-mode: screen;
 }
 
 /* ---------------- pilot cursor (viewport pixels) ---------------- */
